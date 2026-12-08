@@ -34,6 +34,7 @@ target_compile_definitions(FuckWindows PRIVATE
 
 if (MSVC)
     target_compile_options(FuckWindows PRIVATE /W4 /permissive- /Zc:__cplusplus /utf-8)
+    target_link_options(FuckWindows PRIVATE /MANIFESTUAC:NO)
 endif()
 
 target_link_libraries(FuckWindows PRIVATE
