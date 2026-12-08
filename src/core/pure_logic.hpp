@@ -235,4 +235,149 @@ inline std::optional<RectF> clip_rect_vertical(RectF r, float min_y, float max_y
     return RectF{r.left, t, r.right, b};
 }
 
+
+inline bool contains_ci_wide(std::wstring_view haystack, std::wstring_view needle) {
+    if (needle.empty()) return true;
+    if (needle.size() > haystack.size()) return false;
+    for (size_t i = 0; i <= haystack.size() - needle.size(); ++i) {
+        bool match = true;
+        for (size_t j = 0; j < needle.size(); ++j) {
+            if (std::towlower(haystack[i + j]) != std::towlower(needle[j])) {
+                match = false;
+                break;
+            }
+        }
+        if (match) return true;
+    }
+    return false;
+}
+
+inline bool is_protected_startup_app(std::wstring_view name, std::wstring_view command) {
+    static constexpr std::wstring_view kProtectedTokens[] = {
+        L"vgtray", L"vgc", L"vgk", L"riot vanguard",
+        L"securityhealth", L"windefend", L"msascui",
+        L"rtkauduservice", L"realtek", L"ravbg64", L"rthdvcpl",
+        L"nvcontainer", L"nvbackend", L"igfx", L"radeonsoftware", L"amdrsserv",
+        L"syntpenh", L"etdctrl", L"ctfmon", L"explorer.exe",
+        L"windows defender", L"fuckwindowsbai"
+    };
+    for (auto tok : kProtectedTokens) {
+        if (contains_ci_wide(name, tok) || contains_ci_wide(command, tok)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool is_safe_startup_service(std::wstring_view svc) {
+    if (is_protected_service_name(svc)) return false;
+    static constexpr std::wstring_view kSafeServices[] = {
+        L"DiagTrack", L"dmwappushservice", L"MapsBroker", L"WerSvc",
+        L"SysMain", L"WSearch", L"DPS", L"WdiServiceHost", L"WdiSystemHost",
+        L"PcaSvc", L"TrkWks", L"lfsvc", L"PhoneSvc", L"SCardSvr",
+        L"WalletService", L"WMPNetworkSvc", L"RemoteRegistry", L"TabletInputService",
+        L"Spooler", L"bthserv", L"WbioSrvc", L"Fax", L"RetailDemo",
+        L"edgeupdate", L"edgeupdatem", L"gupdate", L"gupdatem",
+        L"AdobeARMservice", L"MicrosoftEdgeElevationService", L"wisvc"
+    };
+    for (auto s : kSafeServices) {
+        if (iequals_wide(svc, s)) return true;
+    }
+    return false;
+}
+
+inline bool startup_approved_is_disabled(const unsigned char* data, size_t len) {
+    if (!data || len < 1) return false;
+    // Windows StartupApproved binary: odd first byte (e.g. 0x03) = disabled, even (0x02/0x06) = enabled
+    return (data[0] & 0x01) != 0;
+}
+
+
+inline bool is_nvidia_adapter_match(std::wstring_view provider, std::wstring_view matching_id) {
+    return contains_ci_wide(provider, L"nvidia") || contains_ci_wide(matching_id, L"ven_10de");
+}
+
+inline bool is_amd_adapter_match(std::wstring_view provider, std::wstring_view matching_id) {
+    return contains_ci_wide(provider, L"advanced micro devices") ||
+           contains_ci_wide(provider, L"amd") ||
+           contains_ci_wide(matching_id, L"ven_1002");
+}
+
+
+inline std::array<unsigned char, 8> encode_affinity_mask(unsigned int core_index) {
+    std::array<unsigned char, 8> bytes{};
+    unsigned long long mask = (core_index < 64u) ? (1ULL << core_index) : 1ULL;
+    for (size_t i = 0; i < 8; ++i) {
+        bytes[i] = static_cast<unsigned char>((mask >> (i * 8)) & 0xFFULL);
+    }
+    return bytes;
+}
+
+inline unsigned int pick_irq_core(unsigned int logical_cpus, unsigned int device_slot) {
+    if (logical_cpus <= 1) return 0;
+    // Keep interrupts off Core 0 by cycling across cores 1..(logical_cpus-1), capped at 63
+    unsigned int usable = std::min<unsigned int>(logical_cpus, 64u) - 1u;
+    return 1u + (device_slot % usable);
+}
+
+struct DnsCandidate {
+    std::wstring name;
+    std::wstring primary;
+    std::wstring secondary;
+    int rtt_ms = -1; // <0 means unreachable
+};
+
+inline int pick_fastest_dns_index(const std::vector<DnsCandidate>& candidates) {
+    int best_idx = -1;
+    int best_rtt = 2147483647;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        if (candidates[i].rtt_ms >= 0 && candidates[i].rtt_ms < best_rtt) {
+            best_rtt = candidates[i].rtt_ms;
+            best_idx = static_cast<int>(i);
+        }
+    }
+    return best_idx;
+}
+
+inline std::string serialize_profile_json(const std::vector<std::string>& tweak_ids) {
+    std::string out = "{\n  \"app\": \"FuckWindowsBai\",\n  \"applied_tweaks\": [\n";
+    for (size_t i = 0; i < tweak_ids.size(); ++i) {
+        out += "    \"" + json_escape(tweak_ids[i]) + "\"";
+        if (i + 1 < tweak_ids.size()) out += ",";
+        out += "\n";
+    }
+    out += "  ]\n}\n";
+    return out;
+}
+
+inline std::vector<std::string> parse_profile_json(std::string_view body) {
+    std::vector<std::string> ids;
+    size_t pos = body.find("\"applied_tweaks\"");
+    if (pos == std::string_view::npos) return ids;
+    pos = body.find('[', pos);
+    if (pos == std::string_view::npos) return ids;
+    size_t end = body.find(']', pos);
+    if (end == std::string_view::npos) return ids;
+
+    ++pos;
+    while (pos < end) {
+        size_t q1 = body.find('"', pos);
+        if (q1 == std::string_view::npos || q1 >= end) break;
+        ++q1;
+        std::string item;
+        while (q1 < end && body[q1] != '"') {
+            if (body[q1] == '\\' && q1 + 1 < end) {
+                ++q1;
+                item.push_back(body[q1]);
+            } else {
+                item.push_back(body[q1]);
+            }
+            ++q1;
+        }
+        if (!item.empty()) ids.push_back(std::move(item));
+        pos = q1 + 1;
+    }
+    return ids;
+}
+
 } // namespace maxopt::logic

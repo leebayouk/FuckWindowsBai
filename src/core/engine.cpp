@@ -1,12 +1,21 @@
 #include "core/engine.hpp"
 #include "core/win_raii.hpp"
+#include "core/pure_logic.hpp"
+#include <shlobj.h>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include "tweaks/power_tweak.hpp"
 #include "tweaks/msi_tweak.hpp"
+#include "tweaks/affinity_tweak.hpp"
 #include "tweaks/mmcss_tweak.hpp"
 #include "tweaks/nic_tweak.hpp"
 #include "tweaks/tcp_qos_tweak.hpp"
 #include "tweaks/dns_rsc_tweak.hpp"
+#include "tweaks/dns_bench_tweak.hpp"
+#include "tweaks/net_reset_tweak.hpp"
 #include "tweaks/gpu_input_tweak.hpp"
+#include "tweaks/gpu_vendor_tweak.hpp"
 #include "tweaks/usb_audio_tweak.hpp"
 #include "tweaks/service_tweak.hpp"
 #include "tweaks/task_tweak.hpp"
@@ -14,7 +23,9 @@
 #include "tweaks/update_tweak.hpp"
 #include "tweaks/shell_tweak.hpp"
 #include "tweaks/visual_edge_tweak.hpp"
+#include "tweaks/explorer_tweak.hpp"
 #include "tweaks/appx_tweak.hpp"
+#include "tweaks/store_remove_tweak.hpp"
 #include "tweaks/svchost_tweak.hpp"
 #include "tweaks/memory_tweak.hpp"
 #include "tweaks/storage_tweak.hpp"
@@ -70,6 +81,8 @@ OptimizerEngine::OptimizerEngine() {
     ));
     tweaks_.push_back(std::make_unique<ShellDebloatTweak>());
     tweaks_.push_back(std::make_unique<EdgeOneDriveVisualTweak>());
+    tweaks_.push_back(std::make_unique<ExplorerSnappinessTweak>());
+    tweaks_.push_back(std::make_unique<StoreGamingRemoveTweak>());
 
     // 2. Services & Tasks (Strictly Vanguard-Safe)
     tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
@@ -142,7 +155,10 @@ OptimizerEngine::OptimizerEngine() {
 
     // 5. GPU & Input Latency
     tweaks_.push_back(std::make_unique<MsiInterruptTweak>());
+    tweaks_.push_back(std::make_unique<InterruptAffinityTweak>());
     tweaks_.push_back(std::make_unique<GpuLatencyTweak>());
+    tweaks_.push_back(std::make_unique<NvidiaGpuTweak>());
+    tweaks_.push_back(std::make_unique<AmdGpuTweak>());
     tweaks_.push_back(std::make_unique<InputLatencyTweak>());
     tweaks_.push_back(std::make_unique<UsbPowerLatencyTweak>());
 
@@ -150,6 +166,8 @@ OptimizerEngine::OptimizerEngine() {
     tweaks_.push_back(std::make_unique<NicLatencyTweak>());
     tweaks_.push_back(std::make_unique<TcpQosTweak>());
     tweaks_.push_back(std::make_unique<NetworkRscLsoTweak>());
+    tweaks_.push_back(std::make_unique<DnsBenchmarkTweak>());
+    tweaks_.push_back(std::make_unique<NetworkStackResetTweak>());
 
     // 7. Memory & Storage
     tweaks_.push_back(std::make_unique<SvchostConsolidationTweak>());
@@ -170,6 +188,7 @@ OptimizerEngine::OptimizerEngine() {
         views_[i].is_optional = tweaks_[i]->is_optional();
     }
     proc_count_ = query_process_count();
+    sys_info_ = query_system_summary();
 }
 
 void OptimizerEngine::inspect_all() {
@@ -179,6 +198,7 @@ void OptimizerEngine::inspect_all() {
         TweakState st = tweaks_[i]->inspect(detail);
         results[i] = {st, std::move(detail)};
     }
+    startup_.scan();
     int pc = query_process_count();
     std::lock_guard lock(mtx_);
     for (size_t i = 0; i < views_.size(); ++i) {
@@ -186,6 +206,7 @@ void OptimizerEngine::inspect_all() {
         views_[i].detail = std::move(results[i].second);
     }
     proc_count_ = pc;
+    sys_info_ = query_system_summary();
 }
 
 std::vector<TweakView> OptimizerEngine::snapshot_views() const {
@@ -291,6 +312,150 @@ TweakResult OptimizerEngine::revert_all() {
     std::wstring msg = L"Reverted " + std::to_wstring(ok) + L" tweak module(s) from snapshot";
     set_log(msg);
     return {true, true, msg};
+}
+
+
+void OptimizerEngine::scan_startup() {
+    std::lock_guard lock(mtx_);
+    startup_.scan();
+    proc_count_ = query_process_count();
+    last_log_ = L"Startup Manager refreshed (" + std::to_wstring(startup_.entries().size()) + L" startup items detected)";
+}
+
+std::vector<StartupEntry> OptimizerEngine::snapshot_startup() const {
+    std::lock_guard lock(mtx_);
+    return startup_.entries();
+}
+
+TweakResult OptimizerEngine::toggle_startup(size_t index, bool enable) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = startup_.set_enabled(index, enable, snap_, msg);
+        if (ok) {
+            std::wstring path;
+            snap_.save_to_disk(path);
+        }
+        proc_count_ = query_process_count();
+        last_log_ = msg;
+    }
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::set_all_safe_startup(bool enable) {
+    std::wstring msg;
+    size_t changed = 0;
+    {
+        std::lock_guard lock(mtx_);
+        changed = startup_.set_all(enable, snap_, msg);
+        std::wstring path;
+        snap_.save_to_disk(path);
+        proc_count_ = query_process_count();
+        last_log_ = msg;
+    }
+    return {changed > 0 || true, false, msg};
+}
+
+
+namespace {
+std::filesystem::path default_profile_path() {
+    wchar_t* prog_data = nullptr;
+    std::filesystem::path base;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        base = std::filesystem::path(prog_data) / L"FuckWindowsBai" / L"profiles";
+        CoTaskMemFree(prog_data);
+    } else {
+        base = std::filesystem::current_path() / L"profiles";
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    return base / L"custom_profile.json";
+}
+
+std::string to_utf8_id(const std::wstring& w) {
+    if (w.empty()) return {};
+    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    if (sz <= 0) return {};
+    std::string out(static_cast<size_t>(sz), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
+    return out;
+}
+} // namespace
+
+SystemSummary OptimizerEngine::system_summary() const {
+    std::lock_guard lock(mtx_);
+    return sys_info_;
+}
+
+TweakResult OptimizerEngine::export_profile() {
+    std::vector<std::string> applied_ids;
+    {
+        std::lock_guard lock(mtx_);
+        for (const auto& tv : views_) {
+            if (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) {
+                applied_ids.push_back(to_utf8_id(tv.id));
+            }
+        }
+    }
+
+    auto path = default_profile_path();
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        std::wstring err = L"Failed to write profile file: " + path.wstring();
+        set_log(err);
+        return {false, false, err};
+    }
+    out << logic::serialize_profile_json(applied_ids);
+    out.close();
+
+    std::wstring msg = L"Exported " + std::to_wstring(applied_ids.size()) + L" applied tweak(s) -> " + path.wstring();
+    set_log(msg);
+    return {true, false, msg};
+}
+
+TweakResult OptimizerEngine::import_profile() {
+    auto path = default_profile_path();
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        std::wstring err = L"No saved profile found at " + path.wstring() + L" (click Export Profile first)";
+        set_log(err);
+        return {false, false, err};
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    auto ids = logic::parse_profile_json(ss.str());
+    if (ids.empty()) {
+        std::wstring err = L"Profile file contains 0 tweak IDs";
+        set_log(err);
+        return {false, false, err};
+    }
+
+    std::wstring rp_status;
+    snap_.create_restore_point(L"FuckWindowsBai Profile Import", rp_status);
+
+    size_t applied = 0;
+    bool reboot = false;
+    for (size_t i = 0; i < tweaks_.size(); ++i) {
+        std::string tid = to_utf8_id(tweaks_[i]->id());
+        bool wanted = false;
+        for (const auto& id : ids) {
+            if (id == tid) { wanted = true; break; }
+        }
+        if (!wanted) continue;
+        auto res = tweaks_[i]->apply(snap_);
+        if (res.ok) ++applied;
+        if (res.reboot_needed) reboot = true;
+    }
+
+    std::wstring snap_path;
+    snap_.save_to_disk(snap_path);
+    inspect_all();
+
+    std::wstring msg = L"Imported profile: applied " + std::to_wstring(applied) + L"/" +
+                       std::to_wstring(ids.size()) + L" tweak(s)" + (reboot ? L" (reboot recommended)" : L"");
+    set_log(msg);
+    return {applied > 0, reboot, msg};
 }
 
 } // namespace maxopt

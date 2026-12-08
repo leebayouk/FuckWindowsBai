@@ -24,6 +24,11 @@ std::vector<std::filesystem::path> cleanup_targets() {
         CoTaskMemFree(local_app);
         dirs.emplace_back(base / L"D3DSCache");
         dirs.emplace_back(base / L"CrashDumps");
+        dirs.emplace_back(base / L"NVIDIA" / L"DXCache");
+        dirs.emplace_back(base / L"NVIDIA" / L"GLCache");
+        dirs.emplace_back(base / L"NVIDIA Corporation" / L"NV_Cache");
+        dirs.emplace_back(base / L"AMD" / L"DxCache");
+        dirs.emplace_back(base / L"AMD" / L"GLCache");
     }
     return dirs;
 }
@@ -51,7 +56,7 @@ TweakState TempCacheCleanupTweak::inspect(std::wstring& detail_out) {
     unsigned long long bytes = 0;
     for (const auto& d : cleanup_targets()) bytes += measure_dir_bytes(d);
     unsigned long long mb = bytes / (1024ULL * 1024ULL);
-    detail_out = std::to_wstring(mb) + L" MB in Temp, D3D Shader Cache & Crash Dumps";
+    detail_out = std::to_wstring(mb) + L" MB in Temp, NVIDIA/AMD/D3D Shader Caches & Crash Dumps";
     return (mb < 25) ? TweakState::Applied : TweakState::Default;
 }
 

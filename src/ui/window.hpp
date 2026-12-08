@@ -26,8 +26,11 @@ private:
     struct HitRect {
         D2D1_RECT_F rect{};
         int kind = 0;
-        // 1=nav, 2=apply_one, 3=revert_one, 4=snapshot, 5=apply_all, 6=revert_all,
-        // 7=min, 8=close, 9=info_tweak, 10=update_btn, 11=about_logo, 12=modal_close
+        // 1=nav, 2=apply_one, 3=revert_one, 4=restore_point, 5=apply_all, 6=revert_all,
+        // 7=min, 8=close, 9=info_tweak, 10=update_btn, 11=about_logo, 12=modal_close,
+        // 13=confirm_rp_and_apply, 14=confirm_apply_only,
+        // 15=startup_disable, 16=startup_enable, 17=startup_disable_all, 18=startup_enable_all, 19=startup_refresh,
+        // 20=export_profile, 21=import_profile
         int param = 0;
     };
 
@@ -57,6 +60,7 @@ private:
     bool tracking_mouse_ = false;
 
     int info_modal_idx_ = -1;
+    int confirm_modal_idx_ = -1;
     bool about_modal_open_ = false;
     D2D1_RECT_F modal_rect_{};
 

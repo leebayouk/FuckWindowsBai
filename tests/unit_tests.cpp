@@ -81,8 +81,71 @@ int main() {
 
     CHECK(is_newer_version(L"2.0.0", L"v2.0.1"));
 
+    // Safe Startup Manager (Autoruns) filter & StartupApproved binary checks
+    CHECK(is_protected_startup_app(L"Riot Vanguard", L"C:\\Program Files\\Riot Vanguard\\vgtray.exe"));
+    CHECK(is_protected_startup_app(L"SecurityHealth", L"%windir%\\system32\\SecurityHealthSystray.exe"));
+    CHECK(is_protected_startup_app(L"RtkAudUService", L"C:\\Windows\\System32\\RtkAudUService64.exe"));
+    CHECK(is_protected_startup_app(L"NvContainer", L"C:\\Program Files\\NVIDIA Corporation\\nvcontainer.exe"));
+    CHECK(!is_protected_startup_app(L"Discord", L"C:\\Users\\Admin\\AppData\\Local\\Discord\\Update.exe"));
+    CHECK(!is_protected_startup_app(L"OneDrive", L"C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe /background"));
+    CHECK(!is_protected_startup_app(L"Spotify", L"C:\\Users\\Admin\\AppData\\Roaming\\Spotify\\Spotify.exe"));
+
+    CHECK(is_safe_startup_service(L"DiagTrack"));
+    CHECK(is_safe_startup_service(L"SysMain"));
+    CHECK(is_safe_startup_service(L"edgeupdate"));
+    CHECK(!is_safe_startup_service(L"vgc"));
+    CHECK(!is_safe_startup_service(L"vgk"));
+    CHECK(!is_safe_startup_service(L"WinDefend"));
+    CHECK(!is_safe_startup_service(L"AudioSrv"));
+    CHECK(!is_safe_startup_service(L"UnknownRandomService"));
+
+    const unsigned char sa_enabled[12] = {0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    const unsigned char sa_disabled[12] = {0x03, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8};
+    CHECK(!startup_approved_is_disabled(sa_enabled, 12));
+    CHECK(startup_approved_is_disabled(sa_disabled, 12));
+    CHECK(!startup_approved_is_disabled(nullptr, 0));
+
+    // GPU vendor matching (NVIDIA GTX 1050 Ti / 1650 & AMD RX 580)
+    CHECK(is_nvidia_adapter_match(L"NVIDIA", L"pci\\ven_10de&dev_1c82"));
+    CHECK(is_nvidia_adapter_match(L"Microsoft", L"PCI\\VEN_10DE&DEV_1F82"));
+    CHECK(!is_nvidia_adapter_match(L"Advanced Micro Devices, Inc.", L"pci\\ven_1002&dev_67df"));
+    CHECK(is_amd_adapter_match(L"Advanced Micro Devices, Inc.", L"pci\\ven_1002&dev_67df"));
+    CHECK(is_amd_adapter_match(L"AMD", L"pci\\ven_1002&dev_67df"));
+    CHECK(!is_amd_adapter_match(L"NVIDIA", L"pci\\ven_10de&dev_1c82"));
+
+    // Per-device IRQ affinity mask & core selection
+    CHECK(pick_irq_core(1, 0) == 0);
+    CHECK(pick_irq_core(8, 0) == 1);
+    CHECK(pick_irq_core(8, 1) == 2);
+    CHECK(pick_irq_core(8, 7) == 1);
+    auto m1 = encode_affinity_mask(1);
+    CHECK(m1[0] == 0x02 && m1[1] == 0x00);
+    auto m8 = encode_affinity_mask(8);
+    CHECK(m8[0] == 0x00 && m8[1] == 0x01);
+
+    // Fastest DNS selector
+    std::vector<DnsCandidate> dns_list = {
+        {L"Cloudflare", L"1.1.1.1", L"1.0.0.1", 18},
+        {L"Google",     L"8.8.8.8", L"8.8.4.4", 11},
+        {L"Quad9",      L"9.9.9.9", L"149.112.112.112", -1}
+    };
+    CHECK(pick_fastest_dns_index(dns_list) == 1);
+    std::vector<DnsCandidate> dns_none = {{L"A", L"1.1.1.1", L"1.0.0.1", -1}};
+    CHECK(pick_fastest_dns_index(dns_none) == -1);
+
+    // Profile JSON export/import round-trip
+    std::vector<std::string> prof_in = {"power_plan", "msi_mode", "nvidia_gpu_tune", "dns_benchmark_switch"};
+    auto prof_json = serialize_profile_json(prof_in);
+    auto prof_out = parse_profile_json(prof_json);
+    CHECK(prof_out.size() == 4);
+    CHECK(prof_out[0] == "power_plan" && prof_out[3] == "dns_benchmark_switch");
+    CHECK(parse_profile_json("{}").empty());
+
+    // v2.1.0 semver check
+    CHECK(is_newer_version(L"2.0.1", L"v2.1.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 32 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 68 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";
