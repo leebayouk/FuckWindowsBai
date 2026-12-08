@@ -74,14 +74,9 @@ TweakResult WindowsUpdateDisablerTweak::apply(SnapshotManager& snap) {
 
     size_t svcs = 0;
     for (const wchar_t* s : kWuServices) {
-        std::wstring key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
+        std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start");
         if (service_util::set_service_start_type(s, SERVICE_DISABLED, true).ok) ++svcs;
-    }
-            } else if (reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start", 4) == ERROR_SUCCESS) {
-                ++svcs;
-            }
-        }
     }
 
     size_t tasks = set_wu_tasks(false);
@@ -97,7 +92,7 @@ TweakResult WindowsUpdateDisablerTweak::revert(SnapshotManager& snap) {
     }
 
     for (const wchar_t* s : kWuServices) {
-        std::wstring key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
+        std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
         DWORD target = SERVICE_DEMAND_START;
         if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, key.c_str(), L"Start"); rec && rec->existed) {
             target = rec->dword_val;

@@ -97,7 +97,7 @@ TweakState StoreGamingRemoveTweak::inspect(std::wstring& detail_out) {
 TweakResult StoreGamingRemoveTweak::apply(SnapshotManager& snap) {
     size_t svcs_disabled = 0;
     for (const wchar_t* s : kStoreServices) {
-        std::wstring key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
+        std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start");
         if (service_util::set_service_start_type(s, SERVICE_DISABLED, true).ok) ++svcs_disabled;
     }
@@ -120,7 +120,7 @@ TweakResult StoreGamingRemoveTweak::apply(SnapshotManager& snap) {
 
 TweakResult StoreGamingRemoveTweak::revert(SnapshotManager& snap) {
     for (const wchar_t* s : kStoreServices) {
-        std::wstring key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
+        std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
         DWORD target = SERVICE_DEMAND_START;
         if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, key.c_str(), L"Start"); rec && rec->existed) {
             target = rec->dword_val;

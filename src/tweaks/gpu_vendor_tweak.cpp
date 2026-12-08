@@ -194,7 +194,6 @@ TweakResult NvidiaGpuTweak::apply(SnapshotManager& snap) {
         snap.record_service(L"NvTelemetryContainer", *orig);
         service_util::set_service_start_type(L"NvTelemetryContainer", SERVICE_DISABLED, true);
     }
-    }
 
     size_t tasks = set_root_tasks_matching({L"NvTmRep", L"NvTmMon", L"NvProfileUpdater"}, false);
     return {ok > 0, true, L"Tuned " + gpus[0].desc + L" (P-State lock, Per-Core DPC, " +
@@ -221,7 +220,6 @@ TweakResult NvidiaGpuTweak::revert(SnapshotManager& snap) {
     if (service_util::query_service_start_type(L"NvTelemetryContainer").has_value()) {
         DWORD orig = snap.find_service_start(L"NvTelemetryContainer").value_or(SERVICE_AUTO_START);
         service_util::set_service_start_type(L"NvTelemetryContainer", orig, false);
-    }
     }
     set_root_tasks_matching({L"NvTmRep", L"NvTmMon", L"NvProfileUpdater"}, true);
     return {true, true, L"Restored NVIDIA GPU driver and telemetry defaults (reboot required)"};
@@ -417,7 +415,6 @@ TweakResult AmdGpuTweak::apply(SnapshotManager& snap) {
         snap.record_service(L"AMD Crash Defender Service", *orig);
         service_util::set_service_start_type(L"AMD Crash Defender Service", SERVICE_DISABLED, true);
     }
-    }
     return {ok > 0, true, L"Tuned " + gpus[0].desc + L" (ULPS Off, FlipQueue=1, ShaderCache=On, Anti-Lag; reboot required)"};
 }
 
@@ -450,7 +447,6 @@ TweakResult AmdGpuTweak::revert(SnapshotManager& snap) {
     if (service_util::query_service_start_type(L"AMD Crash Defender Service").has_value()) {
         DWORD orig = snap.find_service_start(L"AMD Crash Defender Service").value_or(SERVICE_AUTO_START);
         service_util::set_service_start_type(L"AMD Crash Defender Service", orig, false);
-    }
     }
     return {true, true, L"Restored AMD Radeon ULPS, FlipQueue, and ShaderCache defaults (reboot required)"};
 }

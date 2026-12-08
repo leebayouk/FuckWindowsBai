@@ -149,7 +149,7 @@ TweakResult DefenderDisableRemoveTweak::apply(SnapshotManager& snap) {
 
     size_t svcs_disabled = 0;
     for (const wchar_t* s : kDefenderServices) {
-        std::wstring svc_key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
+        std::wstring svc_key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, svc_key.c_str(), L"Start");
         if (service_util::set_service_start_type(s, SERVICE_DISABLED, true).ok) ++svcs_disabled;
     }
