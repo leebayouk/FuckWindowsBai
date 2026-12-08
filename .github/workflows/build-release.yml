@@ -53,12 +53,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = "FuckWindowsBai Max Windows Gaming Optimizer (Windows x64).`n`nSHA-256:`n" + (Get-Content dist/SHA256SUMS.txt -Raw)
-          $exists = $true
-          try { gh release view "$env:VERSION" | Out-Null } catch { $exists = $false }
-          if ($exists) {
+          $ErrorActionPreference = 'Continue'
+          gh release view "$env:VERSION" *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+          if ($releaseExists) {
             gh release upload "$env:VERSION" "$env:ZIP_PATH" "dist/SHA256SUMS.txt" --clobber
           } else {
             gh release create "$env:VERSION" "$env:ZIP_PATH" "dist/SHA256SUMS.txt" `
               --title "FuckWindowsBai $env:VERSION" `
               --notes $notes
           }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
