@@ -83,10 +83,10 @@ TweakResult PowerPlanTweak::apply(SnapshotManager& snap) {
         }
     }
 
-    const wchar_t* friendly = L"FuckWindows Vanguard-Safe Gaming";
+    wchar_t friendly[] = L"FuckWindows Vanguard-Safe Gaming";
     PowerWriteFriendlyName(nullptr, &target, nullptr, nullptr,
-        reinterpret_cast<const UCHAR*>(friendly),
-        static_cast<DWORD>((wcslen(friendly) + 1) * sizeof(wchar_t)));
+        reinterpret_cast<UCHAR*>(friendly),
+        static_cast<DWORD>(sizeof(friendly)));
 
     PowerWriteACValueIndex(nullptr, &target, &kSubProc, &kCoreParkMin, 100);
     PowerWriteDCValueIndex(nullptr, &target, &kSubProc, &kCoreParkMin, 100);

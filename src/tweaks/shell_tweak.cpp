@@ -12,7 +12,7 @@ struct DwordPolicy {
     DWORD target;
 };
 
-constexpr DwordPolicy kPolicies[] = {
+const DwordPolicy kPolicies[] = {
     {HKEY_CURRENT_USER,  L"Software\\Microsoft\\GameBar", L"AutoGameModeEnabled", 1},
     {HKEY_CURRENT_USER,  L"System\\GameConfigStore", L"GameDVR_Enabled", 0},
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR", L"AllowGameDVR", 0},
