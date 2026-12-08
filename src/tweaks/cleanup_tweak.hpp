@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Never touches game installs, saves, or configs. Note: games will rebuild fresh DirectX shaders on next launch (normal brief warmup).";
     }
-    Category category() const override { return Category::MemoryCleanup; }
+    Category category() const override { return Category::MemoryStorage; }
 
     TweakState inspect(std::wstring& detail_out) override;
     TweakResult apply(SnapshotManager& snap) override;

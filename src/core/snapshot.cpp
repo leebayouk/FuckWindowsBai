@@ -28,7 +28,7 @@ using FnSRSetRestorePointW = BOOL(WINAPI*)(RestorePtInfoW*, StateMgrStatus*);
 SnapshotManager::SnapshotManager() {
     wchar_t* prog_data = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        dir_ = std::filesystem::path(prog_data) / L"FuckWindows" / L"snapshots";
+        dir_ = std::filesystem::path(prog_data) / L"FuckWindowsBai" / L"snapshots";
         CoTaskMemFree(prog_data);
     } else {
         dir_ = std::filesystem::current_path() / L"snapshots";

@@ -7,10 +7,11 @@ namespace maxopt {
 enum class Category {
     AppsDebloat = 0,
     ServicesTasks = 1,
-    CpuKernel = 2,
-    GpuInput = 3,
-    Network = 4,
-    MemoryCleanup = 5
+    DefenderUpdates = 2,
+    CpuKernel = 3,
+    GpuInput = 4,
+    Network = 5,
+    MemoryStorage = 6
 };
 
 enum class TweakState {
@@ -48,12 +49,13 @@ public:
 
 inline const wchar_t* category_label(Category c) {
     switch (c) {
-        case Category::AppsDebloat:   return L"MS Apps Debloat";
-        case Category::ServicesTasks: return L"Services & Tasks";
-        case Category::CpuKernel:     return L"CPU, Power & Kernel";
-        case Category::GpuInput:      return L"GPU & Input Latency";
-        case Category::Network:       return L"Network";
-        case Category::MemoryCleanup: return L"Memory & Cleanup";
+        case Category::AppsDebloat:     return L"MS Apps Debloat";
+        case Category::ServicesTasks:   return L"Services & Tasks";
+        case Category::DefenderUpdates: return L"Defender & Updates";
+        case Category::CpuKernel:       return L"CPU, Power & Kernel";
+        case Category::GpuInput:        return L"GPU & Input Latency";
+        case Category::Network:         return L"Network";
+        case Category::MemoryStorage:   return L"Memory & Storage";
     }
     return L"Other";
 }

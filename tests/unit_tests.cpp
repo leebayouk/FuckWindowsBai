@@ -69,8 +69,18 @@ int main() {
     auto clipped = clip_rect_vertical({10, 40, 100, 80}, 50.0f, 600.0f);
     CHECK(clipped.has_value() && std::fabs(clipped->top - 50.0f) < 0.01f && std::fabs(clipped->bottom - 80.0f) < 0.01f);
 
+    
+    // FuckWindowsBai v2.0.0 release URL & semver checks
+    const std::string bai_json =
+        R"({"tag_name": "v2.0.1", "assets": [)"
+        R"({"browser_download_url": "https://github.com/leebayouk/FuckWindowsBai/releases/download/v2.0.1/FuckWindowsBai-v2.0.1-win64.zip"}]})";
+    CHECK(is_newer_version(L"2.0.0", L"v2.0.1"));
+    CHECK(!is_newer_version(L"2.0.0", L"v1.3.1"));
+    CHECK(find_zip_download_url(bai_json) ==
+          "https://github.com/leebayouk/FuckWindowsBai/releases/download/v2.0.1/FuckWindowsBai-v2.0.1-win64.zip");
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 28 FuckWindows unit tests passed.\n";
+        std::cout << "[PASS] All 31 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

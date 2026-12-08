@@ -49,7 +49,7 @@ TweakState PowerPlanTweak::inspect(std::wstring& detail_out) {
     bool prio_ok = prio.has_value() && (*prio == 0x26);
 
     if (plan_active && prio_ok) {
-        detail_out = L"FuckWindows Power Plan active, Win32PrioritySeparation = 0x26";
+        detail_out = L"FuckWindowsBai Power Plan active, Win32PrioritySeparation = 0x26";
         return TweakState::Applied;
     }
     if (plan_active || prio_ok) {
@@ -87,7 +87,7 @@ TweakResult PowerPlanTweak::apply(SnapshotManager& snap) {
         }
     }
 
-    wchar_t friendly[] = L"FuckWindows Vanguard-Safe Gaming";
+    wchar_t friendly[] = L"FuckWindowsBai Vanguard-Safe Gaming";
     PowerWriteFriendlyName(nullptr, &target, nullptr, nullptr,
         reinterpret_cast<UCHAR*>(friendly),
         static_cast<DWORD>(sizeof(friendly)));

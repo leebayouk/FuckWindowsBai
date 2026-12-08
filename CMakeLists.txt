@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindows VERSION 1.3.1 LANGUAGES CXX)
+project(FuckWindowsBai VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_executable(FuckWindows WIN32
+add_executable(FuckWindowsBai WIN32
     app.manifest
     assets/app.rc
     src/main.cpp
@@ -18,22 +18,28 @@ add_executable(FuckWindows WIN32
     src/tweaks/mmcss_tweak.cpp
     src/tweaks/nic_tweak.cpp
     src/tweaks/tcp_qos_tweak.cpp
+    src/tweaks/dns_rsc_tweak.cpp
     src/tweaks/gpu_input_tweak.cpp
+    src/tweaks/usb_audio_tweak.cpp
     src/tweaks/service_tweak.cpp
     src/tweaks/task_tweak.cpp
+    src/tweaks/defender_tweak.cpp
+    src/tweaks/update_tweak.cpp
     src/tweaks/shell_tweak.cpp
     src/tweaks/visual_edge_tweak.cpp
     src/tweaks/appx_tweak.cpp
     src/tweaks/svchost_tweak.cpp
     src/tweaks/memory_tweak.cpp
+    src/tweaks/storage_tweak.cpp
     src/tweaks/cleanup_tweak.cpp
     src/tweaks/kernel_io_tweak.cpp
+    src/tweaks/ifeo_timer_tweak.cpp
     src/ui/window.cpp
 )
 
-target_include_directories(FuckWindows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(FuckWindowsBai PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-target_compile_definitions(FuckWindows PRIVATE
+target_compile_definitions(FuckWindowsBai PRIVATE
     UNICODE
     _UNICODE
     WIN32_LEAN_AND_MEAN
@@ -41,11 +47,11 @@ target_compile_definitions(FuckWindows PRIVATE
 )
 
 if (MSVC)
-    target_compile_options(FuckWindows PRIVATE /W4 /permissive- /Zc:__cplusplus /utf-8)
-    target_link_options(FuckWindows PRIVATE /MANIFESTUAC:NO)
+    target_compile_options(FuckWindowsBai PRIVATE /W4 /permissive- /Zc:__cplusplus /utf-8)
+    target_link_options(FuckWindowsBai PRIVATE /MANIFESTUAC:NO)
 endif()
 
-target_link_libraries(FuckWindows PRIVATE
+target_link_libraries(FuckWindowsBai PRIVATE
     d2d1
     dwrite
     dwmapi
@@ -64,9 +70,9 @@ target_link_libraries(FuckWindows PRIVATE
 )
 
 enable_testing()
-add_executable(FuckWindowsTests tests/unit_tests.cpp)
-target_include_directories(FuckWindowsTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(FuckWindowsBaiTests tests/unit_tests.cpp)
+target_include_directories(FuckWindowsBaiTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if (MSVC)
-    target_compile_options(FuckWindowsTests PRIVATE /W4 /permissive- /Zc:__cplusplus /utf-8)
+    target_compile_options(FuckWindowsBaiTests PRIVATE /W4 /permissive- /Zc:__cplusplus /utf-8)
 endif()
-add_test(NAME FuckWindowsUnitTests COMMAND FuckWindowsTests)
+add_test(NAME FuckWindowsBaiUnitTests COMMAND FuckWindowsBaiTests)

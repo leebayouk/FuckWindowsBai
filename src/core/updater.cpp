@@ -48,7 +48,7 @@ UpdateInfo AutoUpdater::check_latest() {
     UpdateInfo info;
     info.current_version = kAppVersion;
 
-    std::wstring ua = std::wstring(L"FuckWindows-Updater/") + kAppVersion;
+    std::wstring ua = std::wstring(L"FuckWindowsBai-Updater/") + kAppVersion;
     UniqueWinHttp session(WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session) {
@@ -137,7 +137,7 @@ bool AutoUpdater::download_and_launch_installer(
         return false;
     }
 
-    std::wstring ua = std::wstring(L"FuckWindows-Updater/") + kAppVersion;
+    std::wstring ua = std::wstring(L"FuckWindowsBai-Updater/") + kAppVersion;
     UniqueWinHttp session(WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session) { err_out = L"WinHttpOpen failed"; return false; }
@@ -178,7 +178,7 @@ bool AutoUpdater::download_and_launch_installer(
 
     wchar_t temp_dir[MAX_PATH]{};
     GetTempPathW(MAX_PATH, temp_dir);
-    std::filesystem::path zip_path = std::filesystem::path(temp_dir) / L"FuckWindows_update.zip";
+    std::filesystem::path zip_path = std::filesystem::path(temp_dir) / L"FuckWindowsBai_update.zip";
     std::ofstream out(zip_path, std::ios::binary | std::ios::trunc);
     if (!out) { err_out = L"Could not write temp zip file"; return false; }
 
@@ -223,12 +223,12 @@ bool AutoUpdater::download_and_launch_installer(
     ps_body += L"$pidToWait = " + std::to_wstring(GetCurrentProcessId()) + L"\r\n";
     ps_body += L"$zip = '" + logic::ps_escape_single_quoted(zip_path.wstring()) + L"'\r\n";
     ps_body += L"$target = '" + logic::ps_escape_single_quoted(exe_path) + L"'\r\n";
-    ps_body += L"$stage = Join-Path $env:TEMP 'FuckWindows_stage'\r\n";
+    ps_body += L"$stage = Join-Path $env:TEMP 'FuckWindowsBai_stage'\r\n";
     ps_body += L"try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}\r\n";
     ps_body += L"Start-Sleep -Milliseconds 300\r\n";
     ps_body += L"if (Test-Path $stage) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }\r\n";
     ps_body += L"Expand-Archive -Path $zip -DestinationPath $stage -Force\r\n";
-    ps_body += L"$newExe = Get-ChildItem -Path $stage -Filter 'FuckWindows.exe' -Recurse | Select-Object -First 1\r\n";
+    ps_body += L"$newExe = Get-ChildItem -Path $stage -Filter 'FuckWindowsBai.exe' -Recurse | Select-Object -First 1\r\n";
     ps_body += L"if ($newExe) {\r\n";
     ps_body += L"  for ($i = 0; $i -lt 10; $i++) {\r\n";
     ps_body += L"    try { Copy-Item -Path $newExe.FullName -Destination $target -Force; break } catch { Start-Sleep -Milliseconds 250 }\r\n";

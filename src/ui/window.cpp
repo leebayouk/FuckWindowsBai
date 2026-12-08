@@ -18,19 +18,21 @@ constexpr DWORD kDwmWindowCornerPreference = 33;
 constexpr DWORD kDwmCornerRound = 2;
 
 constexpr float kTitleH = 50.0f;
-constexpr float kRailW  = 226.0f;
+constexpr float kRailW  = 238.0f;
 constexpr float kFooterH = 36.0f;
-constexpr float kMinWinW = 980.0f;
+constexpr float kMinWinW = 1020.0f;
 constexpr float kMinWinH = 560.0f;
 
-const wchar_t* kNavLabels[] = {
+constexpr int kNavCount = 8;
+const wchar_t* kNavLabels[kNavCount] = {
     L"Overview (All)",
     L"MS Apps Debloat",
     L"Services & Tasks",
+    L"Defender & Updates",
     L"CPU, Power & Kernel",
     L"GPU & Input Latency",
     L"Network",
-    L"Memory & Cleanup"
+    L"Memory & Storage"
 };
 
 bool pt_in_rect(D2D1_POINT_2F p, const D2D1_RECT_F& r) {
@@ -107,7 +109,7 @@ bool MainWindow::create(HINSTANCE inst) {
     wc.hIcon = icon_big;
     wc.hIconSm = icon_sm;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.lpszClassName = L"FuckWindowsMainWindow";
+    wc.lpszClassName = L"FuckWindowsBaiMainWindow";
     RegisterClassExW(&wc);
 
     RECT work{};
@@ -118,7 +120,7 @@ bool MainWindow::create(HINSTANCE inst) {
     int y = work.top + ((work.bottom - work.top) - h) / 2;
 
     hwnd_ = CreateWindowExW(
-        0, wc.lpszClassName, L"FuckWindows - Vanguard-Safe Gaming Optimizer",
+        0, wc.lpszClassName, L"FuckWindowsBai - Max Windows Gaming Optimizer",
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX,
         x, y, w, h, nullptr, nullptr, inst, this);
     if (!hwnd_) return false;
@@ -489,7 +491,7 @@ void MainWindow::render() {
 
     // Clickable App Logo + Brand Title
     draw_app_logo({14, 10, 44, 40});
-    draw_text(L"FuckWindows", font_title_.ptr, D2D1::RectF(52, 0, kRailW - 8, kTitleH), theme::kText);
+    draw_text(L"FuckWindowsBai", font_title_.ptr, D2D1::RectF(52, 0, kRailW - 8, kTitleH), theme::kText);
     hits_.push_back({{10, 6, kRailW - 10, kTitleH - 6}, 11, 0});
 
     // Vanguard-Safe + Version + Live Process Count pills
@@ -549,19 +551,19 @@ void MainWindow::render() {
     draw_btn({right_x - 108, 11, right_x, 39}, upd_label, upd_bg, upd_fg, 10, 0);
 
     auto items = engine_.snapshot_views();
-    int cat_total[7]{};
-    int cat_applied[7]{};
+    int cat_total[kNavCount]{};
+    int cat_applied[kNavCount]{};
     for (const auto& tv : items) {
         int c = static_cast<int>(tv.category) + 1;
         cat_total[0]++;
-        if (c >= 1 && c < 7) cat_total[c]++;
+        if (c >= 1 && c < kNavCount) cat_total[c]++;
         if (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) {
             cat_applied[0]++;
-            if (c >= 1 && c < 7) cat_applied[c]++;
+            if (c >= 1 && c < kNavCount) cat_applied[c]++;
         }
     }
 
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < kNavCount; ++i) {
         D2D1_RECT_F nr{12, kTitleH + 14.0f + i * 42.0f, kRailW - 12, kTitleH + 48.0f + i * 42.0f};
         bool sel = (selected_nav_ == i);
         bool hot = !modal_open && pt_in_rect(mouse_dip_, nr);
@@ -708,7 +710,7 @@ void MainWindow::render() {
         draw_rrect(m, 10.0f, theme::kAccent);
 
         draw_app_logo({m.left + 22, m.top + 20, m.left + 62, m.top + 60});
-        draw_text(std::wstring(L"FuckWindows v") + kAppVersion, font_title_.ptr, {m.left + 74, m.top + 22, m.right - 60, m.top + 54}, theme::kText);
+        draw_text(std::wstring(L"FuckWindowsBai v") + kAppVersion, font_title_.ptr, {m.left + 74, m.top + 22, m.right - 60, m.top + 54}, theme::kText);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 18, m.right - 16, m.top + 46};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -721,7 +723,7 @@ void MainWindow::render() {
             L"Built in native C++20 (Pure Win32 + Direct2D) by leebayouk.\n\n"
             L"Hardcoded Guardrails: Never modifies TPM, Secure Boot, HVCI/VBS, bcdedit integrity flags, "
             L"vgc/vgk, Defender, EventLog, BFE, Microsoft Store, or Gaming Services.\n\n"
-            L"Snapshots: %ProgramData%\\FuckWindows\\snapshots\\";
+            L"Snapshots: %ProgramData%\\FuckWindowsBai\\snapshots\\";
         draw_text(about_txt, font_body_.ptr, {m.left + 22, m.top + 76, m.right - 22, m.bottom - 18}, theme::kMuted);
     }
 

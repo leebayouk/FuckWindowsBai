@@ -1,4 +1,4 @@
-name: Build & Release FuckWindows
+name: Build & Release FuckWindowsBai
 
 on:
   push:
@@ -31,17 +31,17 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $ver = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "dev-$($env:GITHUB_SHA.Substring(0, 7))" }
-          $zipPath = "dist/FuckWindows-$ver-win64.zip"
-          Compress-Archive -Path "build/Release/FuckWindows.exe" -DestinationPath $zipPath -Force
+          $zipPath = "dist/FuckWindowsBai-$ver-win64.zip"
+          Compress-Archive -Path "build/Release/FuckWindowsBai.exe" -DestinationPath $zipPath -Force
           $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash
-          "$hash  FuckWindows-$ver-win64.zip" | Set-Content -Encoding utf8 "dist/SHA256SUMS.txt"
+          "$hash  FuckWindowsBai-$ver-win64.zip" | Set-Content -Encoding utf8 "dist/SHA256SUMS.txt"
           "ZIP_PATH=$zipPath" | Out-File -FilePath $env:GITHUB_ENV -Append
           "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FuckWindows-${{ env.VERSION }}-win64
+          name: FuckWindowsBai-${{ env.VERSION }}-win64
           path: |
             ${{ env.ZIP_PATH }}
             dist/SHA256SUMS.txt
@@ -52,13 +52,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $notes = "Vanguard-Safe Gaming Optimizer (Windows x64).`n`nSHA-256:`n" + (Get-Content dist/SHA256SUMS.txt -Raw)
+          $notes = "FuckWindowsBai Max Windows Gaming Optimizer (Windows x64).`n`nSHA-256:`n" + (Get-Content dist/SHA256SUMS.txt -Raw)
           $exists = $true
           try { gh release view "$env:VERSION" | Out-Null } catch { $exists = $false }
           if ($exists) {
             gh release upload "$env:VERSION" "$env:ZIP_PATH" "dist/SHA256SUMS.txt" --clobber
           } else {
             gh release create "$env:VERSION" "$env:ZIP_PATH" "dist/SHA256SUMS.txt" `
-              --title "FuckWindows $env:VERSION" `
+              --title "FuckWindowsBai $env:VERSION" `
               --notes $notes
           }
