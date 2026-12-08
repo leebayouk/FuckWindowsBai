@@ -107,6 +107,8 @@ private:
     ComPtr<IDWriteTextFormat> font_small_;
     ComPtr<IDWriteTextFormat> font_badge_;
     ComPtr<IDWriteTextFormat> font_section_;
+    ComPtr<IDWriteTextFormat> font_brand_;
+    ComPtr<IDWriteTextFormat> font_group_;
 };
 
 } // namespace maxopt

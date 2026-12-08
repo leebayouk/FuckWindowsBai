@@ -458,4 +458,15 @@ inline bool parse_bcd_disabledynamictick_yes(std::string_view out) {
     return false;
 }
 
+
+inline bool is_ram_safe_for_no_compression(unsigned long long total_ram_mb) {
+    // Only disable Memory Compression on systems with >= 12 GB RAM (16 GB+ recommended)
+    return total_ram_mb >= 12000ULL;
+}
+
+inline float compute_progress_ratio(int done, int total) {
+    if (total <= 0) return 0.0f;
+    return std::clamp(static_cast<float>(done) / static_cast<float>(total), 0.0f, 1.0f);
+}
+
 } // namespace maxopt::logic

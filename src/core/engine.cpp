@@ -36,6 +36,10 @@
 #include "tweaks/cpu_mitigation_tweak.hpp"
 #include "tweaks/audio_tweak.hpp"
 #include "tweaks/gpu_deep_tweak.hpp"
+#include "tweaks/privacy_ads_tweak.hpp"
+#include "tweaks/wer_etw_tweak.hpp"
+#include "tweaks/mem_comp_tweak.hpp"
+#include "tweaks/net_advanced_tweak.hpp"
 
 #include <tlhelp32.h>
 
@@ -55,7 +59,43 @@ int OptimizerEngine::query_process_count() {
 
 OptimizerEngine::OptimizerEngine()
     : booster_([this](const std::wstring& m) { set_log(m); }) {
-    // 1. MS Apps Debloat
+    // 1. CPU, Power & Kernel
+    tweaks_.push_back(std::make_unique<PowerPlanTweak>());
+    tweaks_.push_back(std::make_unique<MmcssTweak>());
+    tweaks_.push_back(std::make_unique<KernelIoTweak>());
+    tweaks_.push_back(std::make_unique<TimerLatencyTweak>());
+    tweaks_.push_back(std::make_unique<BcdTimerTweak>());
+    tweaks_.push_back(std::make_unique<GamePriorityIfeoTweak>());
+    tweaks_.push_back(std::make_unique<CpuMitigationsTweak>());
+    tweaks_.push_back(std::make_unique<CpuIdleDisableTweak>());
+
+    // 2. GPU, Audio & Input
+    tweaks_.push_back(std::make_unique<MsiInterruptTweak>());
+    tweaks_.push_back(std::make_unique<InterruptAffinityTweak>());
+    tweaks_.push_back(std::make_unique<GpuLatencyTweak>());
+    tweaks_.push_back(std::make_unique<NvidiaGpuTweak>());
+    tweaks_.push_back(std::make_unique<AmdGpuTweak>());
+    tweaks_.push_back(std::make_unique<InputLatencyTweak>());
+    tweaks_.push_back(std::make_unique<UsbPowerLatencyTweak>());
+    tweaks_.push_back(std::make_unique<AudioLatencyTweak>());
+    tweaks_.push_back(std::make_unique<GpuDeepRegistryTweak>());
+
+    // 3. Network & Latency
+    tweaks_.push_back(std::make_unique<NicLatencyTweak>());
+    tweaks_.push_back(std::make_unique<TcpQosTweak>());
+    tweaks_.push_back(std::make_unique<NetworkRscLsoTweak>());
+    tweaks_.push_back(std::make_unique<NetworkRssTuningTweak>());
+    tweaks_.push_back(std::make_unique<DnsBenchmarkTweak>());
+    tweaks_.push_back(std::make_unique<NetworkStackResetTweak>());
+
+    // 4. Memory & Storage
+    tweaks_.push_back(std::make_unique<SvchostConsolidationTweak>());
+    tweaks_.push_back(std::make_unique<StandbyPurgeTweak>());
+    tweaks_.push_back(std::make_unique<StorageTrimHibernationTweak>());
+    tweaks_.push_back(std::make_unique<TempCacheCleanupTweak>());
+    tweaks_.push_back(std::make_unique<MemoryCompressionTweak>());
+
+    // 5. MS Apps & Shell Debloat
     tweaks_.push_back(std::make_unique<SafeAppxDebloatTweak>(
         L"appx_consumer",
         L"Debloat Microsoft Consumer, News, Office & Teams Apps",
@@ -71,6 +111,10 @@ OptimizerEngine::OptimizerEngine()
             L"MicrosoftCorporationII.MicrosoftFamily", L"MicrosoftTeams"
         }
     ));
+    tweaks_.push_back(std::make_unique<ShellDebloatTweak>());
+    tweaks_.push_back(std::make_unique<EdgeOneDriveVisualTweak>());
+    tweaks_.push_back(std::make_unique<PrivacyAdsTweak>());
+    tweaks_.push_back(std::make_unique<ExplorerSnappinessTweak>());
     tweaks_.push_back(std::make_unique<SafeAppxDebloatTweak>(
         L"appx_xbox_media",
         L"Debloat Xbox Game Bar Overlay, Phone Link & Media Apps",
@@ -84,12 +128,9 @@ OptimizerEngine::OptimizerEngine()
         },
         true
     ));
-    tweaks_.push_back(std::make_unique<ShellDebloatTweak>());
-    tweaks_.push_back(std::make_unique<EdgeOneDriveVisualTweak>());
-    tweaks_.push_back(std::make_unique<ExplorerSnappinessTweak>());
     tweaks_.push_back(std::make_unique<StoreGamingRemoveTweak>());
 
-    // 2. Services & Tasks (Strictly Vanguard-Safe)
+    // 6. Services & Tasks (Strictly Vanguard-Safe)
     tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
         L"svc_telemetry",
         L"Disable Telemetry & Diagnostic Services",
@@ -110,6 +151,7 @@ OptimizerEngine::OptimizerEngine()
             L"SEMgrSvc", L"WMPNetworkSvc", L"wisvc", L"RemoteRegistry", L"TabletInputService"
         }
     ));
+    tweaks_.push_back(std::make_unique<WerEtwAutoLoggerTweak>());
     tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
         L"svc_sysmain",
         L"Disable SysMain (NVMe / SATA SSD Setup)",
@@ -126,6 +168,7 @@ OptimizerEngine::OptimizerEngine()
         L"100% Vanguard-Safe. File Explorer searches fall back to basic unindexed lookup (app launching still works).",
         std::vector<std::wstring>{L"WSearch"}
     ));
+    tweaks_.push_back(std::make_unique<TelemetryTasksTweak>());
     tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
         L"svc_spooler",
         L"Disable Print Spooler (No-Printer Gaming PC)",
@@ -144,46 +187,11 @@ OptimizerEngine::OptimizerEngine()
         std::vector<std::wstring>{L"bthserv", L"WbioSrvc"},
         true
     ));
-    tweaks_.push_back(std::make_unique<TelemetryTasksTweak>());
 
-    // 3. Defender & Updates
+    // 7. Defender & Updates
     tweaks_.push_back(std::make_unique<DefenderLowCpuTweak>());
     tweaks_.push_back(std::make_unique<DefenderDisableRemoveTweak>());
     tweaks_.push_back(std::make_unique<WindowsUpdateDisablerTweak>());
-
-    // 4. CPU, Power & Kernel
-    tweaks_.push_back(std::make_unique<PowerPlanTweak>());
-    tweaks_.push_back(std::make_unique<MmcssTweak>());
-    tweaks_.push_back(std::make_unique<KernelIoTweak>());
-    tweaks_.push_back(std::make_unique<TimerLatencyTweak>());
-    tweaks_.push_back(std::make_unique<GamePriorityIfeoTweak>());
-    tweaks_.push_back(std::make_unique<BcdTimerTweak>());
-    tweaks_.push_back(std::make_unique<CpuMitigationsTweak>());
-    tweaks_.push_back(std::make_unique<CpuIdleDisableTweak>());
-
-    // 5. GPU & Input Latency
-    tweaks_.push_back(std::make_unique<MsiInterruptTweak>());
-    tweaks_.push_back(std::make_unique<InterruptAffinityTweak>());
-    tweaks_.push_back(std::make_unique<GpuLatencyTweak>());
-    tweaks_.push_back(std::make_unique<NvidiaGpuTweak>());
-    tweaks_.push_back(std::make_unique<AmdGpuTweak>());
-    tweaks_.push_back(std::make_unique<InputLatencyTweak>());
-    tweaks_.push_back(std::make_unique<UsbPowerLatencyTweak>());
-    tweaks_.push_back(std::make_unique<AudioLatencyTweak>());
-    tweaks_.push_back(std::make_unique<GpuDeepRegistryTweak>());
-
-    // 6. Network
-    tweaks_.push_back(std::make_unique<NicLatencyTweak>());
-    tweaks_.push_back(std::make_unique<TcpQosTweak>());
-    tweaks_.push_back(std::make_unique<NetworkRscLsoTweak>());
-    tweaks_.push_back(std::make_unique<DnsBenchmarkTweak>());
-    tweaks_.push_back(std::make_unique<NetworkStackResetTweak>());
-
-    // 7. Memory & Storage
-    tweaks_.push_back(std::make_unique<SvchostConsolidationTweak>());
-    tweaks_.push_back(std::make_unique<StandbyPurgeTweak>());
-    tweaks_.push_back(std::make_unique<StorageTrimHibernationTweak>());
-    tweaks_.push_back(std::make_unique<TempCacheCleanupTweak>());
 
     views_.resize(tweaks_.size());
     for (size_t i = 0; i < tweaks_.size(); ++i) {

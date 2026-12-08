@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindowsBai VERSION 2.2.0 LANGUAGES CXX)
+project(FuckWindowsBai VERSION 2.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,6 +42,10 @@ add_executable(FuckWindowsBai WIN32
     src/tweaks/shell_tweak.cpp
     src/tweaks/visual_edge_tweak.cpp
     src/tweaks/explorer_tweak.cpp
+    src/tweaks/privacy_ads_tweak.cpp
+    src/tweaks/wer_etw_tweak.cpp
+    src/tweaks/mem_comp_tweak.cpp
+    src/tweaks/net_advanced_tweak.cpp
     src/tweaks/appx_tweak.cpp
     src/tweaks/store_remove_tweak.cpp
     src/tweaks/svchost_tweak.cpp

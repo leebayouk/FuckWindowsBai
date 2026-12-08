@@ -168,8 +168,16 @@ int main() {
     CHECK(!parse_bcd_disabledynamictick_yes("identifier {current}\n"));
     CHECK(is_newer_version(L"2.1.0", L"v2.2.0"));
 
+    // Memory compression RAM safety guard & dashboard progress ratio
+    CHECK(!is_ram_safe_for_no_compression(8192));
+    CHECK(is_ram_safe_for_no_compression(16384));
+    CHECK(std::fabs(compute_progress_ratio(0, 0) - 0.0f) < 0.001f);
+    CHECK(std::fabs(compute_progress_ratio(15, 30) - 0.5f) < 0.001f);
+    CHECK(std::fabs(compute_progress_ratio(40, 30) - 1.0f) < 0.001f);
+    CHECK(is_newer_version(L"2.2.0", L"v2.3.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 87 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 93 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";
