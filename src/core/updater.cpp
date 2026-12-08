@@ -1,10 +1,9 @@
 #include "core/updater.hpp"
+#include "core/pure_logic.hpp"
 #include "core/version.hpp"
 #include "core/win_raii.hpp"
 
 #include <winhttp.h>
-#include <array>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -25,71 +24,24 @@ struct UniqueWinHttp {
 std::wstring utf8_to_wide(const std::string& s) {
     if (s.empty()) return {};
     int sz = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    if (sz <= 0) return {};
     std::wstring out(static_cast<size_t>(sz), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), sz);
     return out;
 }
 
-std::string extract_json_string(const std::string& body, const std::string& key, size_t start_pos = 0) {
-    std::string needle = "\"" + key + "\"";
-    size_t pos = body.find(needle, start_pos);
-    if (pos == std::string::npos) return {};
-    pos = body.find(':', pos + needle.size());
-    if (pos == std::string::npos) return {};
-    pos = body.find('"', pos + 1);
-    if (pos == std::string::npos) return {};
-    ++pos;
-    std::string out;
-    while (pos < body.size() && body[pos] != '"') {
-        if (body[pos] == '\\' && pos + 1 < body.size()) {
-            ++pos;
-            out.push_back(body[pos]);
-        } else {
-            out.push_back(body[pos]);
-        }
-        ++pos;
-    }
-    return out;
-}
-
-std::string find_zip_download_url(const std::string& body) {
-    size_t pos = 0;
-    while (true) {
-        size_t found = body.find("\"browser_download_url\"", pos);
-        if (found == std::string::npos) break;
-        std::string url = extract_json_string(body, "browser_download_url", found);
-        if (url.size() > 4 && url.substr(url.size() - 4) == ".zip") {
-            return url;
-        }
-        pos = found + 20;
-    }
-    return {};
-}
-
-std::array<int, 3> parse_semver(const std::wstring& ver) {
-    std::array<int, 3> out{0, 0, 0};
-    size_t idx = 0;
-    if (!ver.empty() && (ver[0] == L'v' || ver[0] == L'V')) idx = 1;
-    int part = 0;
-    int cur = 0;
-    for (; idx < ver.size() && part < 3; ++idx) {
-        wchar_t c = ver[idx];
-        if (c >= L'0' && c <= L'9') {
-            cur = cur * 10 + (c - L'0');
-        } else if (c == L'.') {
-            out[static_cast<size_t>(part++)] = cur;
-            cur = 0;
-        } else {
-            break;
-        }
-    }
-    if (part < 3) out[static_cast<size_t>(part)] = cur;
+std::string wide_to_utf8(const std::wstring& w) {
+    if (w.empty()) return {};
+    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    if (sz <= 0) return {};
+    std::string out(static_cast<size_t>(sz), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
     return out;
 }
 } // namespace
 
 bool AutoUpdater::is_newer_version(const std::wstring& current, const std::wstring& latest) {
-    return parse_semver(latest) > parse_semver(current);
+    return logic::is_newer_version(current, latest);
 }
 
 UpdateInfo AutoUpdater::check_latest() {
@@ -146,8 +98,8 @@ UpdateInfo AutoUpdater::check_latest() {
         if (body.size() > 512 * 1024) break;
     }
 
-    std::string tag = extract_json_string(body, "tag_name");
-    std::string zip_url = find_zip_download_url(body);
+    std::string tag = logic::extract_json_string(body, "tag_name");
+    std::string zip_url = logic::find_zip_download_url(body);
     if (tag.empty()) {
         info.status = L"No published GitHub release found yet";
         return info;
@@ -179,8 +131,9 @@ bool AutoUpdater::download_and_launch_installer(
     uc.dwHostNameLength = 256;
     uc.lpszUrlPath = path;
     uc.dwUrlPathLength = 1024;
-    if (!WinHttpCrackUrl(download_url.c_str(), static_cast<DWORD>(download_url.size()), 0, &uc)) {
-        err_out = L"Invalid update URL";
+    if (!WinHttpCrackUrl(download_url.c_str(), static_cast<DWORD>(download_url.size()), 0, &uc) ||
+        uc.nScheme != INTERNET_SCHEME_HTTPS) {
+        err_out = L"Invalid or non-HTTPS update URL";
         return false;
     }
 
@@ -189,16 +142,15 @@ bool AutoUpdater::download_and_launch_installer(
                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session) { err_out = L"WinHttpOpen failed"; return false; }
 
-    DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
     WinHttpSetOption(session.h, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
     WinHttpSetTimeouts(session.h, 8000, 8000, 15000, 30000);
 
     UniqueWinHttp connect(WinHttpConnect(session.h, host, uc.nPort, 0));
     if (!connect) { err_out = L"Connection failed"; return false; }
 
-    DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
     UniqueWinHttp req(WinHttpOpenRequest(connect.h, L"GET", path, nullptr,
-                                         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags));
+                                         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
     if (!req) { err_out = L"Request creation failed"; return false; }
 
     if (!WinHttpSendRequest(req.h, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
@@ -240,6 +192,10 @@ bool AutoUpdater::download_and_launch_installer(
         }
         if (read == 0) break;
         out.write(buf.data(), static_cast<std::streamsize>(read));
+        if (!out.good()) {
+            err_out = L"Disk write error during download";
+            return false;
+        }
         downloaded += read;
         if (on_progress) {
             float pct = (total_bytes > 0) ? static_cast<float>(downloaded) / static_cast<float>(total_bytes) : 0.5f;
@@ -250,7 +206,6 @@ bool AutoUpdater::download_and_launch_installer(
     }
     out.close();
 
-    // Validate zip header (PK)
     std::ifstream check(zip_path, std::ios::binary);
     char magic[2]{};
     check.read(magic, 2);
@@ -264,26 +219,32 @@ bool AutoUpdater::download_and_launch_installer(
     GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
     std::filesystem::path script_path = std::filesystem::path(temp_dir) / L"fw_apply_update.ps1";
 
-    std::wofstream ps(script_path, std::ios::trunc);
+    std::wstring ps_body;
+    ps_body += L"$pidToWait = " + std::to_wstring(GetCurrentProcessId()) + L"\r\n";
+    ps_body += L"$zip = '" + logic::ps_escape_single_quoted(zip_path.wstring()) + L"'\r\n";
+    ps_body += L"$target = '" + logic::ps_escape_single_quoted(exe_path) + L"'\r\n";
+    ps_body += L"$stage = Join-Path $env:TEMP 'FuckWindows_stage'\r\n";
+    ps_body += L"try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}\r\n";
+    ps_body += L"Start-Sleep -Milliseconds 300\r\n";
+    ps_body += L"if (Test-Path $stage) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }\r\n";
+    ps_body += L"Expand-Archive -Path $zip -DestinationPath $stage -Force\r\n";
+    ps_body += L"$newExe = Get-ChildItem -Path $stage -Filter 'FuckWindows.exe' -Recurse | Select-Object -First 1\r\n";
+    ps_body += L"if ($newExe) {\r\n";
+    ps_body += L"  for ($i = 0; $i -lt 10; $i++) {\r\n";
+    ps_body += L"    try { Copy-Item -Path $newExe.FullName -Destination $target -Force; break } catch { Start-Sleep -Milliseconds 250 }\r\n";
+    ps_body += L"  }\r\n";
+    ps_body += L"  Start-Process -FilePath $target\r\n";
+    ps_body += L"}\r\n";
+    ps_body += L"Remove-Item $zip -Force -ErrorAction SilentlyContinue\r\n";
+    ps_body += L"Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue\r\n";
+    ps_body += L"Remove-Item $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n";
+
+    std::ofstream ps(script_path, std::ios::binary | std::ios::trunc);
     if (!ps) { err_out = L"Could not write updater script"; return false; }
-    ps << L"$pidToWait = " << GetCurrentProcessId() << L"\n";
-    ps << L"$zip = '" << zip_path.wstring() << L"'\n";
-    ps << L"$target = '" << exe_path << L"'\n";
-    ps << L"$stage = Join-Path $env:TEMP 'FuckWindows_stage'\n";
-    ps << L"try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}\n";
-    ps << L"Start-Sleep -Milliseconds 300\n";
-    ps << L"if (Test-Path $stage) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }\n";
-    ps << L"Expand-Archive -Path $zip -DestinationPath $stage -Force\n";
-    ps << L"$newExe = Get-ChildItem -Path $stage -Filter 'FuckWindows.exe' -Recurse | Select-Object -First 1\n";
-    ps << L"if ($newExe) {\n";
-    ps << L"  for ($i = 0; $i -lt 10; $i++) {\n";
-    ps << L"    try { Copy-Item -Path $newExe.FullName -Destination $target -Force; break } catch { Start-Sleep -Milliseconds 250 }\n";
-    ps << L"  }\n";
-    ps << L"  Start-Process -FilePath $target\n";
-    ps << L"}\n";
-    ps << L"Remove-Item $zip -Force -ErrorAction SilentlyContinue\n";
-    ps << L"Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue\n";
-    ps << L"Remove-Item $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n";
+    const unsigned char bom[3] = {0xEF, 0xBB, 0xBF};
+    ps.write(reinterpret_cast<const char*>(bom), 3);
+    std::string utf8_script = wide_to_utf8(ps_body);
+    ps.write(utf8_script.data(), static_cast<std::streamsize>(utf8_script.size()));
     ps.close();
 
     if (on_progress) on_progress(1.0f, L"Installing update silently and relaunching...");

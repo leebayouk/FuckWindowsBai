@@ -40,8 +40,9 @@ std::vector<std::wstring> active_adapter_guids() {
 
         int wlen = MultiByteToWideChar(CP_UTF8, 0, cur->AdapterName, -1, nullptr, 0);
         if (wlen > 1) {
-            std::wstring g(wlen - 1, L'\0');
+            std::wstring g(static_cast<size_t>(wlen), L'\0');
             MultiByteToWideChar(CP_UTF8, 0, cur->AdapterName, -1, g.data(), wlen);
+            if (!g.empty() && g.back() == L'\0') g.pop_back();
             guids.push_back(std::move(g));
         }
     }

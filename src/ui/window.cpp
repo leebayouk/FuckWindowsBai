@@ -1,5 +1,6 @@
 #include "ui/window.hpp"
 #include "ui/theme.hpp"
+#include "core/pure_logic.hpp"
 #include "core/version.hpp"
 
 #include <dwmapi.h>
@@ -19,6 +20,8 @@ constexpr DWORD kDwmCornerRound = 2;
 constexpr float kTitleH = 50.0f;
 constexpr float kRailW  = 226.0f;
 constexpr float kFooterH = 36.0f;
+constexpr float kMinWinW = 980.0f;
+constexpr float kMinWinH = 560.0f;
 
 const wchar_t* kNavLabels[] = {
     L"Overview (All)",
@@ -38,6 +41,7 @@ bool pt_in_rect(D2D1_POINT_2F p, const D2D1_RECT_F& r) {
 MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {}
 
 MainWindow::~MainWindow() {
+    closing_.store(true);
     if (worker_.joinable()) worker_.join();
     discard_device_resources();
 }
@@ -56,19 +60,23 @@ bool MainWindow::init_d2d() {
     if (!mk_font(13.5f, DWRITE_FONT_WEIGHT_NORMAL, font_body_)) return false;
     if (!mk_font(12.0f, DWRITE_FONT_WEIGHT_NORMAL, font_small_)) return false;
     if (!mk_font(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_badge_)) return false;
+    if (!mk_font(11.5f, DWRITE_FONT_WEIGHT_BOLD, font_section_)) return false;
 
     font_title_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_badge_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
     font_badge_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_section_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     return true;
 }
 
 void MainWindow::discard_device_resources() {
+    brush_.reset();
     rt_.reset();
 }
 
 bool MainWindow::ensure_render_target() {
-    if (rt_) return true;
+    if (rt_ && brush_) return true;
+    discard_device_resources();
     RECT rc{};
     GetClientRect(hwnd_, &rc);
     D2D1_SIZE_U sz = D2D1::SizeU(
@@ -78,11 +86,13 @@ bool MainWindow::ensure_render_target() {
         D2D1::RenderTargetProperties(),
         D2D1::HwndRenderTargetProperties(hwnd_, sz),
         rt_.put());
-    if (SUCCEEDED(hr) && rt_) {
-        rt_->SetDpi(static_cast<float>(dpi_), static_cast<float>(dpi_));
-        return true;
+    if (FAILED(hr) || !rt_) return false;
+    rt_->SetDpi(static_cast<float>(dpi_), static_cast<float>(dpi_));
+    if (FAILED(rt_->CreateSolidColorBrush(theme::kText, brush_.put())) || !brush_) {
+        discard_device_resources();
+        return false;
     }
-    return false;
+    return true;
 }
 
 bool MainWindow::create(HINSTANCE inst) {
@@ -100,9 +110,12 @@ bool MainWindow::create(HINSTANCE inst) {
     wc.lpszClassName = L"FuckWindowsMainWindow";
     RegisterClassExW(&wc);
 
-    int w = 1180, h = 740;
-    int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
-    int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
+    RECT work{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    int w = std::min<int>(1180, static_cast<int>((work.right - work.left) * 0.92));
+    int h = std::min<int>(740, static_cast<int>((work.bottom - work.top) * 0.90));
+    int x = work.left + ((work.right - work.left) - w) / 2;
+    int y = work.top + ((work.bottom - work.top) - h) / 2;
 
     hwnd_ = CreateWindowExW(
         0, wc.lpszClassName, L"FuckWindows - Vanguard-Safe Gaming Optimizer",
@@ -114,6 +127,12 @@ bool MainWindow::create(HINSTANCE inst) {
     if (icon_sm)  SendMessageW(hwnd_, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon_sm));
 
     dpi_ = GetDpiForWindow(hwnd_);
+    int scaled_w = std::min<int>(to_px(1180.0f), static_cast<int>((work.right - work.left) * 0.94));
+    int scaled_h = std::min<int>(to_px(740.0f), static_cast<int>((work.bottom - work.top) * 0.92));
+    int sx = work.left + ((work.right - work.left) - scaled_w) / 2;
+    int sy = work.top + ((work.bottom - work.top) - scaled_h) / 2;
+    SetWindowPos(hwnd_, nullptr, sx, sy, scaled_w, scaled_h, SWP_NOZORDER | SWP_NOACTIVATE);
+
     BOOL dark = TRUE;
     DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
     DWORD corner = kDwmCornerRound;
@@ -146,7 +165,7 @@ int MainWindow::run() {
 }
 
 void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn) {
-    if (busy_.exchange(true)) return;
+    if (closing_.load() || busy_.exchange(true)) return;
     if (worker_.joinable()) worker_.join();
     {
         std::lock_guard lock(ui_mtx_);
@@ -159,7 +178,9 @@ void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn) {
         task();
         CoUninitialize();
         busy_.store(false);
-        PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+        if (!closing_.load() && hwnd_) {
+            PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+        }
     });
 }
 
@@ -197,11 +218,15 @@ void MainWindow::trigger_update_install() {
                     std::lock_guard lock(ui_mtx_);
                     busy_text_ = msg;
                 }
-                PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+                if (!closing_.load() && hwnd_) {
+                    PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+                }
             },
             err);
         if (ok) {
-            PostMessageW(hwnd_, WM_APP_EXIT_FOR_UPDATE, 0, 0);
+            if (!closing_.load() && hwnd_) {
+                PostMessageW(hwnd_, WM_APP_EXIT_FOR_UPDATE, 0, 0);
+            }
         } else {
             update_progress_.store(-1.0f);
             engine_.set_log(L"Update failed: " + err);
@@ -227,6 +252,16 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_NCCALCSIZE:
             return 0;
+
+        case WM_ERASEBKGND:
+            return 1;
+
+        case WM_GETMINMAXINFO: {
+            auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
+            mmi->ptMinTrackSize.x = to_px(kMinWinW);
+            mmi->ptMinTrackSize.y = to_px(kMinWinH);
+            return 0;
+        }
 
         case WM_NCHITTEST: {
             POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -285,14 +320,25 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case WM_MOUSEMOVE:
+            if (!tracking_mouse_) {
+                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd_, 0};
+                TrackMouseEvent(&tme);
+                tracking_mouse_ = true;
+            }
             mouse_dip_ = {to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+
+        case WM_MOUSELEAVE:
+            tracking_mouse_ = false;
+            mouse_dip_ = {-1.0f, -1.0f};
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
 
         case WM_MOUSEWHEEL: {
             if (info_modal_idx_ >= 0 || about_modal_open_) return 0;
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
-            scroll_y_ = std::clamp(scroll_y_ - (delta / 120.0f) * 48.0f, 0.0f, max_scroll_);
+            scroll_y_ = logic::clamp_scroll(scroll_y_, static_cast<float>(delta) / 120.0f, 48.0f, max_scroll_);
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
         }
@@ -300,18 +346,18 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONUP: {
             D2D1_POINT_2F p{to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
             if (info_modal_idx_ >= 0 || about_modal_open_) {
+                bool clicked_close = false;
                 for (const auto& h : hits_) {
                     if (h.kind == 12 && pt_in_rect(p, h.rect)) {
-                        info_modal_idx_ = -1;
-                        about_modal_open_ = false;
-                        InvalidateRect(hwnd_, nullptr, FALSE);
-                        return 0;
+                        clicked_close = true;
+                        break;
                     }
                 }
-                // Click outside modal dismisses it
-                info_modal_idx_ = -1;
-                about_modal_open_ = false;
-                InvalidateRect(hwnd_, nullptr, FALSE);
+                if (clicked_close || !pt_in_rect(p, modal_rect_)) {
+                    info_modal_idx_ = -1;
+                    about_modal_open_ = false;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
                 return 0;
             }
 
@@ -366,34 +412,32 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case WM_DESTROY:
+            closing_.store(true);
             PostQuitMessage(0);
             return 0;
     }
     return DefWindowProcW(hwnd_, msg, wp, lp);
 }
 
-void MainWindow::draw_app_logo(D2D1_RECT_F r, ID2D1SolidColorBrush* brush) {
+void MainWindow::draw_app_logo(D2D1_RECT_F r) {
     float w = r.right - r.left;
     float h = r.bottom - r.top;
 
-    // Outer rounded tile with blue accent border
-    brush->SetColor(theme::kBg);
-    rt_->FillRoundedRectangle(D2D1::RoundedRect(r, w * 0.22f, h * 0.22f), brush);
-    brush->SetColor(theme::kAccent);
-    rt_->DrawRoundedRectangle(D2D1::RoundedRect(r, w * 0.22f, h * 0.22f), brush, 1.5f);
+    brush_->SetColor(theme::kBg);
+    rt_->FillRoundedRectangle(D2D1::RoundedRect(r, w * 0.22f, h * 0.22f), brush_.ptr);
+    brush_->SetColor(theme::kAccent);
+    rt_->DrawRoundedRectangle(D2D1::RoundedRect(r, w * 0.22f, h * 0.22f), brush_.ptr, 1.5f);
 
-    // 4 muted window panes inside
     float cx = r.left + w * 0.5f;
     float cy = r.top + h * 0.5f;
     float g = w * 0.23f;
     float gap = w * 0.04f;
-    brush->SetColor(theme::hex(0x2E3A4E));
-    rt_->FillRectangle({cx - g, cy - g, cx - gap, cy - gap}, brush);
-    rt_->FillRectangle({cx + gap, cy - g, cx + g, cy - gap}, brush);
-    rt_->FillRectangle({cx - g, cy + gap, cx - gap, cy + g}, brush);
-    rt_->FillRectangle({cx + gap, cy + gap, cx + g, cy + g}, brush);
+    brush_->SetColor(theme::hex(0x2E3A4E));
+    rt_->FillRectangle({cx - g, cy - g, cx - gap, cy - gap}, brush_.ptr);
+    rt_->FillRectangle({cx + gap, cy - g, cx + g, cy - gap}, brush_.ptr);
+    rt_->FillRectangle({cx - g, cy + gap, cx - gap, cy + g}, brush_.ptr);
+    rt_->FillRectangle({cx + gap, cy + gap, cx + g, cy + g}, brush_.ptr);
 
-    // Crisp green lightning bolt polygon
     ComPtr<ID2D1PathGeometry> geo;
     if (SUCCEEDED(d2d_factory_->CreatePathGeometry(geo.put()))) {
         ComPtr<ID2D1GeometrySink> sink;
@@ -406,8 +450,8 @@ void MainWindow::draw_app_logo(D2D1_RECT_F r, ID2D1SolidColorBrush* brush) {
             sink->AddLine({r.left + w * 0.51f, r.top + h * 0.45f});
             sink->EndFigure(D2D1_FIGURE_END_CLOSED);
             sink->Close();
-            brush->SetColor(theme::kGreen);
-            rt_->FillGeometry(geo.ptr, brush);
+            brush_->SetColor(theme::kGreen);
+            rt_->FillGeometry(geo.ptr, brush_.ptr);
         }
     }
 }
@@ -420,37 +464,35 @@ void MainWindow::render() {
     hits_.clear();
 
     const D2D1_SIZE_F sz = rt_->GetSize();
-    ComPtr<ID2D1SolidColorBrush> brush;
-    rt_->CreateSolidColorBrush(theme::kText, brush.put());
+    const bool modal_open = (info_modal_idx_ >= 0 || about_modal_open_);
 
     auto fill_rrect = [&](D2D1_RECT_F r, float rad, D2D1_COLOR_F col) {
-        brush->SetColor(col);
-        rt_->FillRoundedRectangle(D2D1::RoundedRect(r, rad, rad), brush.ptr);
+        brush_->SetColor(col);
+        rt_->FillRoundedRectangle(D2D1::RoundedRect(r, rad, rad), brush_.ptr);
     };
     auto draw_rrect = [&](D2D1_RECT_F r, float rad, D2D1_COLOR_F col) {
-        brush->SetColor(col);
-        rt_->DrawRoundedRectangle(D2D1::RoundedRect(r, rad, rad), brush.ptr, 1.0f);
+        brush_->SetColor(col);
+        rt_->DrawRoundedRectangle(D2D1::RoundedRect(r, rad, rad), brush_.ptr, 1.0f);
     };
     auto draw_text = [&](const std::wstring& txt, IDWriteTextFormat* fmt, D2D1_RECT_F r, D2D1_COLOR_F col) {
-        brush->SetColor(col);
-        rt_->DrawTextW(txt.c_str(), static_cast<UINT32>(txt.size()), fmt, r, brush.ptr);
+        brush_->SetColor(col);
+        rt_->DrawTextW(txt.c_str(), static_cast<UINT32>(txt.size()), fmt, r, brush_.ptr);
     };
 
-    brush->SetColor(theme::kRail);
-    rt_->FillRectangle(D2D1::RectF(0, 0, kRailW, sz.height - kFooterH), brush.ptr);
+    brush_->SetColor(theme::kRail);
+    rt_->FillRectangle(D2D1::RectF(0, 0, kRailW, sz.height - kFooterH), brush_.ptr);
 
-    brush->SetColor(theme::kBorder);
-    rt_->DrawLine({0, kTitleH}, {sz.width, kTitleH}, brush.ptr, 1.0f);
-    rt_->DrawLine({kRailW, kTitleH}, {kRailW, sz.height - kFooterH}, brush.ptr, 1.0f);
-    rt_->DrawLine({0, sz.height - kFooterH}, {sz.width, sz.height - kFooterH}, brush.ptr, 1.0f);
+    brush_->SetColor(theme::kBorder);
+    rt_->DrawLine({0, kTitleH}, {sz.width, kTitleH}, brush_.ptr, 1.0f);
+    rt_->DrawLine({kRailW, kTitleH}, {kRailW, sz.height - kFooterH}, brush_.ptr, 1.0f);
+    rt_->DrawLine({0, sz.height - kFooterH}, {sz.width, sz.height - kFooterH}, brush_.ptr, 1.0f);
 
     // Clickable App Logo + Brand Title
-    D2D1_RECT_F logo_rc{14, 10, 44, 40};
-    draw_app_logo(logo_rc, brush.ptr);
+    draw_app_logo({14, 10, 44, 40});
     draw_text(L"FuckWindows", font_title_.ptr, D2D1::RectF(52, 0, kRailW - 8, kTitleH), theme::kText);
     hits_.push_back({{10, 6, kRailW - 10, kTitleH - 6}, 11, 0});
 
-    // Vanguard-Safe + Version pills
+    // Vanguard-Safe + Version + Live Process Count pills
     D2D1_RECT_F pill{kRailW + 16, 14, kRailW + 116, 36};
     fill_rrect(pill, 6.0f, theme::hex(0x132A1E));
     draw_rrect(pill, 6.0f, theme::kGreen);
@@ -468,12 +510,19 @@ void MainWindow::render() {
     draw_text(L"Procs: " + std::to_wstring(procs), font_badge_.ptr, proc_pill,
               procs > 0 && procs <= 80 ? theme::kGreen : theme::kText);
 
-    auto draw_btn = [&](D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg, int kind, int param) {
-        bool hot = (info_modal_idx_ < 0 && !about_modal_open_) && pt_in_rect(mouse_dip_, r);
+    auto draw_btn = [&](D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg,
+                        int kind, int param, bool clip_to_view = false) {
+        D2D1_RECT_F hit_r = r;
+        if (clip_to_view) {
+            auto clipped = logic::clip_rect_vertical({r.left, r.top, r.right, r.bottom}, kTitleH + 1.0f, sz.height - kFooterH - 1.0f);
+            if (!clipped) return;
+            hit_r = {clipped->left, clipped->top, clipped->right, clipped->bottom};
+        }
+        bool hot = !modal_open && pt_in_rect(mouse_dip_, hit_r);
         fill_rrect(r, 6.0f, hot ? theme::kCardHover : bg);
         draw_rrect(r, 6.0f, hot ? theme::kAccent : theme::kBorder);
         draw_text(label, font_badge_.ptr, r, fg);
-        hits_.push_back({r, kind, param});
+        hits_.push_back({hit_r, kind, param});
     };
 
     UpdateInfo uinfo;
@@ -512,15 +561,14 @@ void MainWindow::render() {
         }
     }
 
-    // Navigation rail with applied/total counters
     for (int i = 0; i < 7; ++i) {
         D2D1_RECT_F nr{12, kTitleH + 14.0f + i * 42.0f, kRailW - 12, kTitleH + 48.0f + i * 42.0f};
         bool sel = (selected_nav_ == i);
-        bool hot = (info_modal_idx_ < 0 && !about_modal_open_) && pt_in_rect(mouse_dip_, nr);
+        bool hot = !modal_open && pt_in_rect(mouse_dip_, nr);
         if (sel || hot) fill_rrect(nr, 6.0f, sel ? theme::hex(0x1D283A) : theme::kCard);
         if (sel) {
-            brush->SetColor(theme::kAccent);
-            rt_->FillRoundedRectangle(D2D1::RoundedRect({nr.left, nr.top + 6, nr.left + 3, nr.bottom - 6}, 1.5f, 1.5f), brush.ptr);
+            brush_->SetColor(theme::kAccent);
+            rt_->FillRoundedRectangle(D2D1::RoundedRect({nr.left, nr.top + 6, nr.left + 3, nr.bottom - 6}, 1.5f, 1.5f), brush_.ptr);
         }
         draw_text(kNavLabels[i], font_body_.ptr, {nr.left + 12, nr.top + 7, nr.right - 46, nr.bottom}, sel ? theme::kText : theme::kMuted);
 
@@ -531,7 +579,6 @@ void MainWindow::render() {
         hits_.push_back({nr, 1, i});
     }
 
-    // Main content list with section headers & clamped scrollbar
     D2D1_RECT_F view_rc{kRailW + 1, kTitleH + 1, sz.width - 1, sz.height - kFooterH - 1};
     rt_->PushAxisAlignedClip(view_rc, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
@@ -584,13 +631,9 @@ void MainWindow::render() {
                 draw_text(L"Optional", font_badge_.ptr, opt_rc, theme::kAmber);
             }
 
-            D2D1_RECT_F b_info{cr.right - 130, cr.top + 14, cr.right - 100, cr.top + 42};
-            draw_btn(b_info, L"?", theme::kBg, theme::kText, 9, static_cast<int>(tv.index));
-
-            D2D1_RECT_F b_apply{cr.right - 92, cr.top + 14, cr.right - 14, cr.top + 42};
-            D2D1_RECT_F b_rev{cr.right - 92, cr.top + 48, cr.right - 14, cr.top + 76};
-            draw_btn(b_apply, L"Apply", theme::kAccent, theme::kText, 2, static_cast<int>(tv.index));
-            draw_btn(b_rev, L"Revert", theme::kBg, theme::kMuted, 3, static_cast<int>(tv.index));
+            draw_btn({cr.right - 130, cr.top + 14, cr.right - 100, cr.top + 42}, L"?", theme::kBg, theme::kText, 9, static_cast<int>(tv.index), true);
+            draw_btn({cr.right - 92, cr.top + 14, cr.right - 14, cr.top + 42}, L"Apply", theme::kAccent, theme::kText, 2, static_cast<int>(tv.index), true);
+            draw_btn({cr.right - 92, cr.top + 48, cr.right - 14, cr.top + 76}, L"Revert", theme::kBg, theme::kMuted, 3, static_cast<int>(tv.index), true);
         }
         content_y += card_h + 10.0f;
     }
@@ -599,7 +642,6 @@ void MainWindow::render() {
     max_scroll_ = std::max(0.0f, content_y + 12.0f - view_h);
     if (scroll_y_ > max_scroll_) scroll_y_ = max_scroll_;
 
-    // Subtle right-edge scrollbar
     if (max_scroll_ > 1.0f && view_h > 40.0f) {
         float track_h = view_h - 16.0f;
         float thumb_h = std::max(32.0f, track_h * (view_h / (content_y + 12.0f)));
@@ -632,37 +674,40 @@ void MainWindow::render() {
         draw_text(foot, font_small_.ptr, {14, sz.height - kFooterH + 8, sz.width - 14, sz.height - 4}, theme::kMuted);
     }
 
-    // Modal overlay (Tweak Info or About Logo Modal)
+    // Modal overlay
+    modal_rect_ = {};
     if (info_modal_idx_ >= 0 && static_cast<size_t>(info_modal_idx_) < items.size()) {
         const auto& tv = items[static_cast<size_t>(info_modal_idx_)];
-        brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
-        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush.ptr);
+        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
+        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
 
-        D2D1_RECT_F m{sz.width * 0.5f - 310, sz.height * 0.5f - 170, sz.width * 0.5f + 310, sz.height * 0.5f + 170};
+        D2D1_RECT_F m{sz.width * 0.5f - 330, sz.height * 0.5f - 190, sz.width * 0.5f + 330, sz.height * 0.5f + 190};
+        modal_rect_ = m;
         fill_rrect(m, 10.0f, theme::kCard);
         draw_rrect(m, 10.0f, theme::kAccent);
 
-        draw_text(tv.name, font_title_.ptr, {m.left + 20, m.top + 14, m.right - 64, m.top + 44}, theme::kText);
+        draw_text(tv.name, font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 46}, theme::kText);
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
         fill_rrect(close_r, 6.0f, theme::kBg);
         draw_rrect(close_r, 6.0f, theme::kBorder);
         draw_text(L"X", font_badge_.ptr, close_r, theme::kText);
         hits_.push_back({close_r, 12, 0});
 
-        draw_text(L"WHAT IT DOES", font_badge_.ptr, {m.left + 20, m.top + 56, m.left + 120, m.top + 74}, theme::kAccent);
-        draw_text(tv.what_it_does, font_body_.ptr, {m.left + 20, m.top + 78, m.right - 20, m.top + 188}, theme::kText);
+        draw_text(L"WHAT IT DOES", font_section_.ptr, {m.left + 22, m.top + 56, m.right - 22, m.top + 76}, theme::kAccent);
+        draw_text(tv.what_it_does, font_body_.ptr, {m.left + 22, m.top + 80, m.right - 22, m.top + 216}, theme::kText);
 
-        draw_text(L"SAFETY & VANGUARD IMPACT", font_badge_.ptr, {m.left + 20, m.top + 198, m.left + 210, m.top + 216}, theme::kGreen);
-        draw_text(tv.safety_note, font_body_.ptr, {m.left + 20, m.top + 220, m.right - 20, m.bottom - 20}, theme::kMuted);
+        draw_text(L"SAFETY & VANGUARD IMPACT", font_section_.ptr, {m.left + 22, m.top + 224, m.right - 22, m.top + 244}, theme::kGreen);
+        draw_text(tv.safety_note, font_body_.ptr, {m.left + 22, m.top + 248, m.right - 22, m.bottom - 18}, theme::kMuted);
     } else if (about_modal_open_) {
-        brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
-        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush.ptr);
+        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
+        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
 
-        D2D1_RECT_F m{sz.width * 0.5f - 260, sz.height * 0.5f - 140, sz.width * 0.5f + 260, sz.height * 0.5f + 140};
+        D2D1_RECT_F m{sz.width * 0.5f - 270, sz.height * 0.5f - 145, sz.width * 0.5f + 270, sz.height * 0.5f + 145};
+        modal_rect_ = m;
         fill_rrect(m, 10.0f, theme::kCard);
         draw_rrect(m, 10.0f, theme::kAccent);
 
-        draw_app_logo({m.left + 22, m.top + 20, m.left + 62, m.top + 60}, brush.ptr);
+        draw_app_logo({m.left + 22, m.top + 20, m.left + 62, m.top + 60});
         draw_text(std::wstring(L"FuckWindows v") + kAppVersion, font_title_.ptr, {m.left + 74, m.top + 22, m.right - 60, m.top + 54}, theme::kText);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 18, m.right - 16, m.top + 46};
@@ -680,8 +725,8 @@ void MainWindow::render() {
         draw_text(about_txt, font_body_.ptr, {m.left + 22, m.top + 76, m.right - 22, m.bottom - 18}, theme::kMuted);
     }
 
-    brush->SetColor(theme::kBorder);
-    rt_->DrawRectangle({0.5f, 0.5f, sz.width - 0.5f, sz.height - 0.5f}, brush.ptr, 1.0f);
+    brush_->SetColor(theme::kBorder);
+    rt_->DrawRectangle({0.5f, 0.5f, sz.width - 0.5f, sz.height - 0.5f}, brush_.ptr, 1.0f);
 
     if (rt_->EndDraw() == D2DERR_RECREATE_TARGET) {
         discard_device_resources();

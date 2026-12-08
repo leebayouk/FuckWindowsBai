@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindows VERSION 1.3.0 LANGUAGES CXX)
+project(FuckWindows VERSION 1.3.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,3 +62,11 @@ target_link_libraries(FuckWindows PRIVATE
     user32
     gdi32
 )
+
+enable_testing()
+add_executable(FuckWindowsTests tests/unit_tests.cpp)
+target_include_directories(FuckWindowsTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if (MSVC)
+    target_compile_options(FuckWindowsTests PRIVATE /W4 /permissive- /Zc:__cplusplus /utf-8)
+endif()
+add_test(NAME FuckWindowsUnitTests COMMAND FuckWindowsTests)

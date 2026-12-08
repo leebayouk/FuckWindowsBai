@@ -78,6 +78,10 @@ TweakResult PowerPlanTweak::apply(SnapshotManager& snap) {
         if (rc != ERROR_SUCCESS && rc != ERROR_ALREADY_EXISTS) {
             rc = PowerDuplicateScheme(nullptr, &kBalancedGuid, &dst);
         }
+        if (dst && dst != &target) {
+            target = *dst;
+            LocalFree(dst);
+        }
         if (rc != ERROR_SUCCESS && rc != ERROR_ALREADY_EXISTS) {
             return {false, false, L"PowerDuplicateScheme failed: " + reg::format_win32_error(rc)};
         }

@@ -109,10 +109,18 @@ TweakResult InputLatencyTweak::apply(SnapshotManager& snap) {
 }
 
 TweakResult InputLatencyTweak::revert(SnapshotManager& snap) {
-    for (const auto& r : kInputStrRules) {
+    const wchar_t* stock_defaults[] = {L"1", L"6", L"10", L"1", L"31"};
+    int mouse_params[3] = {6, 10, 1};
+    for (size_t i = 0; i < sizeof(kInputStrRules) / sizeof(kInputStrRules[0]); ++i) {
+        const auto& r = kInputStrRules[i];
         auto rec = snap.find_reg(r.root, r.subkey, r.value);
-        if (rec && rec->existed) reg::write_string(r.root, r.subkey, r.value, rec->str_val);
+        std::wstring val = (rec && rec->existed) ? rec->str_val : stock_defaults[i];
+        reg::write_string(r.root, r.subkey, r.value, val);
+        if (i == 0) mouse_params[2] = _wtoi(val.c_str());
+        else if (i == 1) mouse_params[0] = _wtoi(val.c_str());
+        else if (i == 2) mouse_params[1] = _wtoi(val.c_str());
     }
+    SystemParametersInfoW(SPI_SETMOUSE, 0, mouse_params, SPIF_SENDCHANGE);
     for (const auto& r : kInputDwordRules) {
         auto rec = snap.find_reg(r.root, r.subkey, r.value);
         if (rec && rec->existed) reg::write_dword(r.root, r.subkey, r.value, rec->dword_val);

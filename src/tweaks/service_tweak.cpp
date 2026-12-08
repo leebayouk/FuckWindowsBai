@@ -1,17 +1,11 @@
 #include "tweaks/service_tweak.hpp"
+#include "core/pure_logic.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
 
 namespace maxopt {
 
 namespace {
-constexpr const wchar_t* kProtectedServices[] = {
-    L"vgc", L"vgk", L"EventLog", L"BFE", L"mpssvc", L"CryptSvc",
-    L"Dhcp", L"Dnscache", L"NlaSvc", L"WinDefend", L"SecurityHealthService",
-    L"AppXSvc", L"InstallService", L"GamingServices", L"GamingServicesNet",
-    L"TrustedInstaller", L"RpcSs", L"DcomLaunch", L"PlugPlay", L"AudioSrv"
-};
-
 std::optional<DWORD> query_service_start_type(SC_HANDLE scm, const wchar_t* name) {
     UniqueScHandle svc(OpenServiceW(scm, name, SERVICE_QUERY_CONFIG));
     if (!svc) return std::nullopt;
@@ -32,10 +26,7 @@ ServiceDebloatTweak::ServiceDebloatTweak(
       what_(std::move(what)), safety_(std::move(safety)), services_(std::move(services)), optional_(optional) {}
 
 bool ServiceDebloatTweak::is_protected_service(const std::wstring& svc) {
-    for (const wchar_t* p : kProtectedServices) {
-        if (_wcsicmp(svc.c_str(), p) == 0) return true;
-    }
-    return false;
+    return logic::is_protected_service_name(svc);
 }
 
 TweakState ServiceDebloatTweak::inspect(std::wstring& detail_out) {
@@ -77,10 +68,13 @@ TweakResult ServiceDebloatTweak::apply(SnapshotManager& snap) {
         snap.record_service(s, *orig);
 
         UniqueScHandle svc(OpenServiceW(scm.h, s.c_str(), SERVICE_CHANGE_CONFIG | SERVICE_STOP));
-        if (!svc) continue;
-
-        SERVICE_STATUS st{};
-        ControlService(svc.h, SERVICE_CONTROL_STOP, &st);
+        if (svc) {
+            SERVICE_STATUS st{};
+            ControlService(svc.h, SERVICE_CONTROL_STOP, &st);
+        } else {
+            svc.reset(OpenServiceW(scm.h, s.c_str(), SERVICE_CHANGE_CONFIG));
+            if (!svc) continue;
+        }
 
         if (ChangeServiceConfigW(svc.h, SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
                                  nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {

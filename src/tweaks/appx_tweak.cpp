@@ -1,4 +1,5 @@
 #include "tweaks/appx_tweak.hpp"
+#include "core/pure_logic.hpp"
 #include "core/win_raii.hpp"
 
 #include <string>
@@ -35,7 +36,7 @@ bool run_powershell_capture(const std::wstring& ps_cmd, std::string& stdout_out,
         stdout_out.append(buf, read);
     }
 
-    WaitForSingleObject(hproc.h, 60000);
+    WaitForSingleObject(hproc.h, 90000);
     GetExitCodeProcess(hproc.h, &exit_code);
     return true;
 }
@@ -63,31 +64,34 @@ std::wstring SafeAppxDebloatTweak::build_array_literal() const {
 
 TweakState SafeAppxDebloatTweak::inspect(std::wstring& detail_out) {
     std::wstring cmd = L"$list=" + build_array_literal() +
-                       L"; (Get-AppxPackage | Where-Object { $list -contains $_.Name }).Count";
+                       L"; @(Get-AppxPackage | Where-Object { $list -contains $_.Name }).Count";
     std::string out;
     DWORD code = 1;
     if (!run_powershell_capture(cmd, out, code) || code != 0) {
         detail_out = L"Could not query AppX packages";
-        return TweakState::Default;
+        return TweakState::Error;
     }
-    int count = 0;
-    try { count = std::stoi(out); } catch (...) { count = 0; }
+    auto count = logic::parse_nonneg_int(out);
+    if (!count.has_value()) {
+        detail_out = L"Unexpected AppX query output";
+        return TweakState::Error;
+    }
 
-    if (count == 0) {
+    if (*count == 0) {
         detail_out = L"0 target bloat packages installed";
         return TweakState::Applied;
     }
-    detail_out = std::to_wstring(count) + L" bloat AppX package(s) currently installed";
+    detail_out = std::to_wstring(*count) + L" bloat AppX package(s) currently installed";
     return TweakState::Default;
 }
 
 TweakResult SafeAppxDebloatTweak::apply(SnapshotManager&) {
     std::wstring cmd =
         L"$list=" + build_array_literal() + L"; "
-        L"foreach ($n in $list) { "
-        L"  Get-AppxPackage -Name $n -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue; "
-        L"  Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $n } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null; "
-        L"}";
+        L"Get-AppxPackage -AllUsers | Where-Object { $list -contains $_.Name } | "
+        L"  Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue; "
+        L"Get-AppxProvisionedPackage -Online | Where-Object { $list -contains $_.DisplayName } | "
+        L"  Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null";
 
     std::string out;
     DWORD code = 1;

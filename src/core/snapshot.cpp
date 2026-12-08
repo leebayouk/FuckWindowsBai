@@ -1,11 +1,10 @@
 #include "core/snapshot.hpp"
+#include "core/pure_logic.hpp"
 #include "core/win_raii.hpp"
 
 #include <shlobj.h>
-#include <algorithm>
 #include <chrono>
 #include <fstream>
-#include <sstream>
 
 namespace maxopt {
 
@@ -134,7 +133,8 @@ std::optional<DWORD> SnapshotManager::find_service_start(const std::wstring& ser
 std::string SnapshotManager::wide_to_utf8(const std::wstring& w) {
     if (w.empty()) return {};
     int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    std::string out(sz, '\0');
+    if (sz <= 0) return {};
+    std::string out(static_cast<size_t>(sz), '\0');
     WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
     return out;
 }
@@ -142,25 +142,14 @@ std::string SnapshotManager::wide_to_utf8(const std::wstring& w) {
 std::wstring SnapshotManager::utf8_to_wide(const std::string& s) {
     if (s.empty()) return {};
     int sz = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    std::wstring out(sz, L'\0');
+    if (sz <= 0) return {};
+    std::wstring out(static_cast<size_t>(sz), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), sz);
     return out;
 }
 
 std::string SnapshotManager::json_escape(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 8);
-    for (char c : s) {
-        switch (c) {
-            case '\\': out += "\\\\"; break;
-            case '"':  out += "\\\""; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:   out += c; break;
-        }
-    }
-    return out;
+    return logic::json_escape(s);
 }
 
 bool SnapshotManager::save_to_disk(std::wstring& path_out) {
@@ -168,8 +157,9 @@ bool SnapshotManager::save_to_disk(std::wstring& path_out) {
     auto secs = std::chrono::duration_cast<std::chrono::seconds>(now).count();
     auto file = dir_ / (L"snapshot_" + std::to_wstring(secs) + L".json");
     auto latest = dir_ / L"latest.dat";
+    auto latest_tmp = dir_ / L"latest.dat.tmp";
 
-    std::ofstream jf(file, std::ios::binary);
+    std::ofstream jf(file, std::ios::binary | std::ios::trunc);
     if (!jf) return false;
 
     jf << "{\n";
@@ -194,17 +184,29 @@ bool SnapshotManager::save_to_disk(std::wstring& path_out) {
            << (i + 1 < svc_entries_.size() ? "," : "") << "\n";
     }
     jf << "  ]\n}\n";
+    jf.close();
 
-    std::ofstream lf(latest, std::ios::binary);
-    if (lf) {
-        if (orig_power_guid_) lf << "P\t" << wide_to_utf8(*orig_power_guid_) << "\n";
-        for (const auto& r : reg_entries_) {
-            lf << "R\t" << wide_to_utf8(r.hive) << "\t" << wide_to_utf8(r.subkey) << "\t"
-               << wide_to_utf8(r.value_name) << "\t" << (r.existed ? 1 : 0) << "\t"
-               << wide_to_utf8(r.type) << "\t" << r.dword_val << "\t" << wide_to_utf8(r.str_val) << "\n";
-        }
-        for (const auto& s : svc_entries_) {
-            lf << "S\t" << wide_to_utf8(s.service_name) << "\t" << s.start_type << "\n";
+    {
+        std::ofstream lf(latest_tmp, std::ios::binary | std::ios::trunc);
+        if (lf) {
+            if (orig_power_guid_) lf << "P\t" << logic::tsv_escape(wide_to_utf8(*orig_power_guid_)) << "\n";
+            for (const auto& r : reg_entries_) {
+                lf << "R\t" << logic::tsv_escape(wide_to_utf8(r.hive))
+                   << "\t" << logic::tsv_escape(wide_to_utf8(r.subkey))
+                   << "\t" << logic::tsv_escape(wide_to_utf8(r.value_name))
+                   << "\t" << (r.existed ? 1 : 0)
+                   << "\t" << logic::tsv_escape(wide_to_utf8(r.type))
+                   << "\t" << r.dword_val
+                   << "\t" << logic::tsv_escape(wide_to_utf8(r.str_val)) << "\n";
+            }
+            for (const auto& s : svc_entries_) {
+                lf << "S\t" << logic::tsv_escape(wide_to_utf8(s.service_name)) << "\t" << s.start_type << "\n";
+            }
+            lf.flush();
+            if (lf.good()) {
+                lf.close();
+                MoveFileExW(latest_tmp.c_str(), latest.c_str(), MOVEFILE_REPLACE_EXISTING);
+            }
         }
     }
 
@@ -223,18 +225,7 @@ bool SnapshotManager::load_latest() {
 
     std::string line;
     while (std::getline(lf, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        std::vector<std::string> parts;
-        size_t start = 0;
-        while (true) {
-            size_t tab = line.find('\t', start);
-            if (tab == std::string::npos) {
-                parts.push_back(line.substr(start));
-                break;
-            }
-            parts.push_back(line.substr(start, tab - start));
-            start = tab + 1;
-        }
+        auto parts = logic::split_tsv_line(line);
         if (parts.empty()) continue;
         try {
             if (parts[0] == "P" && parts.size() >= 2 && !parts[1].empty()) {

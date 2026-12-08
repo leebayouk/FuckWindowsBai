@@ -37,12 +37,13 @@ private:
     bool init_d2d();
     void discard_device_resources();
     bool ensure_render_target();
-    void draw_app_logo(D2D1_RECT_F r, ID2D1SolidColorBrush* brush);
+    void draw_app_logo(D2D1_RECT_F r);
     void render();
     void run_async(std::wstring busy_label, std::function<void()> fn);
     void trigger_update_check(bool silent);
     void trigger_update_install();
     float to_dip(int px) const { return static_cast<float>(px) * 96.0f / static_cast<float>(dpi_); }
+    int to_px(float dip) const { return static_cast<int>(dip * static_cast<float>(dpi_) / 96.0f); }
 
     OptimizerEngine& engine_;
     HWND hwnd_ = nullptr;
@@ -51,12 +52,15 @@ private:
     float scroll_y_ = 0.0f;
     float max_scroll_ = 0.0f;
     D2D1_POINT_2F mouse_dip_{-1.0f, -1.0f};
+    bool tracking_mouse_ = false;
 
-    int info_modal_idx_ = -1; // >=0 shows tweak info modal
+    int info_modal_idx_ = -1;
     bool about_modal_open_ = false;
+    D2D1_RECT_F modal_rect_{};
 
     std::atomic<bool> busy_{false};
-    std::atomic<float> update_progress_{-1.0f}; // <0 hidden, 0..1 visible progress bar
+    std::atomic<bool> closing_{false};
+    std::atomic<float> update_progress_{-1.0f};
     std::mutex ui_mtx_;
     std::wstring busy_text_;
     UpdateInfo update_info_;
@@ -66,11 +70,13 @@ private:
 
     ComPtr<ID2D1Factory> d2d_factory_;
     ComPtr<ID2D1HwndRenderTarget> rt_;
+    ComPtr<ID2D1SolidColorBrush> brush_;
     ComPtr<IDWriteFactory> dw_factory_;
     ComPtr<IDWriteTextFormat> font_title_;
     ComPtr<IDWriteTextFormat> font_body_;
     ComPtr<IDWriteTextFormat> font_small_;
     ComPtr<IDWriteTextFormat> font_badge_;
+    ComPtr<IDWriteTextFormat> font_section_;
 };
 
 } // namespace maxopt

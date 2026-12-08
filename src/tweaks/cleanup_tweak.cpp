@@ -36,9 +36,11 @@ unsigned long long measure_dir_bytes(const std::filesystem::path& dir) {
              dir, std::filesystem::directory_options::skip_permission_denied, ec);
          it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
         if (ec) { ec.clear(); continue; }
-        if (it->is_regular_file(ec)) {
-            auto sz = it->file_size(ec);
-            if (!ec) total += sz;
+        std::error_code f_ec;
+        if (it->is_symlink(f_ec)) { it.disable_recursion_pending(); continue; }
+        if (it->is_regular_file(f_ec) && !f_ec) {
+            auto sz = it->file_size(f_ec);
+            if (!f_ec) total += sz;
         }
     }
     return total;
@@ -54,32 +56,32 @@ TweakState TempCacheCleanupTweak::inspect(std::wstring& detail_out) {
 }
 
 TweakResult TempCacheCleanupTweak::apply(SnapshotManager&) {
-    unsigned long long freed_bytes = 0;
-    size_t deleted = 0;
-    std::error_code ec;
+    auto targets = cleanup_targets();
+    unsigned long long before = 0;
+    for (const auto& d : targets) before += measure_dir_bytes(d);
 
-    for (const auto& dir : cleanup_targets()) {
+    size_t deleted = 0;
+    for (const auto& dir : targets) {
+        std::error_code ec;
         if (!std::filesystem::exists(dir, ec)) continue;
         for (auto it = std::filesystem::directory_iterator(
                  dir, std::filesystem::directory_options::skip_permission_denied, ec);
              it != std::filesystem::directory_iterator(); it.increment(ec)) {
             if (ec) { ec.clear(); continue; }
-            auto p = it->path();
-            unsigned long long sz = 0;
-            if (it->is_regular_file(ec)) sz = it->file_size(ec);
-            else if (it->is_directory(ec)) sz = measure_dir_bytes(p);
-
+            std::error_code sym_ec;
+            if (it->is_symlink(sym_ec)) continue;
             std::error_code rm_ec;
-            std::filesystem::remove_all(p, rm_ec);
-            if (!rm_ec) {
-                freed_bytes += sz;
-                ++deleted;
+            auto count = std::filesystem::remove_all(it->path(), rm_ec);
+            if (count > 0 && count != static_cast<std::uintmax_t>(-1)) {
+                deleted += static_cast<size_t>(count);
             }
         }
     }
 
-    unsigned long long mb = freed_bytes / (1024ULL * 1024ULL);
-    return {true, false, L"Cleared " + std::to_wstring(deleted) + L" item(s), freed ~" + std::to_wstring(mb) + L" MB"};
+    unsigned long long after = 0;
+    for (const auto& d : targets) after += measure_dir_bytes(d);
+    unsigned long long freed_mb = (before > after) ? ((before - after) / (1024ULL * 1024ULL)) : 0;
+    return {true, false, L"Cleared " + std::to_wstring(deleted) + L" item(s), freed ~" + std::to_wstring(freed_mb) + L" MB"};
 }
 
 TweakResult TempCacheCleanupTweak::revert(SnapshotManager&) {
