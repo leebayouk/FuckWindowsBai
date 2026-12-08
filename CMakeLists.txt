@@ -1,0 +1,54 @@
+cmake_minimum_required(VERSION 3.22)
+project(FuckWindows LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_executable(FuckWindows WIN32
+    app.manifest
+    src/main.cpp
+    src/core/privilege.cpp
+    src/core/snapshot.cpp
+    src/core/engine.cpp
+    src/tweaks/power_tweak.cpp
+    src/tweaks/msi_tweak.cpp
+    src/tweaks/mmcss_tweak.cpp
+    src/tweaks/nic_tweak.cpp
+    src/tweaks/service_tweak.cpp
+    src/tweaks/task_tweak.cpp
+    src/tweaks/shell_tweak.cpp
+    src/tweaks/appx_tweak.cpp
+    src/tweaks/memory_tweak.cpp
+    src/ui/window.cpp
+)
+
+target_include_directories(FuckWindows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+target_compile_definitions(FuckWindows PRIVATE
+    UNICODE
+    _UNICODE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+)
+
+if (MSVC)
+    target_compile_options(FuckWindows PRIVATE /W4 /permissive- /Zc:__cplusplus /utf-8)
+endif()
+
+target_link_libraries(FuckWindows PRIVATE
+    d2d1
+    dwrite
+    dwmapi
+    powrprof
+    setupapi
+    taskschd
+    advapi32
+    ole32
+    oleaut32
+    iphlpapi
+    ws2_32
+    shell32
+    user32
+    gdi32
+)

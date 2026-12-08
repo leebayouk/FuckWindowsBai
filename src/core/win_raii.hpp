@@ -1,0 +1,186 @@
+#pragma once
+
+#include <windows.h>
+#include <setupapi.h>
+#include <oleauto.h>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+
+namespace maxopt {
+
+struct UniqueHandle {
+    HANDLE h = nullptr;
+    UniqueHandle() = default;
+    explicit UniqueHandle(HANDLE handle) : h(handle) {}
+    ~UniqueHandle() { reset(); }
+    UniqueHandle(const UniqueHandle&) = delete;
+    UniqueHandle& operator=(const UniqueHandle&) = delete;
+    UniqueHandle(UniqueHandle&& o) noexcept : h(std::exchange(o.h, nullptr)) {}
+    UniqueHandle& operator=(UniqueHandle&& o) noexcept {
+        if (this != &o) { reset(); h = std::exchange(o.h, nullptr); }
+        return *this;
+    }
+    void reset(HANDLE nh = nullptr) {
+        if (h && h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        h = nh;
+    }
+    explicit operator bool() const { return h && h != INVALID_HANDLE_VALUE; }
+};
+
+struct UniqueHKey {
+    HKEY k = nullptr;
+    UniqueHKey() = default;
+    explicit UniqueHKey(HKEY key) : k(key) {}
+    ~UniqueHKey() { reset(); }
+    UniqueHKey(const UniqueHKey&) = delete;
+    UniqueHKey& operator=(const UniqueHKey&) = delete;
+    UniqueHKey(UniqueHKey&& o) noexcept : k(std::exchange(o.k, nullptr)) {}
+    UniqueHKey& operator=(UniqueHKey&& o) noexcept {
+        if (this != &o) { reset(); k = std::exchange(o.k, nullptr); }
+        return *this;
+    }
+    void reset(HKEY nk = nullptr) {
+        if (k) RegCloseKey(k);
+        k = nk;
+    }
+    explicit operator bool() const { return k != nullptr; }
+};
+
+struct UniqueScHandle {
+    SC_HANDLE h = nullptr;
+    UniqueScHandle() = default;
+    explicit UniqueScHandle(SC_HANDLE handle) : h(handle) {}
+    ~UniqueScHandle() { reset(); }
+    UniqueScHandle(const UniqueScHandle&) = delete;
+    UniqueScHandle& operator=(const UniqueScHandle&) = delete;
+    UniqueScHandle(UniqueScHandle&& o) noexcept : h(std::exchange(o.h, nullptr)) {}
+    UniqueScHandle& operator=(UniqueScHandle&& o) noexcept {
+        if (this != &o) { reset(); h = std::exchange(o.h, nullptr); }
+        return *this;
+    }
+    void reset(SC_HANDLE nh = nullptr) {
+        if (h) CloseServiceHandle(h);
+        h = nh;
+    }
+    explicit operator bool() const { return h != nullptr; }
+};
+
+struct UniqueDevInfo {
+    HDEVINFO h = INVALID_HANDLE_VALUE;
+    UniqueDevInfo() = default;
+    explicit UniqueDevInfo(HDEVINFO handle) : h(handle) {}
+    ~UniqueDevInfo() { reset(); }
+    UniqueDevInfo(const UniqueDevInfo&) = delete;
+    UniqueDevInfo& operator=(const UniqueDevInfo&) = delete;
+    void reset(HDEVINFO nh = INVALID_HANDLE_VALUE) {
+        if (h != INVALID_HANDLE_VALUE) SetupDiDestroyDeviceInfoList(h);
+        h = nh;
+    }
+    explicit operator bool() const { return h != INVALID_HANDLE_VALUE; }
+};
+
+template <typename T>
+struct ComPtr {
+    T* ptr = nullptr;
+    ComPtr() = default;
+    explicit ComPtr(T* p) : ptr(p) {}
+    ~ComPtr() { reset(); }
+    ComPtr(const ComPtr&) = delete;
+    ComPtr& operator=(const ComPtr&) = delete;
+    ComPtr(ComPtr&& o) noexcept : ptr(std::exchange(o.ptr, nullptr)) {}
+    ComPtr& operator=(ComPtr&& o) noexcept {
+        if (this != &o) { reset(); ptr = std::exchange(o.ptr, nullptr); }
+        return *this;
+    }
+    void reset(T* np = nullptr) {
+        if (ptr) ptr->Release();
+        ptr = np;
+    }
+    T** put() { reset(); return &ptr; }
+    T* operator->() const { return ptr; }
+    explicit operator bool() const { return ptr != nullptr; }
+};
+
+struct BstrGuard {
+    BSTR s = nullptr;
+    explicit BstrGuard(const wchar_t* text) : s(SysAllocString(text)) {}
+    ~BstrGuard() { if (s) SysFreeString(s); }
+    BstrGuard(const BstrGuard&) = delete;
+    BstrGuard& operator=(const BstrGuard&) = delete;
+    operator BSTR() const { return s; }
+};
+
+namespace reg {
+
+inline std::optional<DWORD> read_dword(HKEY root, const wchar_t* subkey, const wchar_t* value) {
+    DWORD data = 0;
+    DWORD size = sizeof(data);
+    DWORD type = 0;
+    if (RegGetValueW(root, subkey, value, RRF_RT_REG_DWORD, &type, &data, &size) == ERROR_SUCCESS) {
+        return data;
+    }
+    return std::nullopt;
+}
+
+inline std::optional<std::wstring> read_string(HKEY root, const wchar_t* subkey, const wchar_t* value) {
+    DWORD size = 0;
+    if (RegGetValueW(root, subkey, value, RRF_RT_REG_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS || size == 0) {
+        return std::nullopt;
+    }
+    std::wstring out(size / sizeof(wchar_t), L'\0');
+    if (RegGetValueW(root, subkey, value, RRF_RT_REG_SZ, nullptr, out.data(), &size) != ERROR_SUCCESS) {
+        return std::nullopt;
+    }
+    while (!out.empty() && out.back() == L'\0') out.pop_back();
+    return out;
+}
+
+inline LONG write_dword(HKEY root, const wchar_t* subkey, const wchar_t* value, DWORD data) {
+    HKEY raw = nullptr;
+    LONG rc = RegCreateKeyExW(root, subkey, 0, nullptr, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, nullptr, &raw, nullptr);
+    if (rc != ERROR_SUCCESS) return rc;
+    UniqueHKey key(raw);
+    return RegSetValueExW(key.k, value, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&data), sizeof(data));
+}
+
+inline LONG write_string(HKEY root, const wchar_t* subkey, const wchar_t* value, const std::wstring& data) {
+    HKEY raw = nullptr;
+    LONG rc = RegCreateKeyExW(root, subkey, 0, nullptr, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, nullptr, &raw, nullptr);
+    if (rc != ERROR_SUCCESS) return rc;
+    UniqueHKey key(raw);
+    const DWORD bytes = static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t));
+    return RegSetValueExW(key.k, value, 0, REG_SZ, reinterpret_cast<const BYTE*>(data.c_str()), bytes);
+}
+
+inline LONG delete_value(HKEY root, const wchar_t* subkey, const wchar_t* value) {
+    HKEY raw = nullptr;
+    LONG rc = RegOpenKeyExW(root, subkey, 0, KEY_SET_VALUE, &raw);
+    if (rc == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
+    if (rc != ERROR_SUCCESS) return rc;
+    UniqueHKey key(raw);
+    rc = RegDeleteValueW(key.k, value);
+    return (rc == ERROR_FILE_NOT_FOUND) ? ERROR_SUCCESS : rc;
+}
+
+inline std::wstring format_win32_error(DWORD code) {
+    if (code == ERROR_SUCCESS) return L"OK";
+    wchar_t* buf = nullptr;
+    DWORD len = FormatMessageW(
+        FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+        nullptr, code, 0, reinterpret_cast<LPWSTR>(&buf), 0, nullptr);
+    std::wstring msg;
+    if (len && buf) {
+        msg.assign(buf, len);
+        while (!msg.empty() && (msg.back() == L'\r' || msg.back() == L'\n' || msg.back() == L' '))
+            msg.pop_back();
+    } else {
+        msg = L"Win32 error " + std::to_wstring(code);
+    }
+    if (buf) LocalFree(buf);
+    return msg;
+}
+
+} // namespace reg
+} // namespace maxopt

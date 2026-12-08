@@ -1,0 +1,20 @@
+#pragma once
+#include "core/tweak_base.hpp"
+
+namespace maxopt {
+
+class StandbyPurgeTweak : public ITweak {
+public:
+    std::wstring id() const override { return L"standby_purge"; }
+    std::wstring name() const override { return L"Purge Standby Memory List (NtSetSystemInformation)"; }
+    std::wstring description() const override {
+        return L"Flushes cached standby RAM pages without touching active game working sets. Safe to run before launching VALORANT.";
+    }
+    Category category() const override { return Category::Memory; }
+
+    TweakState inspect(std::wstring& detail_out) override;
+    TweakResult apply(SnapshotManager& snap) override;
+    TweakResult revert(SnapshotManager& snap) override;
+};
+
+} // namespace maxopt
