@@ -939,10 +939,10 @@ void MainWindow::render() {
     hits_.push_back({ver_pill, 36, 0});
 
     int procs = engine_.live_process_count();
-    D2D1_RECT_F proc_pill{kRailW + 192, 15, kRailW + 282, 39};
+    D2D1_RECT_F proc_pill{kRailW + 192, 15, kRailW + 310, 39};
     fill_rrect(proc_pill, 6.0f, theme::kCard);
     draw_rrect(proc_pill, 6.0f, procs > 0 && procs <= 80 ? theme::kGreen : theme::kBorder);
-    draw_text(L"Procs: " + std::to_wstring(procs), font_badge_.ptr, proc_pill,
+    draw_text(L"Processes: " + std::to_wstring(procs), font_badge_.ptr, proc_pill,
               procs > 0 && procs <= 80 ? theme::kGreen : theme::kText);
 
     auto draw_btn = [&](D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg,
@@ -1793,6 +1793,44 @@ void MainWindow::render() {
             L"Snapshots: %ProgramData%\\FuckWindowsBai\\snapshots\\\n"
             L"Logs: %ProgramData%\\FuckWindowsBai\\logs\\session.log";
         draw_text(about_txt, font_body_.ptr, {m.left + 22, m.top + 126, m.right - 22, m.bottom - 18}, theme::kMuted);
+    }
+
+    // Floating hover tooltip for buttons, toggles, and navigation sections
+    if (!modal_open && mouse_dip_.x >= 0.0f && mouse_dip_.y >= 0.0f) {
+        std::wstring_view tip;
+        for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+            if (!pt_in_rect(mouse_dip_, it->rect)) continue;
+            tip = logic::tooltip_for_hit(it->kind, it->param, selected_nav_);
+            if (!tip.empty()) break;
+        }
+        if (!tip.empty()) {
+            constexpr float kMaxTipW = 310.0f;
+            float text_w = kMaxTipW;
+            float text_h = 20.0f;
+            ComPtr<IDWriteTextLayout> tip_layout;
+            if (SUCCEEDED(dw_factory_->CreateTextLayout(
+                    tip.data(), static_cast<UINT32>(tip.size()),
+                    font_small_.ptr, kMaxTipW, 200.0f, tip_layout.put())) && tip_layout) {
+                DWRITE_TEXT_METRICS tm{};
+                if (SUCCEEDED(tip_layout->GetMetrics(&tm))) {
+                    text_w = std::min(kMaxTipW, std::max(80.0f, tm.widthIncludingTrailingWhitespace + 2.0f));
+                    text_h = std::max(18.0f, tm.height + 2.0f);
+                }
+            }
+            auto tr = logic::compute_tooltip_rect(mouse_dip_.x, mouse_dip_.y, text_w + 20.0f, text_h + 14.0f, sz.width, sz.height);
+            D2D1_RECT_F tip_rc{tr.left, tr.top, tr.right, tr.bottom};
+            fill_rrect({tip_rc.left + 2.0f, tip_rc.top + 3.0f, tip_rc.right + 2.0f, tip_rc.bottom + 3.0f},
+                       7.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.45f));
+            fill_rrect(tip_rc, 7.0f, theme::hex(0x0F172A, 0.96f));
+            draw_rrect(tip_rc, 7.0f, theme::kCyan);
+            if (tip_layout) {
+                brush_->SetColor(theme::kText);
+                rt_->DrawTextLayout({tip_rc.left + 10.0f, tip_rc.top + 7.0f}, tip_layout.ptr, brush_.ptr);
+            } else {
+                draw_text(std::wstring(tip), font_small_.ptr,
+                          {tip_rc.left + 10.0f, tip_rc.top + 7.0f, tip_rc.right - 10.0f, tip_rc.bottom - 7.0f}, theme::kText);
+            }
+        }
     }
 
     brush_->SetColor(theme::kBorder);

@@ -269,8 +269,19 @@ int main() {
 
     CHECK(is_newer_version(L"2.4.0", L"v2.5.0"));
 
+    // Hover tooltip text lookup & viewport edge clamping
+    CHECK(!tooltip_for_hit(30, 0, 0).empty()); // Game Booster
+    CHECK(!tooltip_for_hit(31, 0, 0).empty()); // Auto-Purge RAM
+    CHECK(!tooltip_for_hit(1, 2, 0).empty());  // Debloat nav tab
+    CHECK(!tooltip_for_hit(39, 3, 2).empty()); // Daily Apps sub-tab
+    CHECK(tooltip_for_hit(999, 0, 0).empty());
+    auto tr_ok = compute_tooltip_rect(100.0f, 100.0f, 200.0f, 50.0f, 1280.0f, 800.0f);
+    CHECK(tr_ok.left >= 10.0f && tr_ok.right <= 1270.0f);
+    auto tr_edge = compute_tooltip_rect(1250.0f, 780.0f, 200.0f, 50.0f, 1280.0f, 800.0f);
+    CHECK(tr_edge.right <= 1270.0f && tr_edge.bottom <= 790.0f && tr_edge.left >= 10.0f);
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 149 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 156 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

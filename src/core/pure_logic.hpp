@@ -646,4 +646,87 @@ inline std::string patch_kv_line(std::string_view text, std::string_view key, st
     return out;
 }
 
+
+struct TooltipRect {
+    float left = 0.0f;
+    float top = 0.0f;
+    float right = 0.0f;
+    float bottom = 0.0f;
+};
+
+inline TooltipRect compute_tooltip_rect(
+    float mouse_x, float mouse_y, float box_w, float box_h, float win_w, float win_h) {
+    constexpr float kPad = 10.0f;
+    float x = mouse_x + 14.0f;
+    float y = mouse_y + 20.0f;
+    if (x + box_w + kPad > win_w) {
+        x = mouse_x - box_w - 12.0f;
+    }
+    if (y + box_h + kPad > win_h) {
+        y = mouse_y - box_h - 12.0f;
+    }
+    x = std::clamp(x, kPad, std::max(kPad, win_w - box_w - kPad));
+    y = std::clamp(y, kPad, std::max(kPad, win_h - box_h - kPad));
+    return {x, y, x + box_w, y + box_h};
+}
+
+inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) {
+    switch (kind) {
+        case 1: // Main nav tabs
+            switch (param) {
+                case 0: return L"Dashboard: Hardware overview, safe preset, global search (Ctrl+F), and quick toggles.";
+                case 1: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations.";
+                case 2: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Discord, Steam, Browsers).";
+                case 3: return L"Live Tools: Startup Manager, AppX Package Browser, and Scheduled Task Manager.";
+                case 4: return L"Profiles & Backups: Export/Import JSON profiles, Restore Points, and Session Log.";
+                default: return {};
+            }
+        case 4:  return L"Creates a Windows System Restore Point and saves a local JSON rollback snapshot.";
+        case 5:  return L"Applies all recommended Vanguard-Safe tweaks at once (automatically skips Optional/Advanced items).";
+        case 6:  return L"Reverts all modified tweaks back to your saved snapshot or stock Windows defaults.";
+        case 9:  return L"Open detailed guide: exact changes, what happens when enabled/disabled, and safety notes.";
+        case 10: return L"Checks GitHub Releases for a newer version of FuckWindowsBai (or installs if available).";
+        case 11: return L"About FuckWindowsBai, detected hardware summary, and snapshot/log folder paths.";
+        case 17: return L"Disables all non-essential startup apps & services while keeping System / AC items intact.";
+        case 18: return L"Re-enables all listed startup apps and services.";
+        case 20: return L"Export your currently applied tweaks to a portable .json profile file.";
+        case 21: return L"Import a saved .json profile and apply its tweaks in one click.";
+        case 30: return L"Game Booster: Watches for competitive games, purges standby RAM on launch, and lowers background app priority.";
+        case 31: return L"Auto-Purge RAM: Automatically flushes the standby memory list whenever free RAM drops below 2 GB.";
+        case 32: return L"Minimize FuckWindowsBai to the Windows system tray (right-click tray icon for quick actions).";
+        case 35: return L"Open the persistent timestamped session log (%ProgramData%\\FuckWindowsBai\\logs\\session.log).";
+        case 36: return L"View the 3 most recent FuckWindowsBai updates and changelog highlights.";
+        case 39: // Sub-tabs
+            if (selected_nav == 1) {
+                switch (param) {
+                    case 0: return L"Power plan, CPU boost ramp, MMCSS, kernel residency, timer resolution, and game IFEO priority.";
+                    case 1: return L"PCIe MSI mode, IRQ core affinity, HAGS/MPO, vendor GPU tuning, input & audio latency.";
+                    case 2: return L"NIC low-latency, TCP/QoS, RSC/LSO, multi-core RSS, AFD/NDU, DNS benchmark, and stack reset.";
+                    case 3: return L"Svchost consolidation, standby RAM purge, SSD TRIM, NVMe sleep off, shader cache cleaner.";
+                    default: return {};
+                }
+            } else if (selected_nav == 2) {
+                switch (param) {
+                    case 0: return L"Consumer AppX strip, Copilot/Game DVR policies, Edge/OneDrive, visual preset, and classic menu.";
+                    case 1: return L"Telemetry services, deep 16-service strip, Ultra Custom-OS process strip, ETW loggers, and tasks.";
+                    case 2: return L"Defender low-CPU gaming exclusions, optional Defender disabler, and optional Windows Update disabler.";
+                    case 3: return L"Optimize Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic clean exit, and app caches.";
+                    default: return {};
+                }
+            } else if (selected_nav == 3) {
+                switch (param) {
+                    case 0: return L"Toggle Registry Run apps and Auto-Start services (synced with Windows Task Manager).";
+                    case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
+                    case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
+                    default: return {};
+                }
+            }
+            return {};
+        case 40: return L"Applies all recommended safe tweaks in this sub-tab (skips Optional/Advanced tweaks).";
+        case 41: return L"Reverts all tweaks in this sub-tab back to your snapshot or Windows defaults.";
+        case 42: return L"Immediately flushes stale cached pages from the Windows Standby RAM list into Free RAM.";
+        default: return {};
+    }
+}
+
 } // namespace maxopt::logic
