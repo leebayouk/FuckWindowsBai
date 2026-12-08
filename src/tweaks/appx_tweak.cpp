@@ -44,11 +44,11 @@ bool run_powershell_capture(const std::wstring& ps_cmd, std::string& stdout_out,
 
 SafeAppxDebloatTweak::SafeAppxDebloatTweak(
     std::wstring id, std::wstring name, std::wstring desc,
-    std::wstring what, std::wstring safety,
+    std::wstring what, std::wstring on_enable, std::wstring on_disable, std::wstring safety,
     std::vector<std::wstring> packages, bool optional)
     : id_(std::move(id)), name_(std::move(name)), desc_(std::move(desc)),
-      what_(std::move(what)), safety_(std::move(safety)),
-      packages_(std::move(packages)), optional_(optional) {}
+      what_(std::move(what)), on_enable_(std::move(on_enable)), on_disable_(std::move(on_disable)),
+      safety_(std::move(safety)), packages_(std::move(packages)), optional_(optional) {}
 
 std::wstring SafeAppxDebloatTweak::build_array_literal() const {
     std::wstring arr = L"@(";

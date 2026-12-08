@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Removes and deprovisions Microsoft.WindowsStore, Microsoft.StorePurchaseApp, Microsoft.GamingServices, Microsoft.GamingApp, Microsoft.XboxIdentityProvider, and Microsoft.Xbox.TCUI for all users, and disables the GamingServices, GamingServicesNet, and InstallService background services.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect immediately (reboot recommended; Optional/Advanced). Removes Microsoft Store, StorePurchaseApp, GamingServices, XboxApp, and Xbox TCUI for all users and disables GamingServices/InstallService using elevated ownership if needed. VALORANT, Steam, and Epic keep working; Xbox Game Pass and Store app downloads will NOT work while applied.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Re-enables GamingServices, GamingServicesNet, and InstallService, and runs wsreset -i to reinstall Microsoft Store cleanly (requires internet connection; reboot recommended).";
+    }
     std::wstring safety_note() const override {
         return L"ADVANCED / OPTIONAL. VALORANT, Steam, and Epic Games do NOT need Microsoft Store or Gaming Services. Warning: Xbox Game Pass and Store-installed apps will stop working until reverted. Revert re-enables the services and runs wsreset -i to restore Microsoft Store.";
     }

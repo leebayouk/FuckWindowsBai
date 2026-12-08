@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Writes GlobalTimerResolutionRequests=1 and SerializeTimerExpiration=0 under HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel, plus CoalescingTimerInterval=0 under Power. Fixes Windows 11 22H2+ timer resolution clamping without touching bcdedit integrity flags.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect after reboot. Forces Windows 11 22H2+ to honor 0.5 ms / 1 ms high-precision timer requests system-wide instead of clamping background or borderless windows back to 15.6 ms, and turns off timer coalescing delays. Improves frame pacing and mouse/audio timing consistency.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Removes or restores GlobalTimerResolutionRequests, SerializeTimerExpiration, and CoalescingTimerInterval from your snapshot. Reboot to return to default Windows timer coalescing.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Pure Windows kernel timer policy (never touches bcdedit hypervisor/testsigning/integrity flags). Reboot required; fully reversible.";
     }
@@ -33,6 +39,12 @@ public:
     }
     std::wstring what_it_does() const override {
         return L"Writes standard Image File Execution Options PerfOptions\\CpuPriorityClass=3 (High) for VALORANT-Win64-Shipping.exe, cs2.exe, GeometryDash.exe, FortniteClient-Win64-Shipping.exe, r5apex.exe, and Overwatch.exe so Windows automatically launches them at High CPU priority.";
+    }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect immediately on your next game launch (no reboot needed). Whenever VALORANT, CS2, Geometry Dash, Fortnite, Apex Legends, or Overwatch starts, Windows automatically assigns High CPU priority at process creation so background apps cannot steal CPU time during gunfights.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Removes the PerfOptions\\CpuPriorityClass overrides from Image File Execution Options so those games launch at Normal Windows priority again.";
     }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Uses Windows' built-in process creation priority table with zero memory injection, hooks, or background daemons. Fully reversible.";

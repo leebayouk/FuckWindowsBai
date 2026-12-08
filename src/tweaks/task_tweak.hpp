@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Uses Windows Task Scheduler COM (ITaskService) to disable 6 background telemetry tasks (Microsoft Compatibility Appraiser, ProgramDataUpdater, Consolidator, UsbCeip, DmClient, QueueReporting) that wake up randomly and spike disk/CPU usage mid-game.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect immediately via Task Scheduler COM. Disables 15 background telemetry, compatibility appraiser, CEIP, Maps, WinSAT, and DiskDiagnostic tasks that randomly wake up and spike CPU/disk usage mid-game. Never touches Windows Update, Defender scans, or SSD TRIM.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Re-enables all 15 scheduled tasks immediately in Windows Task Scheduler.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Only disables diagnostic and customer-experience tasks. Does not touch Windows Update, Defender scans, or anti-cheat tasks; fully reversible.";
     }

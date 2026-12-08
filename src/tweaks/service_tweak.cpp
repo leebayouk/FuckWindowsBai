@@ -1,45 +1,27 @@
 #include "tweaks/service_tweak.hpp"
 #include "core/pure_logic.hpp"
+#include "core/service_util.hpp"
 #include "core/snapshot.hpp"
-#include "core/win_raii.hpp"
 
 namespace maxopt {
 
-namespace {
-std::optional<DWORD> query_service_start_type(SC_HANDLE scm, const wchar_t* name) {
-    UniqueScHandle svc(OpenServiceW(scm, name, SERVICE_QUERY_CONFIG));
-    if (!svc) return std::nullopt;
-    DWORD needed = 0;
-    QueryServiceConfigW(svc.h, nullptr, 0, &needed);
-    if (needed == 0) return std::nullopt;
-    std::vector<BYTE> buf(needed);
-    auto* cfg = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buf.data());
-    if (!QueryServiceConfigW(svc.h, cfg, needed, &needed)) return std::nullopt;
-    return cfg->dwStartType;
-}
-} // namespace
-
 ServiceDebloatTweak::ServiceDebloatTweak(
     std::wstring id, std::wstring name, std::wstring desc,
-    std::wstring what, std::wstring safety, std::vector<std::wstring> services, bool optional)
+    std::wstring what, std::wstring on_enable, std::wstring on_disable, std::wstring safety,
+    std::vector<std::wstring> services, bool optional)
     : id_(std::move(id)), name_(std::move(name)), desc_(std::move(desc)),
-      what_(std::move(what)), safety_(std::move(safety)), services_(std::move(services)), optional_(optional) {}
+      what_(std::move(what)), on_enable_(std::move(on_enable)), on_disable_(std::move(on_disable)),
+      safety_(std::move(safety)), services_(std::move(services)), optional_(optional) {}
 
 bool ServiceDebloatTweak::is_protected_service(const std::wstring& svc) {
     return logic::is_protected_service_name(svc);
 }
 
 TweakState ServiceDebloatTweak::inspect(std::wstring& detail_out) {
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-    if (!scm) {
-        detail_out = L"SCM access denied";
-        return TweakState::Error;
-    }
-
     size_t present = 0;
     size_t disabled = 0;
     for (const auto& s : services_) {
-        auto st = query_service_start_type(scm.h, s.c_str());
+        auto st = service_util::query_service_start_type(s.c_str());
         if (!st) continue;
         ++present;
         if (*st == SERVICE_DISABLED) ++disabled;
@@ -56,50 +38,47 @@ TweakState ServiceDebloatTweak::inspect(std::wstring& detail_out) {
 }
 
 TweakResult ServiceDebloatTweak::apply(SnapshotManager& snap) {
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-    if (!scm) return {false, false, L"OpenSCManagerW failed: " + reg::format_win32_error(GetLastError())};
-
     size_t changed = 0;
+    size_t locked = 0;
+    bool used_reg = false;
     for (const auto& s : services_) {
         if (is_protected_service(s)) continue;
 
-        auto orig = query_service_start_type(scm.h, s.c_str());
+        auto orig = service_util::query_service_start_type(s.c_str());
         if (!orig) continue;
         snap.record_service(s, *orig);
 
-        UniqueScHandle svc(OpenServiceW(scm.h, s.c_str(), SERVICE_CHANGE_CONFIG | SERVICE_STOP));
-        if (svc) {
-            SERVICE_STATUS st{};
-            ControlService(svc.h, SERVICE_CONTROL_STOP, &st);
-        } else {
-            svc.reset(OpenServiceW(scm.h, s.c_str(), SERVICE_CHANGE_CONFIG));
-            if (!svc) continue;
-        }
-
-        if (ChangeServiceConfigW(svc.h, SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
-                                 nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
+        auto res = service_util::set_service_start_type(s.c_str(), SERVICE_DISABLED, true);
+        if (res.ok) {
             ++changed;
+            if (res.used_registry_fallback) used_reg = true;
+        } else if (res.access_denied_locked) {
+            ++locked;
         }
     }
-    return {true, false, L"Disabled " + std::to_wstring(changed) + L" non-essential service(s)"};
+
+    std::wstring msg = L"Disabled " + std::to_wstring(changed) + L" service(s)";
+    if (used_reg) msg += L" (elevated registry ownership used; reboot recommended)";
+    if (locked > 0) msg += L" | " + std::to_wstring(locked) + L" kernel-locked";
+    return {changed > 0 || locked == 0, used_reg, msg};
 }
 
 TweakResult ServiceDebloatTweak::revert(SnapshotManager& snap) {
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-    if (!scm) return {false, false, L"OpenSCManagerW failed: " + reg::format_win32_error(GetLastError())};
-
     size_t restored = 0;
+    bool used_reg = false;
     for (const auto& s : services_) {
         if (is_protected_service(s)) continue;
+        if (!service_util::query_service_start_type(s.c_str()).has_value()) continue;
         DWORD target = snap.find_service_start(s).value_or(SERVICE_DEMAND_START);
-        UniqueScHandle svc(OpenServiceW(scm.h, s.c_str(), SERVICE_CHANGE_CONFIG));
-        if (!svc) continue;
-        if (ChangeServiceConfigW(svc.h, SERVICE_NO_CHANGE, target, SERVICE_NO_CHANGE,
-                                 nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
+        if (target == SERVICE_DISABLED) target = SERVICE_DEMAND_START;
+
+        auto res = service_util::set_service_start_type(s.c_str(), target, false);
+        if (res.ok) {
             ++restored;
+            if (res.used_registry_fallback) used_reg = true;
         }
     }
-    return {true, false, L"Restored start type on " + std::to_wstring(restored) + L" service(s)"};
+    return {true, used_reg, L"Restored start type on " + std::to_wstring(restored) + L" service(s)"};
 }
 
 } // namespace maxopt

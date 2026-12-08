@@ -1,4 +1,5 @@
 #include "tweaks/defender_tweak.hpp"
+#include "core/service_util.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
 
@@ -146,25 +147,11 @@ TweakResult DefenderDisableRemoveTweak::apply(SnapshotManager& snap) {
 
     size_t tasks = set_defender_tasks(false);
 
-    // Attempt service disable (succeeds for services not locked by Tamper Protection / PPL)
     size_t svcs_disabled = 0;
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-    if (scm) {
-        for (const wchar_t* s : kDefenderServices) {
-            std::wstring svc_key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
-            snap.record_reg_dword(HKEY_LOCAL_MACHINE, svc_key.c_str(), L"Start");
-            UniqueScHandle sh(OpenServiceW(scm.h, s, SERVICE_CHANGE_CONFIG | SERVICE_STOP));
-            if (sh) {
-                SERVICE_STATUS st{};
-                ControlService(sh.h, SERVICE_CONTROL_STOP, &st);
-                if (ChangeServiceConfigW(sh.h, SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
-                                         nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
-                    ++svcs_disabled;
-                }
-            } else if (reg::write_dword(HKEY_LOCAL_MACHINE, svc_key.c_str(), L"Start", 4) == ERROR_SUCCESS) {
-                ++svcs_disabled;
-            }
-        }
+    for (const wchar_t* s : kDefenderServices) {
+        std::wstring svc_key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
+        snap.record_reg_dword(HKEY_LOCAL_MACHINE, svc_key.c_str(), L"Start");
+        if (service_util::set_service_start_type(s, SERVICE_DISABLED, true).ok) ++svcs_disabled;
     }
 
     run_hidden_ps(
@@ -198,7 +185,7 @@ TweakResult DefenderDisableRemoveTweak::revert(SnapshotManager& snap) {
         } else if (_wcsicmp(s, L"WinDefend") == 0) {
             target = SERVICE_AUTO_START;
         }
-        reg::write_dword(HKEY_LOCAL_MACHINE, svc_key.c_str(), L"Start", target);
+        service_util::set_service_start_type(s, target, false);
     }
 
     run_hidden_ps(

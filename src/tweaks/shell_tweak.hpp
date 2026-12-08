@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Writes official Windows Group Policy and GameBar registry values: forces Game Mode ON (AutoGameModeEnabled = 1), turns off Game DVR background capture, disables Copilot, Widgets (News & Interests), Bing web suggestions in Start, Delivery Optimization P2P bandwidth sharing, background UWP execution, and sets telemetry policy to minimum.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect immediately (sign-out/reboot for full Shell policy refresh). Forces Windows Game Mode ON while turning off Game DVR background recording, Copilot, Windows Recall AI snapshots, Widgets, Start Menu Bing web search, Delivery Optimization P2P upload sharing, and background UWP execution. Note: Xbox Game Bar background clips are disabled.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Restores all GameBar, Copilot, Recall, Widgets, Search, Delivery Optimization, and background app registry policies from your snapshot.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Keeps Game Mode enabled (important for Windows 11 thread scheduling) and leaves Microsoft Store and Xbox sign-in working. Note: disables Xbox Game Bar background recording.";
     }

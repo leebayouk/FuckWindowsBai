@@ -8,7 +8,7 @@
 #include <objbase.h>
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
-    maxopt::UniqueHandle mutex(CreateMutexW(nullptr, TRUE, L"Local\\FuckWindowsBaiBai_SafeGaming_Instance"));
+    maxopt::UniqueHandle mutex(CreateMutexW(nullptr, TRUE, L"Local\\FuckWindowsBai_SafeGaming_Instance"));
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         return 0;
     }

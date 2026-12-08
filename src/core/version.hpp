@@ -5,7 +5,7 @@
 
 #ifndef RC_INVOKED
 namespace maxopt {
-inline constexpr const wchar_t* kAppVersion = L"2.3.0";
+inline constexpr const wchar_t* kAppVersion = L"2.5.0";
 inline constexpr const wchar_t* kRepoOwner  = L"leebayouk";
 inline constexpr const wchar_t* kRepoName   = L"FuckWindowsBai";
 } // namespace maxopt

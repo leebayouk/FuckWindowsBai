@@ -469,4 +469,181 @@ inline float compute_progress_ratio(int done, int total) {
     return std::clamp(static_cast<float>(done) / static_cast<float>(total), 0.0f, 1.0f);
 }
 
+
+// vendor_req: 0=Any, 1=Nvidia, 2=Amd
+inline bool should_show_gpu_tweak(int vendor_req, bool has_nvidia, bool has_amd) {
+    if (vendor_req == 1) return has_nvidia;
+    if (vendor_req == 2) return has_amd;
+    return true;
+}
+
+inline bool matches_per_user_service_instance(std::wstring_view service_name, std::wstring_view base_prefix) {
+    if (iequals_wide(service_name, base_prefix)) return true;
+    if (service_name.size() <= base_prefix.size() + 1) return false;
+    if (!iequals_wide(service_name.substr(0, base_prefix.size()), base_prefix)) return false;
+    return service_name[base_prefix.size()] == L'_';
+}
+
+
+inline bool is_access_denied_code(unsigned long win32_err) {
+    return win32_err == 5UL;
+}
+
+inline bool should_attempt_registry_fallback(unsigned long scm_err) {
+    return scm_err == 5UL || scm_err == 1051UL || scm_err == 1052UL || scm_err == 1061UL;
+}
+
+inline float clamp_modal_scroll(float current, float delta_notches, float step, float content_h, float viewport_h) {
+    float max_s = std::max(0.0f, content_h - viewport_h);
+    return std::clamp(current - delta_notches * step, 0.0f, max_s);
+}
+
+
+// Main nav: 0=Dashboard, 1=Performance, 2=Debloat, 3=Live Tools, 4=Profiles & Backups
+// Returns Category index (0..6) or -1 if not a category sub-tab
+inline int map_nav_to_category(int main_nav, int sub_tab) {
+    if (main_nav == 1 && sub_tab >= 0 && sub_tab <= 3) return sub_tab;         // CpuKernel..MemoryStorage (0..3)
+    if (main_nav == 2 && sub_tab >= 0 && sub_tab <= 3) return 4 + sub_tab;     // AppsDebloat..DailyApps (4..7)
+    return -1;
+}
+
+inline int map_ctrl_digit_to_nav(unsigned int vk, int nav_count) {
+    if (vk >= '1' && vk <= '9') {
+        int idx = static_cast<int>(vk - '1');
+        if (idx >= 0 && idx < nav_count) return idx;
+    }
+    return -1;
+}
+
+
+inline std::optional<bool> read_json_bool_field(std::string_view json, std::string_view key) {
+    std::string needle;
+    needle.reserve(key.size() + 2);
+    needle.push_back('"');
+    needle.append(key);
+    needle.push_back('"');
+
+    size_t pos = json.find(needle);
+    if (pos == std::string_view::npos) return std::nullopt;
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string_view::npos) return std::nullopt;
+    ++pos;
+    while (pos < json.size() && std::isspace(static_cast<unsigned char>(json[pos]))) ++pos;
+    if (json.substr(pos, 4) == "true") return true;
+    if (json.substr(pos, 5) == "false") return false;
+    return std::nullopt;
+}
+
+inline std::string patch_json_bool_field(std::string_view json, std::string_view key, bool val) {
+    const std::string val_str = val ? "true" : "false";
+    std::string needle;
+    needle.reserve(key.size() + 2);
+    needle.push_back('"');
+    needle.append(key);
+    needle.push_back('"');
+
+    size_t pos = json.find(needle);
+    if (pos != std::string_view::npos) {
+        size_t colon = json.find(':', pos + needle.size());
+        if (colon != std::string_view::npos) {
+            size_t vstart = colon + 1;
+            while (vstart < json.size() && std::isspace(static_cast<unsigned char>(json[vstart]))) ++vstart;
+            size_t vend = vstart;
+            while (vend < json.size() && std::isalpha(static_cast<unsigned char>(json[vend]))) ++vend;
+            std::string out(json);
+            out.replace(vstart, vend - vstart, val_str);
+            return out;
+        }
+    }
+
+    // Insert before closing brace of JSON object
+    size_t rbrace = json.rfind('}');
+    if (rbrace == std::string_view::npos) {
+        return "{\n  " + needle + ": " + val_str + "\n}\n";
+    }
+    size_t prev = rbrace;
+    while (prev > 0 && std::isspace(static_cast<unsigned char>(json[prev - 1]))) --prev;
+    bool has_entries = (prev > 0 && json[prev - 1] != '{');
+    std::string out(json.substr(0, prev));
+    if (has_entries && json[prev - 1] != ',') out += ",";
+    out += "\n  " + needle + ": " + val_str + "\n";
+    out.append(json.substr(rbrace));
+    return out;
+}
+
+inline std::optional<std::string> read_kv_line(std::string_view text, std::string_view key, char sep = '=') {
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t nl = text.find('\n', pos);
+        std::string_view line = (nl == std::string_view::npos) ? text.substr(pos) : text.substr(pos, nl - pos);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        size_t s = 0;
+        while (s < line.size() && (line[s] == ' ' || line[s] == '\t')) ++s;
+        std::string_view trimmed = line.substr(s);
+        if (trimmed.size() > key.size() && trimmed.substr(0, key.size()) == key) {
+            size_t k = key.size();
+            while (k < trimmed.size() && (trimmed[k] == ' ' || trimmed[k] == '\t')) ++k;
+            if (k < trimmed.size() && trimmed[k] == sep) {
+                ++k;
+                while (k < trimmed.size() && (trimmed[k] == ' ' || trimmed[k] == '\t')) ++k;
+                return std::string(trimmed.substr(k));
+            }
+        }
+        if (nl == std::string_view::npos) break;
+        pos = nl + 1;
+    }
+    return std::nullopt;
+}
+
+inline std::string patch_kv_line(std::string_view text, std::string_view key, std::string_view new_val, char sep = '=', bool space_after_sep = false) {
+    std::string out;
+    out.reserve(text.size() + key.size() + new_val.size() + 8);
+    bool replaced = false;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t nl = text.find('\n', pos);
+        std::string_view raw_line = (nl == std::string_view::npos) ? text.substr(pos) : text.substr(pos, nl - pos);
+        bool had_cr = (!raw_line.empty() && raw_line.back() == '\r');
+        std::string_view line = had_cr ? raw_line.substr(0, raw_line.size() - 1) : raw_line;
+
+        size_t indent = 0;
+        while (indent < line.size() && (line[indent] == ' ' || line[indent] == '\t')) ++indent;
+        std::string_view trimmed = line.substr(indent);
+
+        bool matched = false;
+        if (!replaced && trimmed.size() > key.size() && trimmed.substr(0, key.size()) == key) {
+            size_t k = key.size();
+            while (k < trimmed.size() && (trimmed[k] == ' ' || trimmed[k] == '\t')) ++k;
+            if (k < trimmed.size() && trimmed[k] == sep) matched = true;
+        }
+
+        if (matched) {
+            out.append(line.substr(0, indent));
+            out.append(key);
+            out.push_back(sep);
+            if (space_after_sep) out.push_back(' ');
+            out.append(new_val);
+            if (had_cr) out.push_back('\r');
+            if (nl != std::string_view::npos) out.push_back('\n');
+            replaced = true;
+        } else {
+            out.append(raw_line);
+            if (nl != std::string_view::npos) out.push_back('\n');
+        }
+
+        if (nl == std::string_view::npos) break;
+        pos = nl + 1;
+    }
+
+    if (!replaced) {
+        if (!out.empty() && out.back() != '\n') out.push_back('\n');
+        out.append(key);
+        out.push_back(sep);
+        if (space_after_sep) out.push_back(' ');
+        out.append(new_val);
+        out.push_back('\n');
+    }
+    return out;
+}
+
 } // namespace maxopt::logic

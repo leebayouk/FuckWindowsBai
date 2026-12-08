@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Sets HKCU\\Software\\Microsoft\\Multimedia\\Audio\\UserDuckingPreference = 3 (Do Nothing when voice chat activates) and disables ConservationIdleTime / PerformanceIdleTime / IdlePowerState on present HDAudio/USB audio driver PowerSettings keys.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Audio ducking turns off immediately (Windows stops lowering game volume when Discord/voice chat is active). Audio driver idle power-saving timers are disabled so USB DACs and Realtek codecs stop popping, crackling, or waking up late (reboot recommended for driver keys).";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Restores Windows default communications audio ducking and re-enables standard 10-second audio endpoint idle power timers.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Keeps Windows Audio service (AudioSrv) intact. Prevents USB DACs and Realtek codecs from sleeping between sounds. Fully reversible.";
     }

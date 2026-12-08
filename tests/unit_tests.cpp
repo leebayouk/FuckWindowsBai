@@ -1,4 +1,5 @@
 #include "core/pure_logic.hpp"
+#include "core/changelog.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -176,8 +177,100 @@ int main() {
     CHECK(std::fabs(compute_progress_ratio(40, 30) - 1.0f) < 0.001f);
     CHECK(is_newer_version(L"2.2.0", L"v2.3.0"));
 
+    // GPU vendor visibility filtering (NVIDIA-only vs AMD-only vs Hybrid vs Intel-only)
+    CHECK(should_show_gpu_tweak(0, false, false));
+    CHECK(should_show_gpu_tweak(1, true, false));
+    CHECK(!should_show_gpu_tweak(2, true, false));
+    CHECK(!should_show_gpu_tweak(1, false, true));
+    CHECK(should_show_gpu_tweak(2, false, true));
+    CHECK(should_show_gpu_tweak(1, true, true));
+    CHECK(should_show_gpu_tweak(2, true, true));
+    CHECK(!should_show_gpu_tweak(1, false, false));
+
+    // Per-user service instance prefix matching (_xxxxx)
+    CHECK(matches_per_user_service_instance(L"CDPUserSvc", L"CDPUserSvc"));
+    CHECK(matches_per_user_service_instance(L"CDPUserSvc_4a9f2", L"CDPUserSvc"));
+    CHECK(!matches_per_user_service_instance(L"CDPUserSvcExtra", L"CDPUserSvc"));
+    CHECK(is_newer_version(L"2.3.0", L"v2.4.0"));
+
+    // What's New changelog (3 recent updates in strict descending semver order)
+    auto notes = recent_changelog(3);
+    CHECK(notes.size() == 3);
+    CHECK(recent_changelog(2).size() == 2);
+    CHECK(recent_changelog(0).empty());
+    CHECK(is_newer_version(notes[1].version, notes[0].version));
+    CHECK(is_newer_version(notes[2].version, notes[1].version));
+    bool all_nonempty = true;
+    for (const auto& n : notes) {
+        if (n.version.empty() || n.headline.empty()) all_nonempty = false;
+        for (const auto& h : n.highlights) {
+            if (h.empty()) all_nonempty = false;
+        }
+    }
+    CHECK(all_nonempty);
+    CHECK(notes[0].version == L"v2.5.0");
+    CHECK(notes[2].version == L"v2.3.0");
+
+    // Service Access Denied fallback & scrollable '?' modal clamp tests
+    CHECK(is_access_denied_code(5UL));
+    CHECK(!is_access_denied_code(0UL));
+    CHECK(!is_access_denied_code(1060UL));
+    CHECK(should_attempt_registry_fallback(5UL));
+    CHECK(should_attempt_registry_fallback(1051UL));
+    CHECK(should_attempt_registry_fallback(1052UL));
+    CHECK(!should_attempt_registry_fallback(1060UL));
+    CHECK(std::fabs(clamp_modal_scroll(0.0f, 1.0f, 40.0f, 600.0f, 400.0f) - 0.0f) < 0.01f);
+    CHECK(std::fabs(clamp_modal_scroll(180.0f, -1.0f, 40.0f, 600.0f, 400.0f) - 200.0f) < 0.01f);
+    CHECK(std::fabs(clamp_modal_scroll(50.0f, -1.0f, 40.0f, 300.0f, 400.0f) - 0.0f) < 0.01f);
+
+    // 5-tab navigation sub-tab mapping & Ctrl+1..5 shortcut helpers
+    CHECK(map_nav_to_category(0, 0) == -1);
+    CHECK(map_nav_to_category(1, 0) == 0);
+    CHECK(map_nav_to_category(1, 3) == 3);
+    CHECK(map_nav_to_category(1, 4) == -1);
+    CHECK(map_nav_to_category(2, 0) == 4);
+    CHECK(map_nav_to_category(2, 2) == 6);
+    CHECK(map_nav_to_category(3, 0) == -1);
+    CHECK(map_ctrl_digit_to_nav('1', 5) == 0);
+    CHECK(map_ctrl_digit_to_nav('5', 5) == 4);
+    CHECK(map_ctrl_digit_to_nav('6', 5) == -1);
+
+    // Daily Apps sub-tab routing + Discord JSON, Spotify prefs, Riot YAML & Epic INI patchers
+    CHECK(map_nav_to_category(2, 3) == 7);
+    CHECK(map_nav_to_category(2, 4) == -1);
+
+    std::string disc = R"({"IS_MAXIMIZED": true, "enableHardwareAcceleration": true})";
+    CHECK(read_json_bool_field(disc, "enableHardwareAcceleration") == true);
+    disc = patch_json_bool_field(disc, "enableHardwareAcceleration", false);
+    disc = patch_json_bool_field(disc, "MINIMIZE_TO_TRAY", false);
+    disc = patch_json_bool_field(disc, "OPEN_ON_STARTUP", false);
+    CHECK(read_json_bool_field(disc, "enableHardwareAcceleration") == false);
+    CHECK(read_json_bool_field(disc, "MINIMIZE_TO_TRAY") == false);
+    CHECK(read_json_bool_field(disc, "OPEN_ON_STARTUP") == false);
+    CHECK(read_json_bool_field(disc, "IS_MAXIMIZED") == true);
+
+    std::string spot = "audio.volume=80\nui.hardware_acceleration=true\n";
+    CHECK(read_kv_line(spot, "ui.hardware_acceleration", '=') == "true");
+    spot = patch_kv_line(spot, "ui.hardware_acceleration", "false", '=', false);
+    spot = patch_kv_line(spot, "app.autostart-mode", "\"off\"", '=', false);
+    CHECK(read_kv_line(spot, "ui.hardware_acceleration", '=') == "false");
+    CHECK(read_kv_line(spot, "app.autostart-mode", '=') == "\"off\"");
+    CHECK(read_kv_line(spot, "audio.volume", '=') == "80");
+
+    std::string riot = "globals:\n  close-action: minimize\n";
+    riot = patch_kv_line(riot, "close-action", "exit", ':', true);
+    CHECK(read_kv_line(riot, "close-action", ':') == "exit");
+
+    std::string epic = "[Launcher]\nbMinimizeToSystemTray=True\n";
+    epic = patch_kv_line(epic, "bMinimizeToSystemTray", "False", '=', false);
+    epic = patch_kv_line(epic, "bRunAtStartup", "False", '=', false);
+    CHECK(read_kv_line(epic, "bMinimizeToSystemTray", '=') == "False");
+    CHECK(read_kv_line(epic, "bRunAtStartup", '=') == "False");
+
+    CHECK(is_newer_version(L"2.4.0", L"v2.5.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 93 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 149 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

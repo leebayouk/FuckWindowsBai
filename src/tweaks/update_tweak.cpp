@@ -1,4 +1,5 @@
 #include "tweaks/update_tweak.hpp"
+#include "core/service_util.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
 
@@ -72,19 +73,11 @@ TweakResult WindowsUpdateDisablerTweak::apply(SnapshotManager& snap) {
     }
 
     size_t svcs = 0;
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-    if (scm) {
-        for (const wchar_t* s : kWuServices) {
-            std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
-            snap.record_reg_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start");
-            UniqueScHandle sh(OpenServiceW(scm.h, s, SERVICE_CHANGE_CONFIG | SERVICE_STOP));
-            if (sh) {
-                SERVICE_STATUS st{};
-                ControlService(sh.h, SERVICE_CONTROL_STOP, &st);
-                if (ChangeServiceConfigW(sh.h, SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
-                                         nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
-                    ++svcs;
-                }
+    for (const wchar_t* s : kWuServices) {
+        std::wstring key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
+        snap.record_reg_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start");
+        if (service_util::set_service_start_type(s, SERVICE_DISABLED, true).ok) ++svcs;
+    }
             } else if (reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start", 4) == ERROR_SUCCESS) {
                 ++svcs;
             }
@@ -103,21 +96,13 @@ TweakResult WindowsUpdateDisablerTweak::revert(SnapshotManager& snap) {
         else reg::delete_value(HKEY_LOCAL_MACHINE, r.subkey, r.value);
     }
 
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
     for (const wchar_t* s : kWuServices) {
-        std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
+        std::wstring key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
         DWORD target = SERVICE_DEMAND_START;
         if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, key.c_str(), L"Start"); rec && rec->existed) {
             target = rec->dword_val;
         }
-        if (scm) {
-            UniqueScHandle sh(OpenServiceW(scm.h, s, SERVICE_CHANGE_CONFIG));
-            if (sh) {
-                ChangeServiceConfigW(sh.h, SERVICE_NO_CHANGE, target, SERVICE_NO_CHANGE,
-                                     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
-            }
-        }
-        reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start", target);
+        service_util::set_service_start_type(s, target, false);
     }
 
     set_wu_tasks(true);

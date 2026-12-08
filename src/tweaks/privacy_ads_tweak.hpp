@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Disables AdvertisingInfo\\Enabled, TailoredExperiencesWithDiagnosticDataEnabled, ContentDeliveryManager SubscribedContent/SilentInstalledApps/RotatingLockScreenOverlayEnabled, and InputPersonalization typing telemetry so Windows stops pulling ad payloads in the background.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect immediately. Turns off Windows Advertising ID, Tailored Experiences, silent sponsored app installs, Lockscreen Spotlight overlays, Start Menu suggestions, and typing/ink personalization telemetry so Windows stops pulling ad payloads.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Restores all 11 ContentDeliveryManager, AdvertisingInfo, Privacy, and InputPersonalization values from your snapshot.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Pure per-user HKCU privacy and content-delivery flags. Zero impact on games, drivers, or updates; fully reversible.";
     }

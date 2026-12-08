@@ -26,6 +26,7 @@
 #include "tweaks/explorer_tweak.hpp"
 #include "tweaks/appx_tweak.hpp"
 #include "tweaks/store_remove_tweak.hpp"
+#include "tweaks/daily_apps_tweak.hpp"
 #include "tweaks/svchost_tweak.hpp"
 #include "tweaks/memory_tweak.hpp"
 #include "tweaks/storage_tweak.hpp"
@@ -35,11 +36,16 @@
 #include "tweaks/bcd_tweak.hpp"
 #include "tweaks/cpu_mitigation_tweak.hpp"
 #include "tweaks/audio_tweak.hpp"
-#include "tweaks/gpu_deep_tweak.hpp"
 #include "tweaks/privacy_ads_tweak.hpp"
 #include "tweaks/wer_etw_tweak.hpp"
 #include "tweaks/mem_comp_tweak.hpp"
 #include "tweaks/net_advanced_tweak.hpp"
+#include "tweaks/cpu_deep_tweak.hpp"
+#include "tweaks/responsiveness_tweak.hpp"
+#include "tweaks/net_deep_tweak.hpp"
+#include "tweaks/storage_io_tweak.hpp"
+#include "tweaks/visual_perf_tweak.hpp"
+#include "tweaks/process_strip_tweak.hpp"
 
 #include <tlhelp32.h>
 
@@ -59,49 +65,68 @@ int OptimizerEngine::query_process_count() {
 
 OptimizerEngine::OptimizerEngine()
     : booster_([this](const std::wstring& m) { set_log(m); }) {
-    // 1. CPU, Power & Kernel
-    tweaks_.push_back(std::make_unique<PowerPlanTweak>());
-    tweaks_.push_back(std::make_unique<MmcssTweak>());
-    tweaks_.push_back(std::make_unique<KernelIoTweak>());
-    tweaks_.push_back(std::make_unique<TimerLatencyTweak>());
-    tweaks_.push_back(std::make_unique<BcdTimerTweak>());
-    tweaks_.push_back(std::make_unique<GamePriorityIfeoTweak>());
-    tweaks_.push_back(std::make_unique<CpuMitigationsTweak>());
-    tweaks_.push_back(std::make_unique<CpuIdleDisableTweak>());
+    sys_info_ = query_system_summary();
 
-    // 2. GPU, Audio & Input
-    tweaks_.push_back(std::make_unique<MsiInterruptTweak>());
-    tweaks_.push_back(std::make_unique<InterruptAffinityTweak>());
-    tweaks_.push_back(std::make_unique<GpuLatencyTweak>());
-    tweaks_.push_back(std::make_unique<NvidiaGpuTweak>());
-    tweaks_.push_back(std::make_unique<AmdGpuTweak>());
-    tweaks_.push_back(std::make_unique<InputLatencyTweak>());
-    tweaks_.push_back(std::make_unique<UsbPowerLatencyTweak>());
-    tweaks_.push_back(std::make_unique<AudioLatencyTweak>());
-    tweaks_.push_back(std::make_unique<GpuDeepRegistryTweak>());
+    auto add_tweak = [&](std::unique_ptr<ITweak> tw) {
+        if (logic::should_show_gpu_tweak(static_cast<int>(tw->gpu_vendor()),
+                                         sys_info_.has_nvidia_gpu,
+                                         sys_info_.has_amd_gpu)) {
+            tweaks_.push_back(std::move(tw));
+        }
+    };
+
+    // 1. CPU, Power & Kernel
+    add_tweak(std::make_unique<PowerPlanTweak>());
+    add_tweak(std::make_unique<CpuPowerDeepTweak>());
+    add_tweak(std::make_unique<MmcssTweak>());
+    add_tweak(std::make_unique<KernelIoTweak>());
+    add_tweak(std::make_unique<TimerLatencyTweak>());
+    add_tweak(std::make_unique<BcdTimerTweak>());
+    add_tweak(std::make_unique<GamePriorityIfeoTweak>());
+    add_tweak(std::make_unique<CpuMitigationsTweak>());
+    add_tweak(std::make_unique<CpuIdleDisableTweak>());
+
+    // 2. GPU, Audio & Input (Vendor-filtered: NVIDIA-only or AMD-only based on live GPU)
+    add_tweak(std::make_unique<MsiInterruptTweak>());
+    add_tweak(std::make_unique<InterruptAffinityTweak>());
+    add_tweak(std::make_unique<GpuLatencyTweak>());
+    add_tweak(std::make_unique<NvidiaGpuTweak>());
+    add_tweak(std::make_unique<NvidiaDriverLatencyTweak>());
+    add_tweak(std::make_unique<NvidiaDeepDriverTweak>());
+    add_tweak(std::make_unique<AmdGpuTweak>());
+    add_tweak(std::make_unique<AmdDriverLatencyTweak>());
+    add_tweak(std::make_unique<AmdDeepDriverTweak>());
+    add_tweak(std::make_unique<InputLatencyTweak>());
+    add_tweak(std::make_unique<WinResponsivenessTweak>());
+    add_tweak(std::make_unique<UsbPowerLatencyTweak>());
+    add_tweak(std::make_unique<AudioLatencyTweak>());
 
     // 3. Network & Latency
-    tweaks_.push_back(std::make_unique<NicLatencyTweak>());
-    tweaks_.push_back(std::make_unique<TcpQosTweak>());
-    tweaks_.push_back(std::make_unique<NetworkRscLsoTweak>());
-    tweaks_.push_back(std::make_unique<NetworkRssTuningTweak>());
-    tweaks_.push_back(std::make_unique<DnsBenchmarkTweak>());
-    tweaks_.push_back(std::make_unique<NetworkStackResetTweak>());
+    add_tweak(std::make_unique<NicLatencyTweak>());
+    add_tweak(std::make_unique<TcpQosTweak>());
+    add_tweak(std::make_unique<NetworkRscLsoTweak>());
+    add_tweak(std::make_unique<NetworkRssTuningTweak>());
+    add_tweak(std::make_unique<NetworkDeepStackTweak>());
+    add_tweak(std::make_unique<DnsBenchmarkTweak>());
+    add_tweak(std::make_unique<NetworkStackResetTweak>());
 
     // 4. Memory & Storage
-    tweaks_.push_back(std::make_unique<SvchostConsolidationTweak>());
-    tweaks_.push_back(std::make_unique<StandbyPurgeTweak>());
-    tweaks_.push_back(std::make_unique<StorageTrimHibernationTweak>());
-    tweaks_.push_back(std::make_unique<TempCacheCleanupTweak>());
-    tweaks_.push_back(std::make_unique<MemoryCompressionTweak>());
+    add_tweak(std::make_unique<SvchostConsolidationTweak>());
+    add_tweak(std::make_unique<StandbyPurgeTweak>());
+    add_tweak(std::make_unique<StorageTrimHibernationTweak>());
+    add_tweak(std::make_unique<StorageIoLatencyTweak>());
+    add_tweak(std::make_unique<TempCacheCleanupTweak>());
+    add_tweak(std::make_unique<MemoryCompressionTweak>());
 
     // 5. MS Apps & Shell Debloat
-    tweaks_.push_back(std::make_unique<SafeAppxDebloatTweak>(
+    add_tweak(std::make_unique<SafeAppxDebloatTweak>(
         L"appx_consumer",
         L"Debloat Microsoft Consumer, News, Office & Teams Apps",
         L"Removes & deprovisions Clipchamp, Bing News/Weather/Search, Solitaire, Feedback Hub, Tips, People, OfficeHub, Todos, Teams, Maps, Skype & Family.",
         L"Removes 18 preinstalled consumer Microsoft Store apps for all users and deprovisions them so Windows Updates do not reinstall them. Strictly protects Microsoft Store, WebView2, VCLibs, UI.Xaml, and Gaming Services.",
-        L"100% Vanguard-Safe. Zero impact on VALORANT, Steam, or Riot Client. Any removed consumer app can be reinstalled anytime from Microsoft Store.",
+        L"Removes and deprovisions 18 preinstalled consumer apps immediately (Clipchamp, Bing News/Weather/Search, Solitaire, Feedback Hub, Tips, People, OfficeHub, Todos, Power Automate, Quick Assist, Maps, Skype, Mixed Reality, Family, Teams) so Windows Updates will not silently bring them back. Frees disk space and stops background Store app updates.",
+        L"Because AppX packages are uninstalled from disk, clicking Revert does not re-download them automatically. You can reinstall any individual app anytime for free from Microsoft Store.",
+        L"100% Vanguard-Safe. Strictly protects Microsoft Store, WebView2, VCLibs, UI.Xaml, and Gaming Services. Zero impact on VALORANT, Steam, or Riot Client.",
         std::vector<std::wstring>{
             L"Clipchamp.Clipchamp", L"Microsoft.BingNews", L"Microsoft.BingWeather", L"Microsoft.BingSearch",
             L"Microsoft.MicrosoftSolitaireCollection", L"Microsoft.WindowsFeedbackHub", L"Microsoft.Getstarted",
@@ -111,16 +136,19 @@ OptimizerEngine::OptimizerEngine()
             L"MicrosoftCorporationII.MicrosoftFamily", L"MicrosoftTeams"
         }
     ));
-    tweaks_.push_back(std::make_unique<ShellDebloatTweak>());
-    tweaks_.push_back(std::make_unique<EdgeOneDriveVisualTweak>());
-    tweaks_.push_back(std::make_unique<PrivacyAdsTweak>());
-    tweaks_.push_back(std::make_unique<ExplorerSnappinessTweak>());
-    tweaks_.push_back(std::make_unique<SafeAppxDebloatTweak>(
+    add_tweak(std::make_unique<ShellDebloatTweak>());
+    add_tweak(std::make_unique<EdgeOneDriveVisualTweak>());
+    add_tweak(std::make_unique<VisualPerfPresetTweak>());
+    add_tweak(std::make_unique<PrivacyAdsTweak>());
+    add_tweak(std::make_unique<ExplorerSnappinessTweak>());
+    add_tweak(std::make_unique<SafeAppxDebloatTweak>(
         L"appx_xbox_media",
         L"Debloat Xbox Game Bar Overlay, Phone Link & Media Apps",
         L"Removes Xbox GamingOverlay, SpeechToText, Phone Link (YourPhone), Groove/Zune Music & Video, and Sound Recorder. Keeps Store & Xbox sign-in intact.",
         L"Removes 6 background-heavy Microsoft overlay and media packages (XboxGamingOverlay, XboxSpeechToTextOverlay, YourPhone, ZuneMusic, ZuneVideo, WindowsSoundRecorder) not needed for VALORANT or Steam games.",
-        L"100% Vanguard-Safe (Optional). Leaves Microsoft Store, Xbox Identity Provider, and Gaming Services untouched.",
+        L"Removes Xbox Game Bar overlay, Speech-to-Text overlay, Phone Link (YourPhone), Zune/Groove Music & Video, and Sound Recorder immediately, cutting hidden overlay hooks and background processes. Note: Win+G Xbox Game Bar overlay and Phone Link will stop working.",
+        L"Removed packages can be reinstalled individually from Microsoft Store at any time (search Xbox Game Bar or Phone Link).",
+        L"100% Vanguard-Safe (Optional). Leaves Microsoft Store, Xbox Identity Provider, and Gaming Services untouched. Skip if you use Xbox Party Chat or Phone Link.",
         std::vector<std::wstring>{
             L"Microsoft.XboxGamingOverlay", L"Microsoft.XboxSpeechToTextOverlay",
             L"Microsoft.YourPhone", L"Microsoft.ZuneMusic",
@@ -128,70 +156,102 @@ OptimizerEngine::OptimizerEngine()
         },
         true
     ));
-    tweaks_.push_back(std::make_unique<StoreGamingRemoveTweak>());
+    add_tweak(std::make_unique<StoreGamingRemoveTweak>());
 
     // 6. Services & Tasks (Strictly Vanguard-Safe)
-    tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
+    add_tweak(std::make_unique<ServiceDebloatTweak>(
         L"svc_telemetry",
         L"Disable Telemetry & Diagnostic Services",
         L"Disables DiagTrack, dmwappushservice, MapsBroker, WerSvc, RetailDemo, and Fax. Vanguard (vgc/vgk), Defender, and Store are locked safe.",
         L"Stops and disables 6 telemetry/diagnostic services via Service Control Manager: DiagTrack, dmwappushservice, MapsBroker, WerSvc, RetailDemo, and Fax.",
+        L"Stops and disables DiagTrack, dmwappushservice, MapsBroker, WerSvc, RetailDemo, and Fax immediately (automatically uses elevated registry ownership if Windows denies SCM access). Cuts constant telemetry uploads and background wake-ups.",
+        L"Restores each service to its original startup type saved in your snapshot (Automatic or Manual). Reboot if any service required registry fallback.",
         L"100% Vanguard-Safe. Hardcoded blocklist protects vgc, vgk, EventLog, BFE, Defender, CryptSvc, Dhcp, Dnscache, NlaSvc, AppXSvc, and GamingServices.",
         std::vector<std::wstring>{L"DiagTrack", L"dmwappushservice", L"MapsBroker", L"WerSvc", L"RetailDemo", L"Fax"}
     ));
-    tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
+    add_tweak(std::make_unique<ServiceDebloatTweak>(
         L"svc_deep_safe",
         L"Deep Non-Gaming Windows Services Strip (16 Services)",
         L"Disables Diagnostic Policy/System/Service Hosts (DPS/Wdi*), PCA, Geolocation, SmartCard, Phone, Wallet, RemoteRegistry, and WMP Network.",
         L"Stops and disables 16 background services commonly stripped in custom gaming OS builds: DPS, WdiServiceHost, WdiSystemHost, PcaSvc, TrkWks, lfsvc, PhoneSvc, SCardSvr, ScDeviceEnum, SCPolicySvc, WalletService, SEMgrSvc, WMPNetworkSvc, wisvc, RemoteRegistry, and TabletInputService.",
-        L"100% Vanguard-Safe. Eliminates 10-16 background service instances without touching networking, audio, Store, Defender, or anti-cheat dependencies.",
+        L"Stops and disables 16 non-gaming Windows services (DPS, WdiServiceHost, WdiSystemHost, PcaSvc, TrkWks, lfsvc, PhoneSvc, SmartCard, Wallet, WMPNetworkSvc, wisvc, RemoteRegistry, TabletInputService) using elevated ownership fallback if any service denies SCM access. Drops 10-16 idle service hosts and stops random diagnostic CPU spikes.",
+        L"Restores original startup types on all 16 services from your snapshot. Reboot to restart any Automatic services cleanly.",
+        L"100% Vanguard-Safe. Never touches networking, audio, Store, Defender, or anti-cheat dependencies. Note: disables Windows Troubleshooter auto-diagnostics and SmartCard/Touch keyboard daemons.",
         std::vector<std::wstring>{
             L"DPS", L"WdiServiceHost", L"WdiSystemHost", L"PcaSvc", L"TrkWks", L"lfsvc",
             L"PhoneSvc", L"SCardSvr", L"ScDeviceEnum", L"SCPolicySvc", L"WalletService",
             L"SEMgrSvc", L"WMPNetworkSvc", L"wisvc", L"RemoteRegistry", L"TabletInputService"
         }
     ));
-    tweaks_.push_back(std::make_unique<WerEtwAutoLoggerTweak>());
-    tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
+    add_tweak(std::make_unique<CustomOsProcessStripTweak>());
+    add_tweak(std::make_unique<WerEtwAutoLoggerTweak>());
+    add_tweak(std::make_unique<ServiceDebloatTweak>(
         L"svc_sysmain",
         L"Disable SysMain (NVMe / SATA SSD Setup)",
         L"Stops background disk preloading on SSDs to avoid random background I/O spikes during matches.",
         L"Stops and disables SysMain (Superfetch), which preloads apps into RAM in the background. Unnecessary on NVMe/SATA SSDs.",
-        L"100% Vanguard-Safe. Recommended for SSD/NVMe systems; leave enabled if Windows boots from a mechanical HDD.",
+        L"Stops and disables SysMain (Superfetch) immediately, stopping Windows from constantly preloading apps into RAM and reading your SSD in the background during matches. Reduces random background disk I/O spikes.",
+        L"Restores SysMain back to its original Automatic startup type from your snapshot.",
+        L"100% Vanguard-Safe. Recommended for NVMe and SATA SSD systems; if Windows boots from an older mechanical spinning HDD, leave SysMain enabled for faster app launches.",
         std::vector<std::wstring>{L"SysMain"}
     ));
-    tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
+    add_tweak(std::make_unique<ServiceDebloatTweak>(
         L"svc_wsearch",
         L"Disable Windows Search Indexer (WSearch)",
         L"Stops continuous background file indexing (SearchIndexer.exe) to save RAM, disk I/O, and background processes.",
         L"Stops and disables WSearch, removing SearchIndexer.exe and its filter/protocol host processes from running in the background.",
-        L"100% Vanguard-Safe. File Explorer searches fall back to basic unindexed lookup (app launching still works).",
+        L"Stops and disables Windows Search (WSearch), removing SearchIndexer.exe and its protocol/filter host processes from RAM and stopping background disk indexing. Trade-off: searching inside file contents in File Explorer becomes slower (Start Menu app launching still works).",
+        L"Re-enables WSearch back to Automatic startup so File Explorer resumes fast indexed file searches.",
+        L"100% Vanguard-Safe. Ideal on gaming rigs where you rarely search inside thousands of documents.",
         std::vector<std::wstring>{L"WSearch"}
     ));
-    tweaks_.push_back(std::make_unique<TelemetryTasksTweak>());
-    tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
+    add_tweak(std::make_unique<TelemetryTasksTweak>());
+    add_tweak(std::make_unique<ServiceDebloatTweak>(
+        L"svc_xbox",
+        L"Disable Xbox Live & Accessory Services (Non-Xbox Gaming PC)",
+        L"Disables XblAuthManager, XblGameSave, XboxNetApiSvc, and XboxGipSvc if you only play VALORANT/Steam. Skipped by Apply All.",
+        L"Stops and disables 4 Xbox background services that sit idle on PCs not using Xbox Game Pass or Xbox Party Chat.",
+        L"Stops and disables 4 idle Xbox background services (XblAuthManager, XblGameSave, XboxNetApiSvc, XboxGipSvc) immediately. Trade-off: Xbox PC App sign-in, Game Pass cloud saves, and Xbox Wireless Adapter audio will not work while disabled.",
+        L"Restores all 4 Xbox services back to their original startup types from your snapshot so Xbox Game Pass and accessories work normally again.",
+        L"100% Vanguard-Safe (Optional). Safe if you only play VALORANT, Steam, or Epic Games; skip if you use Xbox Game Pass PC.",
+        std::vector<std::wstring>{L"XblAuthManager", L"XblGameSave", L"XboxNetApiSvc", L"XboxGipSvc"},
+        true
+    ));
+    add_tweak(std::make_unique<ServiceDebloatTweak>(
         L"svc_spooler",
         L"Disable Print Spooler (No-Printer Gaming PC)",
         L"Stops spoolsv.exe if you do not print from this PC. Skipped by Apply All; toggle manually if desired.",
         L"Stops and disables the Windows Print Spooler service (Spooler / spoolsv.exe).",
-        L"100% Vanguard-Safe (Optional). Only apply if you do not use printers or Print-to-PDF.",
+        L"Stops and disables the Windows Print Spooler service (spoolsv.exe) immediately, freeing a persistent background process and attack surface. Trade-off: local/network printing and Microsoft Print to PDF stop working while disabled.",
+        L"Restores Print Spooler back to Automatic startup so printing and Print to PDF work again immediately after starting the service or rebooting.",
+        L"100% Vanguard-Safe (Optional). Only apply on gaming PCs that never print.",
         std::vector<std::wstring>{L"Spooler"},
         true
     ));
-    tweaks_.push_back(std::make_unique<ServiceDebloatTweak>(
+    add_tweak(std::make_unique<ServiceDebloatTweak>(
         L"svc_bt_bio",
         L"Disable Bluetooth & Biometrics (Wired Desktop PC)",
         L"Stops bthserv and WbioSrvc if you use wired peripherals and no fingerprint/Face unlock. Skipped by Apply All.",
         L"Stops and disables Bluetooth Support Service (bthserv) and Windows Biometric Service (WbioSrvc).",
-        L"100% Vanguard-Safe (Optional). Do NOT apply if you use Bluetooth audio/controllers or Windows Hello.",
+        L"Stops and disables Bluetooth Support Service (bthserv) and Windows Biometric Service (WbioSrvc) using elevated registry ownership if needed. Trade-off: Bluetooth headsets/controllers and fingerprint/Face unlock will stop working while applied.",
+        L"Restores bthserv and WbioSrvc back to their snapshot startup types (reboot recommended to reinitialize Bluetooth/biometrics).",
+        L"100% Vanguard-Safe (Optional). For wired desktop gaming setups only; skip on laptops or if you use Bluetooth peripherals or Windows Hello.",
         std::vector<std::wstring>{L"bthserv", L"WbioSrvc"},
         true
     ));
 
     // 7. Defender & Updates
-    tweaks_.push_back(std::make_unique<DefenderLowCpuTweak>());
-    tweaks_.push_back(std::make_unique<DefenderDisableRemoveTweak>());
-    tweaks_.push_back(std::make_unique<WindowsUpdateDisablerTweak>());
+    add_tweak(std::make_unique<DefenderLowCpuTweak>());
+    add_tweak(std::make_unique<DefenderDisableRemoveTweak>());
+    add_tweak(std::make_unique<WindowsUpdateDisablerTweak>());
+
+    // 8. Daily Apps (Discord, Steam, Chromium Browsers, Spotify, Riot/Epic, App Caches)
+    add_tweak(std::make_unique<DiscordGamingTweak>());
+    add_tweak(std::make_unique<SteamLowRamTweak>());
+    add_tweak(std::make_unique<ChromiumBrowserDebloatTweak>());
+    add_tweak(std::make_unique<SpotifyLightTweak>());
+    add_tweak(std::make_unique<LauncherCleanExitTweak>());
+    add_tweak(std::make_unique<DailyAppCacheCleanerTweak>());
 
     views_.resize(tweaks_.size());
     for (size_t i = 0; i < tweaks_.size(); ++i) {
@@ -200,13 +260,14 @@ OptimizerEngine::OptimizerEngine()
         views_[i].name = tweaks_[i]->name();
         views_[i].description = tweaks_[i]->description();
         views_[i].what_it_does = tweaks_[i]->what_it_does();
+        views_[i].on_enable_info = tweaks_[i]->on_enable_info();
+        views_[i].on_disable_info = tweaks_[i]->on_disable_info();
         views_[i].safety_note = tweaks_[i]->safety_note();
         views_[i].category = tweaks_[i]->category();
         views_[i].requires_reboot = tweaks_[i]->requires_reboot();
         views_[i].is_optional = tweaks_[i]->is_optional();
     }
     proc_count_ = query_process_count();
-    sys_info_ = query_system_summary();
 }
 
 void OptimizerEngine::inspect_all() {
@@ -335,6 +396,49 @@ TweakResult OptimizerEngine::revert_all() {
     std::wstring msg = L"Reverted " + std::to_wstring(ok) + L" tweak module(s) from snapshot";
     set_log(msg);
     return {true, true, msg};
+}
+
+TweakResult OptimizerEngine::apply_category(Category cat) {
+    size_t ok = 0;
+    size_t total_rec = 0;
+    size_t skipped_opt = 0;
+    bool reboot = false;
+    for (size_t i = 0; i < tweaks_.size(); ++i) {
+        if (tweaks_[i]->category() != cat) continue;
+        if (tweaks_[i]->is_optional()) {
+            ++skipped_opt;
+            continue;
+        }
+        ++total_rec;
+        auto r = tweaks_[i]->apply(snap_);
+        if (r.ok) ++ok;
+        if (r.reboot_needed) reboot = true;
+    }
+    std::wstring path;
+    snap_.save_to_disk(path);
+    inspect_all();
+
+    std::wstring msg = std::wstring(category_label(cat)) + L": applied " + std::to_wstring(ok) +
+                       L"/" + std::to_wstring(total_rec) + L" safe tweak(s)";
+    if (skipped_opt > 0) msg += L" (" + std::to_wstring(skipped_opt) + L" optional skipped)";
+    if (reboot) msg += L" - Reboot recommended";
+    set_log(msg);
+    return {ok > 0 || total_rec == 0, reboot, msg};
+}
+
+TweakResult OptimizerEngine::revert_category(Category cat) {
+    size_t ok = 0;
+    bool reboot = false;
+    for (size_t i = 0; i < tweaks_.size(); ++i) {
+        if (tweaks_[i]->category() != cat) continue;
+        auto r = tweaks_[i]->revert(snap_);
+        if (r.ok) ++ok;
+        if (r.reboot_needed) reboot = true;
+    }
+    inspect_all();
+    std::wstring msg = std::wstring(category_label(cat)) + L": reverted " + std::to_wstring(ok) + L" tweak(s)";
+    set_log(msg);
+    return {ok > 0, reboot, msg};
 }
 
 

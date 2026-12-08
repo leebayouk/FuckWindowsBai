@@ -27,7 +27,7 @@ private:
     struct HitRect {
         D2D1_RECT_F rect{};
         int kind = 0;
-        // 1=nav, 2=apply_one, 3=revert_one, 4=restore_point, 5=apply_all, 6=revert_all,
+        // 1=main_nav, 2=apply_one, 3=revert_one, 4=restore_point, 5=apply_all, 6=revert_all,
         // 7=min, 8=close, 9=info_tweak, 10=update_btn, 11=about_logo, 12=modal_close,
         // 13=confirm_rp_and_apply, 14=confirm_apply_only,
         // 15=startup_disable, 16=startup_enable, 17=startup_disable_all, 18=startup_enable_all, 19=startup_refresh,
@@ -36,7 +36,9 @@ private:
         // 25=appx_remove, 26=appx_refresh,
         // 27=task_disable, 28=task_enable, 29=task_refresh,
         // 30=toggle_booster, 31=toggle_autopurge, 32=hide_to_tray,
-        // 33=reboot_now, 34=reboot_dismiss, 35=open_log_modal
+        // 33=reboot_now, 34=reboot_dismiss, 35=open_log_modal, 36=open_whats_new,
+        // 37=modal_apply_tweak, 38=modal_revert_tweak,
+        // 39=sub_tab, 40=apply_category, 41=revert_category, 42=quick_purge_ram
         int param = 0;
     };
 
@@ -58,6 +60,9 @@ private:
     void show_tray_menu();
     std::wstring pick_profile_file(bool save_dialog);
     void restart_pc_now();
+    void check_first_run_whats_new();
+    void switch_main_nav(int nav_idx);
+    void switch_sub_tab(int sub_idx);
 
     float to_dip(int px) const { return static_cast<float>(px) * 96.0f / static_cast<float>(dpi_); }
     int to_px(float dip) const { return static_cast<int>(dip * static_cast<float>(dpi_) / 96.0f); }
@@ -70,13 +75,18 @@ private:
     bool tray_added_ = false;
 
     UINT dpi_ = 96;
-    int selected_nav_ = 0;
-    int filter_mode_ = 0; // 0=All, 1=Applied, 2=Default, 3=Reboot, 4=Optional
+    int selected_nav_ = 0;    // 0=Dashboard, 1=Performance, 2=Debloat, 3=Live Tools, 4=Profiles & Backups
+    int perf_sub_ = 0;        // 0=CPU & Kernel, 1=GPU & Input, 2=Network, 3=Memory & Storage
+    int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates
+    int tools_sub_ = 0;       // 0=Startup Manager, 1=AppX Browser, 2=Task Manager
+    int filter_mode_ = 0;     // 0=All, 1=Applied, 2=Default, 3=Reboot, 4=Optional
     std::wstring search_query_;
     bool search_focused_ = false;
 
     float scroll_y_ = 0.0f;
     float max_scroll_ = 0.0f;
+    float modal_scroll_y_ = 0.0f;
+    float modal_max_scroll_ = 0.0f;
     D2D1_POINT_2F mouse_dip_{-1.0f, -1.0f};
     bool tracking_mouse_ = false;
 
@@ -84,6 +94,7 @@ private:
     int confirm_modal_idx_ = -1;
     bool about_modal_open_ = false;
     bool log_modal_open_ = false;
+    bool whats_new_modal_open_ = false;
     bool reboot_banner_visible_ = false;
     D2D1_RECT_F modal_rect_{};
 

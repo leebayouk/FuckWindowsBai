@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Runs Disable-NetAdapterRsc and Disable-NetAdapterLso on active Ethernet/Wi-Fi adapters (stopping the NIC from buffering/coalescing game packets) and sets NetbiosOptions=2 on active NetBT interfaces to eliminate legacy NetBIOS broadcast chatter.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect immediately on active Ethernet/Wi-Fi adapters. Turns off Receive Segment Coalescing (RSC) and Large Send Offload (LSO) so the NIC stops buffering game packets, and disables legacy NetBIOS over TCP/IP broadcast traffic.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Re-enables RSC and LSO via PowerShell NetAdapter cmdlets and restores NetbiosOptions to your snapshot value (or default 0).";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Standard Windows PowerShell NetAdapter and NetBT parameters. Slightly higher CPU usage on gigabit file transfers; fully reversible.";
     }

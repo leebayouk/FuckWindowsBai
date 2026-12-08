@@ -34,6 +34,10 @@ void enable_default_privileges() {
     enable_privilege(SE_DEBUG_NAME);
     enable_privilege(SE_PROF_SINGLE_PROCESS_NAME);
     enable_privilege(SE_INC_BASE_PRIORITY_NAME);
+    enable_privilege(SE_TAKE_OWNERSHIP_NAME);
+    enable_privilege(SE_BACKUP_NAME);
+    enable_privilege(SE_RESTORE_NAME);
+    enable_privilege(SE_SECURITY_NAME);
 }
 
 } // namespace maxopt

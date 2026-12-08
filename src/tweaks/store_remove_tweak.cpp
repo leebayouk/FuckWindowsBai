@@ -1,5 +1,6 @@
 #include "tweaks/store_remove_tweak.hpp"
 #include "core/pure_logic.hpp"
+#include "core/service_util.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
 
@@ -95,26 +96,10 @@ TweakState StoreGamingRemoveTweak::inspect(std::wstring& detail_out) {
 
 TweakResult StoreGamingRemoveTweak::apply(SnapshotManager& snap) {
     size_t svcs_disabled = 0;
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
     for (const wchar_t* s : kStoreServices) {
-        std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
+        std::wstring key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start");
-        bool done = false;
-        if (scm) {
-            UniqueScHandle sh(OpenServiceW(scm.h, s, SERVICE_CHANGE_CONFIG | SERVICE_STOP));
-            if (sh) {
-                SERVICE_STATUS st{};
-                ControlService(sh.h, SERVICE_CONTROL_STOP, &st);
-                if (ChangeServiceConfigW(sh.h, SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
-                                         nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
-                    done = true;
-                }
-            }
-        }
-        if (!done && reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start", 4) == ERROR_SUCCESS) {
-            done = true;
-        }
-        if (done) ++svcs_disabled;
+        if (service_util::set_service_start_type(s, SERVICE_DISABLED, true).ok) ++svcs_disabled;
     }
 
     std::wstring cmd =
@@ -134,21 +119,13 @@ TweakResult StoreGamingRemoveTweak::apply(SnapshotManager& snap) {
 }
 
 TweakResult StoreGamingRemoveTweak::revert(SnapshotManager& snap) {
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
     for (const wchar_t* s : kStoreServices) {
-        std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + s;
+        std::wstring key = std::wstring(L"SYSTEM\CurrentControlSet\Services\") + s;
         DWORD target = SERVICE_DEMAND_START;
         if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, key.c_str(), L"Start"); rec && rec->existed) {
             target = rec->dword_val;
         }
-        if (scm) {
-            UniqueScHandle sh(OpenServiceW(scm.h, s, SERVICE_CHANGE_CONFIG));
-            if (sh) {
-                ChangeServiceConfigW(sh.h, SERVICE_NO_CHANGE, target, SERVICE_NO_CHANGE,
-                                     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
-            }
-        }
-        reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start", target);
+        service_util::set_service_start_type(s, target, false);
     }
 
     std::string out;

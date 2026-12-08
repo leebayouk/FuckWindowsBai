@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Sets NtfsDisable8dot3NameCreation=1 and DisableDeleteNotify=0 (SSD TRIM ON) under FileSystem, and runs powercfg /h off to disable Hibernation and delete hiberfil.sys (freeing 6-16+ GB of C: drive space).";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect immediately. Verifies SSD TRIM is enabled, disables legacy 8.3 short filename creation on NTFS writes, and turns off Hibernation (deletes C:\\hiberfil.sys, freeing 6 to 16+ GB of SSD space). Note: Sleep mode still works, only Hibernate is removed.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Restores NtfsDisable8dot3NameCreation from your snapshot and runs powercfg /h on to recreate hiberfil.sys and re-enable Hibernate mode.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Recommended on all desktop gaming SSDs. Note: disables Hibernate mode (Sleep mode still works). Fully reversible via Revert.";
     }

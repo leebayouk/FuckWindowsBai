@@ -21,6 +21,8 @@ struct TweakView {
     std::wstring name;
     std::wstring description;
     std::wstring what_it_does;
+    std::wstring on_enable_info;
+    std::wstring on_disable_info;
     std::wstring safety_note;
     Category category = Category::AppsDebloat;
     bool requires_reboot = false;
@@ -44,6 +46,8 @@ public:
     TweakResult revert_one(size_t index);
     TweakResult apply_all();
     TweakResult revert_all();
+    TweakResult apply_category(Category cat);
+    TweakResult revert_category(Category cat);
 
     void scan_startup();
     std::vector<StartupEntry> snapshot_startup() const;

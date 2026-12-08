@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Enumerates present PCIe Display (GPU), Network (NIC), and USB xHCI controllers via SetupAPI and sets Interrupt Management\\Affinity Policy DevicePolicy=4 (IrqPolicySpecifiedProcessors) with non-overlapping AssignmentSetOverride masks starting at Core 1.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect after reboot (requires 4+ logical CPUs). Assigns each PCIe GPU, NIC, and USB controller to its own non-overlapping core starting at Core 1, keeping hardware interrupts off Core 0 where Windows and many DX11 game main threads run.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Deletes AssignmentSetOverride and restores DevicePolicy on all touched PCIe devices so Windows resumes automatic multi-core interrupt balancing after reboot.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Standard Windows Plug-and-Play Interrupt Affinity Policy used by Microsoft's IntPolicy tool. Automatically skips CPUs with fewer than 4 logical threads. Reboot required; fully reversible.";
     }

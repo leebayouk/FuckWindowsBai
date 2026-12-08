@@ -12,6 +12,8 @@ struct SystemSummary {
     unsigned long long ram_used_mb = 0;
     unsigned int ram_load_pct = 0;
     unsigned int logical_cpus = 0;
+    bool has_nvidia_gpu = false;
+    bool has_amd_gpu = false;
 
     std::wstring one_line() const;
 };

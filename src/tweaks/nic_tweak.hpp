@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Detects active up Ethernet/Wi-Fi adapters via GetAdaptersAddresses, disables Nagle packet coalescing (TcpAckFrequency = 1, TCPNoDelay = 1), and turns off driver power-saving/batching flags (*EEE, *InterruptModeration, *FlowControl, PowerSavingMode, EnableGreenEthernet) if present on your NIC driver.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect after reboot. Disables Nagle's algorithm (TcpAckFrequency=1, TCPNoDelay=1) so small game packets transmit immediately instead of waiting to batch, and disables NIC Energy-Efficient Ethernet (EEE), Interrupt Moderation, Flow Control, and Power Saving where supported. Expect lower ping jitter; slight CPU bump during full-speed downloads.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Restores TcpAckFrequency, TCPNoDelay, and all original NIC driver power/moderation registry strings from your snapshot. Reboot to re-enable NIC power saving.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Does not modify Windows Firewall, DNS, or routing tables. Slightly higher CPU usage under heavy downloads because interrupt batching is off; fully reversible.";
     }

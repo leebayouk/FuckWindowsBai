@@ -1,5 +1,6 @@
 #include "core/startup_manager.hpp"
 #include "core/pure_logic.hpp"
+#include "core/service_util.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
 
@@ -156,50 +157,28 @@ bool StartupManager::set_enabled(size_t index, bool enable, SnapshotManager& sna
         return true;
     }
 
-    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-    if (!scm) {
-        msg_out = L"OpenSCManagerW failed: " + reg::format_win32_error(GetLastError());
-        return false;
-    }
-
     if (!enable) {
         snap.record_service(e.service_name, e.orig_start_type);
-        UniqueScHandle svc(OpenServiceW(scm.h, e.service_name.c_str(), SERVICE_CHANGE_CONFIG | SERVICE_STOP));
-        if (svc) {
-            SERVICE_STATUS st{};
-            ControlService(svc.h, SERVICE_CONTROL_STOP, &st);
-        } else {
-            svc.reset(OpenServiceW(scm.h, e.service_name.c_str(), SERVICE_CHANGE_CONFIG));
-            if (!svc) {
-                msg_out = L"Cannot modify service " + e.service_name + L": " + reg::format_win32_error(GetLastError());
-                return false;
-            }
-        }
-        if (!ChangeServiceConfigW(svc.h, SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
-                                  nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
-            msg_out = L"ChangeServiceConfigW failed: " + reg::format_win32_error(GetLastError());
+        auto res = service_util::set_service_start_type(e.service_name.c_str(), SERVICE_DISABLED, true);
+        if (!res.ok) {
+            msg_out = L"Cannot disable " + e.service_name + L": " + res.detail;
             return false;
         }
         e.enabled = false;
-        e.detail = L"Service: " + e.service_name + L" (Disabled)";
-        msg_out = L"Disabled startup service: " + e.service_name;
+        e.detail = L"Service: " + e.service_name + (res.used_registry_fallback ? L" (Disabled - reboot to apply)" : L" (Disabled)");
+        msg_out = L"Disabled startup service: " + e.service_name + (res.used_registry_fallback ? L" (elevated registry; reboot recommended)" : L"");
         return true;
     } else {
         DWORD target = snap.find_service_start(e.service_name).value_or(e.orig_start_type);
         if (target == SERVICE_DISABLED) target = SERVICE_DEMAND_START;
-        UniqueScHandle svc(OpenServiceW(scm.h, e.service_name.c_str(), SERVICE_CHANGE_CONFIG));
-        if (!svc) {
-            msg_out = L"Cannot modify service " + e.service_name + L": " + reg::format_win32_error(GetLastError());
-            return false;
-        }
-        if (!ChangeServiceConfigW(svc.h, SERVICE_NO_CHANGE, target, SERVICE_NO_CHANGE,
-                                  nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
-            msg_out = L"ChangeServiceConfigW failed: " + reg::format_win32_error(GetLastError());
+        auto res = service_util::set_service_start_type(e.service_name.c_str(), target, false);
+        if (!res.ok) {
+            msg_out = L"Cannot enable " + e.service_name + L": " + res.detail;
             return false;
         }
         e.enabled = true;
         e.detail = L"Service: " + e.service_name + L" (" + (target == SERVICE_AUTO_START ? L"Automatic" : L"Manual") + L")";
-        msg_out = L"Re-enabled startup service: " + e.service_name;
+        msg_out = L"Re-enabled startup service: " + e.service_name + (res.used_registry_fallback ? L" (elevated registry; reboot recommended)" : L"");
         return true;
     }
 }

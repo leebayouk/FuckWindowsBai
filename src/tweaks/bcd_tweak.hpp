@@ -13,6 +13,12 @@ public:
     std::wstring what_it_does() const override {
         return L"Queries bcdedit /enum {current} and applies bcdedit /set disabledynamictick yes so Windows keeps a steady clock interrupt interval instead of dynamically suspending timer ticks.";
     }
+    std::wstring on_enable_info() const override {
+        return L"Takes effect after reboot. Keeps the Windows kernel clock interrupt running at a steady cadence instead of dynamically pausing ticks during low load, which reduces micro-stutter on some motherboards. Slightly raises idle CPU power usage on laptops.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Deletes the custom disabledynamictick entry from your BCD store so Windows returns to default dynamic tick behavior after a reboot.";
+    }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Strictly never modifies hypervisorlaunchtype, testsigning, or nointegritychecks. Slightly higher idle wattage on laptops. Reboot required; fully reversible.";
     }
