@@ -79,8 +79,10 @@ int main() {
     CHECK(find_zip_download_url(bai_json) ==
           "https://github.com/leebayouk/FuckWindowsBai/releases/download/v2.0.1/FuckWindowsBai-v2.0.1-win64.zip");
 
+    CHECK(is_newer_version(L"2.0.0", L"v2.0.1"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 31 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 32 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

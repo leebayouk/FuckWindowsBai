@@ -37,6 +37,7 @@ private:
     bool init_d2d();
     void discard_device_resources();
     bool ensure_render_target();
+    void load_logo_bitmap();
     void draw_app_logo(D2D1_RECT_F r);
     void render();
     void run_async(std::wstring busy_label, std::function<void()> fn);
@@ -46,6 +47,7 @@ private:
     int to_px(float dip) const { return static_cast<int>(dip * static_cast<float>(dpi_) / 96.0f); }
 
     OptimizerEngine& engine_;
+    HINSTANCE inst_ = nullptr;
     HWND hwnd_ = nullptr;
     UINT dpi_ = 96;
     int selected_nav_ = 0;
@@ -71,6 +73,7 @@ private:
     ComPtr<ID2D1Factory> d2d_factory_;
     ComPtr<ID2D1HwndRenderTarget> rt_;
     ComPtr<ID2D1SolidColorBrush> brush_;
+    ComPtr<ID2D1Bitmap> logo_bmp_;
     ComPtr<IDWriteFactory> dw_factory_;
     ComPtr<IDWriteTextFormat> font_title_;
     ComPtr<IDWriteTextFormat> font_body_;

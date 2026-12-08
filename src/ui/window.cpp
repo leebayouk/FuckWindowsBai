@@ -4,6 +4,7 @@
 #include "core/version.hpp"
 
 #include <dwmapi.h>
+#include <wincodec.h>
 #include <objbase.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -72,8 +73,42 @@ bool MainWindow::init_d2d() {
 }
 
 void MainWindow::discard_device_resources() {
+    logo_bmp_.reset();
     brush_.reset();
     rt_.reset();
+}
+
+void MainWindow::load_logo_bitmap() {
+    if (!rt_ || !inst_) return;
+    HRSRC res = FindResourceW(inst_, MAKEINTRESOURCEW(IDR_APP_LOGO), RT_RCDATA);
+    if (!res) return;
+    DWORD sz = SizeofResource(inst_, res);
+    HGLOBAL mem = LoadResource(inst_, res);
+    if (!mem || sz == 0) return;
+    void* data = LockResource(mem);
+    if (!data) return;
+
+    ComPtr<IWICImagingFactory> wic;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(wic.put()))) || !wic) return;
+
+    ComPtr<IWICStream> stream;
+    if (FAILED(wic->CreateStream(stream.put())) || !stream) return;
+    if (FAILED(stream->InitializeFromMemory(reinterpret_cast<BYTE*>(data), sz))) return;
+
+    ComPtr<IWICBitmapDecoder> decoder;
+    if (FAILED(wic->CreateDecoderFromStream(stream.ptr, nullptr, WICDecodeMetadataCacheOnLoad,
+                                            decoder.put())) || !decoder) return;
+
+    ComPtr<IWICBitmapFrameDecode> frame;
+    if (FAILED(decoder->GetFrame(0, frame.put())) || !frame) return;
+
+    ComPtr<IWICFormatConverter> conv;
+    if (FAILED(wic->CreateFormatConverter(conv.put())) || !conv) return;
+    if (FAILED(conv->Initialize(frame.ptr, GUID_WICPixelFormat32bppPBGRA,
+                                WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) return;
+
+    rt_->CreateBitmapFromWicBitmap(conv.ptr, nullptr, logo_bmp_.put());
 }
 
 bool MainWindow::ensure_render_target() {
@@ -94,14 +129,20 @@ bool MainWindow::ensure_render_target() {
         discard_device_resources();
         return false;
     }
+    load_logo_bitmap();
     return true;
 }
 
 bool MainWindow::create(HINSTANCE inst) {
+    inst_ = inst;
     if (!init_d2d()) return false;
 
-    HICON icon_big = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 48, 48, LR_DEFAULTCOLOR));
-    HICON icon_sm  = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR));
+    int cx_big = GetSystemMetrics(SM_CXICON);
+    int cy_big = GetSystemMetrics(SM_CYICON);
+    int cx_sm  = GetSystemMetrics(SM_CXSMICON);
+    int cy_sm  = GetSystemMetrics(SM_CYSMICON);
+    HICON icon_big = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_big, cy_big, LR_DEFAULTCOLOR));
+    HICON icon_sm  = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_sm, cy_sm, LR_DEFAULTCOLOR));
 
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = wnd_proc;
@@ -422,40 +463,33 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 void MainWindow::draw_app_logo(D2D1_RECT_F r) {
+    if (logo_bmp_) {
+        rt_->DrawBitmap(logo_bmp_.ptr, r, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        return;
+    }
+
+    // Fallback vector icon: metallic ring + shattered 4-pane window + orange/red impact cross
     float w = r.right - r.left;
     float h = r.bottom - r.top;
-
-    brush_->SetColor(theme::kBg);
-    rt_->FillRoundedRectangle(D2D1::RoundedRect(r, w * 0.22f, h * 0.22f), brush_.ptr);
-    brush_->SetColor(theme::kAccent);
-    rt_->DrawRoundedRectangle(D2D1::RoundedRect(r, w * 0.22f, h * 0.22f), brush_.ptr, 1.5f);
-
     float cx = r.left + w * 0.5f;
     float cy = r.top + h * 0.5f;
-    float g = w * 0.23f;
-    float gap = w * 0.04f;
-    brush_->SetColor(theme::hex(0x2E3A4E));
+    D2D1_ELLIPSE ring = D2D1::Ellipse({cx, cy}, w * 0.48f, h * 0.48f);
+    brush_->SetColor(theme::kBg);
+    rt_->FillEllipse(ring, brush_.ptr);
+    brush_->SetColor(theme::hex(0xF97316));
+    rt_->DrawEllipse(ring, brush_.ptr, 2.0f);
+
+    float g = w * 0.24f;
+    float gap = w * 0.05f;
+    brush_->SetColor(theme::hex(0x38BDF8));
     rt_->FillRectangle({cx - g, cy - g, cx - gap, cy - gap}, brush_.ptr);
     rt_->FillRectangle({cx + gap, cy - g, cx + g, cy - gap}, brush_.ptr);
     rt_->FillRectangle({cx - g, cy + gap, cx - gap, cy + g}, brush_.ptr);
     rt_->FillRectangle({cx + gap, cy + gap, cx + g, cy + g}, brush_.ptr);
 
-    ComPtr<ID2D1PathGeometry> geo;
-    if (SUCCEEDED(d2d_factory_->CreatePathGeometry(geo.put()))) {
-        ComPtr<ID2D1GeometrySink> sink;
-        if (SUCCEEDED(geo->Open(sink.put()))) {
-            sink->BeginFigure({r.left + w * 0.57f, r.top + h * 0.18f}, D2D1_FIGURE_BEGIN_FILLED);
-            sink->AddLine({r.left + w * 0.33f, r.top + h * 0.53f});
-            sink->AddLine({r.left + w * 0.50f, r.top + h * 0.53f});
-            sink->AddLine({r.left + w * 0.42f, r.top + h * 0.82f});
-            sink->AddLine({r.left + w * 0.67f, r.top + h * 0.45f});
-            sink->AddLine({r.left + w * 0.51f, r.top + h * 0.45f});
-            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-            sink->Close();
-            brush_->SetColor(theme::kGreen);
-            rt_->FillGeometry(geo.ptr, brush_.ptr);
-        }
-    }
+    brush_->SetColor(theme::hex(0xEF4444));
+    rt_->DrawLine({cx - g, cy - g}, {cx + g, cy + g}, brush_.ptr, 2.5f);
+    rt_->DrawLine({cx + g, cy - g}, {cx - g, cy + g}, brush_.ptr, 2.5f);
 }
 
 void MainWindow::render() {
@@ -490,7 +524,7 @@ void MainWindow::render() {
     rt_->DrawLine({0, sz.height - kFooterH}, {sz.width, sz.height - kFooterH}, brush_.ptr, 1.0f);
 
     // Clickable App Logo + Brand Title
-    draw_app_logo({14, 10, 44, 40});
+    draw_app_logo({10, 6, 48, 44});
     draw_text(L"FuckWindowsBai", font_title_.ptr, D2D1::RectF(52, 0, kRailW - 8, kTitleH), theme::kText);
     hits_.push_back({{10, 6, kRailW - 10, kTitleH - 6}, 11, 0});
 
@@ -709,8 +743,8 @@ void MainWindow::render() {
         fill_rrect(m, 10.0f, theme::kCard);
         draw_rrect(m, 10.0f, theme::kAccent);
 
-        draw_app_logo({m.left + 22, m.top + 20, m.left + 62, m.top + 60});
-        draw_text(std::wstring(L"FuckWindowsBai v") + kAppVersion, font_title_.ptr, {m.left + 74, m.top + 22, m.right - 60, m.top + 54}, theme::kText);
+        draw_app_logo({m.left + 18, m.top + 14, m.left + 78, m.top + 74});
+        draw_text(std::wstring(L"FuckWindowsBai v") + kAppVersion, font_title_.ptr, {m.left + 88, m.top + 26, m.right - 60, m.top + 60}, theme::kText);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 18, m.right - 16, m.top + 46};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -724,7 +758,7 @@ void MainWindow::render() {
             L"Hardcoded Guardrails: Never modifies TPM, Secure Boot, HVCI/VBS, bcdedit integrity flags, "
             L"vgc/vgk, Defender, EventLog, BFE, Microsoft Store, or Gaming Services.\n\n"
             L"Snapshots: %ProgramData%\\FuckWindowsBai\\snapshots\\";
-        draw_text(about_txt, font_body_.ptr, {m.left + 22, m.top + 76, m.right - 22, m.bottom - 18}, theme::kMuted);
+        draw_text(about_txt, font_body_.ptr, {m.left + 22, m.top + 86, m.right - 22, m.bottom - 18}, theme::kMuted);
     }
 
     brush_->SetColor(theme::kBorder);
