@@ -10,6 +10,12 @@ public:
     std::wstring description() const override {
         return L"Flushes cached standby RAM pages without touching active game working sets. Safe to run before launching VALORANT.";
     }
+    std::wstring what_it_does() const override {
+        return L"Enables SeProfileSingleProcessPrivilege and calls ntdll!NtSetSystemInformation (SystemMemoryListInformation / MemoryPurgeStandbyList) to flush stale cached file pages from the Windows Standby List back to Free RAM.";
+    }
+    std::wstring safety_note() const override {
+        return L"100% Vanguard-Safe. Does not touch running processes, game memory, or kernel drivers. Best run right before launching a game if RAM is heavily cached; Windows naturally repopulates cache over time.";
+    }
     Category category() const override { return Category::Memory; }
 
     TweakState inspect(std::wstring& detail_out) override;

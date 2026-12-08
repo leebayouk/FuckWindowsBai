@@ -1,5 +1,6 @@
 #include "ui/window.hpp"
 #include "ui/theme.hpp"
+#include "core/version.hpp"
 
 #include <dwmapi.h>
 #include <objbase.h>
@@ -10,13 +11,14 @@ namespace maxopt {
 
 namespace {
 constexpr UINT WM_APP_REFRESH = WM_APP + 1;
+constexpr UINT WM_APP_EXIT_FOR_UPDATE = WM_APP + 2;
 constexpr DWORD kDwmUseImmersiveDarkMode = 20;
 constexpr DWORD kDwmWindowCornerPreference = 33;
 constexpr DWORD kDwmCornerRound = 2;
 
-constexpr float kTitleH = 48.0f;
-constexpr float kRailW  = 196.0f;
-constexpr float kFooterH = 34.0f;
+constexpr float kTitleH = 50.0f;
+constexpr float kRailW  = 206.0f;
+constexpr float kFooterH = 36.0f;
 
 const wchar_t* kNavLabels[] = {
     L"All Safe Tweaks",
@@ -70,8 +72,8 @@ bool MainWindow::ensure_render_target() {
     RECT rc{};
     GetClientRect(hwnd_, &rc);
     D2D1_SIZE_U sz = D2D1::SizeU(
-        std::max<UINT>(1, rc.right - rc.left),
-        std::max<UINT>(1, rc.bottom - rc.top));
+        std::max<UINT>(1, static_cast<UINT>(rc.right - rc.left)),
+        std::max<UINT>(1, static_cast<UINT>(rc.bottom - rc.top)));
     HRESULT hr = d2d_factory_->CreateHwndRenderTarget(
         D2D1::RenderTargetProperties(),
         D2D1::HwndRenderTargetProperties(hwnd_, sz),
@@ -86,14 +88,19 @@ bool MainWindow::ensure_render_target() {
 bool MainWindow::create(HINSTANCE inst) {
     if (!init_d2d()) return false;
 
+    HICON icon_big = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 48, 48, LR_DEFAULTCOLOR));
+    HICON icon_sm  = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR));
+
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = inst;
+    wc.hIcon = icon_big;
+    wc.hIconSm = icon_sm;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = L"FuckWindowsMainWindow";
     RegisterClassExW(&wc);
 
-    int w = 1040, h = 680;
+    int w = 1140, h = 720;
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
     int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
 
@@ -102,6 +109,9 @@ bool MainWindow::create(HINSTANCE inst) {
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX,
         x, y, w, h, nullptr, nullptr, inst, this);
     if (!hwnd_) return false;
+
+    if (icon_big) SendMessageW(hwnd_, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon_big));
+    if (icon_sm)  SendMessageW(hwnd_, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon_sm));
 
     dpi_ = GetDpiForWindow(hwnd_);
     BOOL dark = TRUE;
@@ -112,7 +122,17 @@ bool MainWindow::create(HINSTANCE inst) {
     ShowWindow(hwnd_, SW_SHOW);
     UpdateWindow(hwnd_);
 
-    run_async(L"Inspecting system state...", [this] { engine_.inspect_all(); });
+    run_async(L"Inspecting system state & checking updates...", [this] {
+        engine_.inspect_all();
+        auto info = AutoUpdater::check_latest();
+        {
+            std::lock_guard lock(ui_mtx_);
+            update_info_ = info;
+        }
+        if (info.available) {
+            engine_.set_log(info.status + L" - Click the Update button in the top bar to install.");
+        }
+    });
     return true;
 }
 
@@ -128,7 +148,10 @@ int MainWindow::run() {
 void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn) {
     if (busy_.exchange(true)) return;
     if (worker_.joinable()) worker_.join();
-    busy_text_ = std::move(busy_label);
+    {
+        std::lock_guard lock(ui_mtx_);
+        busy_text_ = std::move(busy_label);
+    }
     InvalidateRect(hwnd_, nullptr, FALSE);
 
     worker_ = std::thread([this, task = std::move(fn)] {
@@ -137,6 +160,52 @@ void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn) {
         CoUninitialize();
         busy_.store(false);
         PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+    });
+}
+
+void MainWindow::trigger_update_check(bool silent) {
+    run_async(L"Checking GitHub releases...", [this, silent] {
+        auto info = AutoUpdater::check_latest();
+        {
+            std::lock_guard lock(ui_mtx_);
+            update_info_ = info;
+        }
+        if (!silent || info.available) {
+            engine_.set_log(info.status);
+        }
+    });
+}
+
+void MainWindow::trigger_update_install() {
+    std::wstring url;
+    {
+        std::lock_guard lock(ui_mtx_);
+        url = update_info_.download_url;
+    }
+    if (url.empty()) {
+        trigger_update_check(false);
+        return;
+    }
+    run_async(L"Starting update download...", [this, url] {
+        update_progress_.store(0.01f);
+        std::wstring err;
+        bool ok = AutoUpdater::download_and_launch_installer(
+            url,
+            [this](float pct, const std::wstring& msg) {
+                update_progress_.store(pct);
+                {
+                    std::lock_guard lock(ui_mtx_);
+                    busy_text_ = msg;
+                }
+                PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+            },
+            err);
+        if (ok) {
+            PostMessageW(hwnd_, WM_APP_EXIT_FOR_UPDATE, 0, 0);
+        } else {
+            update_progress_.store(-1.0f);
+            engine_.set_log(L"Update failed: " + err);
+        }
     });
 }
 
@@ -206,12 +275,22 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
 
+        case WM_KEYDOWN:
+            if (wp == VK_ESCAPE && (info_modal_idx_ >= 0 || about_modal_open_)) {
+                info_modal_idx_ = -1;
+                about_modal_open_ = false;
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return 0;
+            }
+            return 0;
+
         case WM_MOUSEMOVE:
             mouse_dip_ = {to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
 
         case WM_MOUSEWHEEL: {
+            if (info_modal_idx_ >= 0 || about_modal_open_) return 0;
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
             scroll_y_ = std::max(0.0f, scroll_y_ - (delta / 120.0f) * 44.0f);
             InvalidateRect(hwnd_, nullptr, FALSE);
@@ -220,10 +299,28 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_LBUTTONUP: {
             D2D1_POINT_2F p{to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
+            if (info_modal_idx_ >= 0 || about_modal_open_) {
+                for (const auto& h : hits_) {
+                    if (h.kind == 12 && pt_in_rect(p, h.rect)) {
+                        info_modal_idx_ = -1;
+                        about_modal_open_ = false;
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        return 0;
+                    }
+                }
+                // Click outside modal dismisses it
+                info_modal_idx_ = -1;
+                about_modal_open_ = false;
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return 0;
+            }
+
             for (const auto& h : hits_) {
                 if (!pt_in_rect(p, h.rect)) continue;
                 if (h.kind == 7) { ShowWindow(hwnd_, SW_MINIMIZE); return 0; }
                 if (h.kind == 8) { DestroyWindow(hwnd_); return 0; }
+                if (h.kind == 11) { about_modal_open_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 9) { info_modal_idx_ = h.param; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 1) { selected_nav_ = h.param; scroll_y_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (busy_.load()) return 0;
                 if (h.kind == 2) {
@@ -238,6 +335,14 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Applying Vanguard-Safe Gaming preset...", [this] { engine_.apply_all(); });
                 } else if (h.kind == 6) {
                     run_async(L"Reverting all tweaks from snapshot...", [this] { engine_.revert_all(); });
+                } else if (h.kind == 10) {
+                    bool avail = false;
+                    {
+                        std::lock_guard lock(ui_mtx_);
+                        avail = update_info_.available;
+                    }
+                    if (avail) trigger_update_install();
+                    else trigger_update_check(false);
                 }
                 return 0;
             }
@@ -246,6 +351,10 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_APP_REFRESH:
             InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+
+        case WM_APP_EXIT_FOR_UPDATE:
+            DestroyWindow(hwnd_);
             return 0;
 
         case WM_PAINT: {
@@ -261,6 +370,46 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
     }
     return DefWindowProcW(hwnd_, msg, wp, lp);
+}
+
+void MainWindow::draw_app_logo(D2D1_RECT_F r, ID2D1SolidColorBrush* brush) {
+    float w = r.right - r.left;
+    float h = r.bottom - r.top;
+
+    // Outer rounded tile with blue accent border
+    brush->SetColor(theme::kBg);
+    rt_->FillRoundedRectangle(D2D1::RoundedRect(r, w * 0.22f, h * 0.22f), brush);
+    brush->SetColor(theme::kAccent);
+    rt_->DrawRoundedRectangle(D2D1::RoundedRect(r, w * 0.22f, h * 0.22f), brush, 1.5f);
+
+    // 4 muted window panes inside
+    float cx = r.left + w * 0.5f;
+    float cy = r.top + h * 0.5f;
+    float g = w * 0.23f;
+    float gap = w * 0.04f;
+    brush->SetColor(theme::hex(0x2E3A4E));
+    rt_->FillRectangle({cx - g, cy - g, cx - gap, cy - gap}, brush);
+    rt_->FillRectangle({cx + gap, cy - g, cx + g, cy - gap}, brush);
+    rt_->FillRectangle({cx - g, cy + gap, cx - gap, cy + g}, brush);
+    rt_->FillRectangle({cx + gap, cy + gap, cx + g, cy + g}, brush);
+
+    // Crisp green lightning bolt polygon
+    ComPtr<ID2D1PathGeometry> geo;
+    if (SUCCEEDED(d2d_factory_->CreatePathGeometry(geo.put()))) {
+        ComPtr<ID2D1GeometrySink> sink;
+        if (SUCCEEDED(geo->Open(sink.put()))) {
+            sink->BeginFigure({r.left + w * 0.57f, r.top + h * 0.18f}, D2D1_FIGURE_BEGIN_FILLED);
+            sink->AddLine({r.left + w * 0.33f, r.top + h * 0.53f});
+            sink->AddLine({r.left + w * 0.50f, r.top + h * 0.53f});
+            sink->AddLine({r.left + w * 0.42f, r.top + h * 0.82f});
+            sink->AddLine({r.left + w * 0.67f, r.top + h * 0.45f});
+            sink->AddLine({r.left + w * 0.51f, r.top + h * 0.45f});
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+            sink->Close();
+            brush->SetColor(theme::kGreen);
+            rt_->FillGeometry(geo.ptr, brush);
+        }
+    }
 }
 
 void MainWindow::render() {
@@ -295,35 +444,66 @@ void MainWindow::render() {
     rt_->DrawLine({kRailW, kTitleH}, {kRailW, sz.height - kFooterH}, brush.ptr, 1.0f);
     rt_->DrawLine({0, sz.height - kFooterH}, {sz.width, sz.height - kFooterH}, brush.ptr, 1.0f);
 
-    draw_text(L"FuckWindows", font_title_.ptr, D2D1::RectF(18, 0, kRailW - 12, kTitleH), theme::kText);
-    D2D1_RECT_F pill{kRailW + 16, 13, kRailW + 116, 35};
+    // Clickable App Logo + Brand Title
+    D2D1_RECT_F logo_rc{14, 10, 44, 40};
+    draw_app_logo(logo_rc, brush.ptr);
+    draw_text(L"FuckWindows", font_title_.ptr, D2D1::RectF(52, 0, kRailW - 8, kTitleH), theme::kText);
+    hits_.push_back({{10, 6, kRailW - 10, kTitleH - 6}, 11, 0});
+
+    // Vanguard-Safe + Version pills
+    D2D1_RECT_F pill{kRailW + 16, 14, kRailW + 116, 36};
     fill_rrect(pill, 6.0f, theme::hex(0x132A1E));
     draw_rrect(pill, 6.0f, theme::kGreen);
     draw_text(L"Vanguard-Safe", font_badge_.ptr, pill, theme::kGreen);
 
-    auto draw_btn = [&](D2D1_RECT_F r, const wchar_t* label, D2D1_COLOR_F bg, D2D1_COLOR_F fg, int kind, int param) {
-        bool hot = pt_in_rect(mouse_dip_, r);
+    D2D1_RECT_F ver_pill{kRailW + 124, 14, kRailW + 178, 36};
+    fill_rrect(ver_pill, 6.0f, theme::kCard);
+    draw_rrect(ver_pill, 6.0f, theme::kBorder);
+    draw_text(std::wstring(L"v") + kAppVersion, font_badge_.ptr, ver_pill, theme::kMuted);
+
+    int procs = engine_.live_process_count();
+    D2D1_RECT_F proc_pill{kRailW + 186, 14, kRailW + 272, 36};
+    fill_rrect(proc_pill, 6.0f, theme::kCard);
+    draw_rrect(proc_pill, 6.0f, procs > 0 && procs <= 80 ? theme::kGreen : theme::kBorder);
+    draw_text(L"Procs: " + std::to_wstring(procs), font_badge_.ptr, proc_pill,
+              procs > 0 && procs <= 80 ? theme::kGreen : theme::kText);
+
+    auto draw_btn = [&](D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg, int kind, int param) {
+        bool hot = (info_modal_idx_ < 0 && !about_modal_open_) && pt_in_rect(mouse_dip_, r);
         fill_rrect(r, 6.0f, hot ? theme::kCardHover : bg);
         draw_rrect(r, 6.0f, hot ? theme::kAccent : theme::kBorder);
         draw_text(label, font_badge_.ptr, r, fg);
         hits_.push_back({r, kind, param});
     };
 
-    float right_x = sz.width - 14.0f;
-    draw_btn({right_x - 32, 10, right_x, 38}, L"X", theme::kCard, theme::kMuted, 8, 0);
-    right_x -= 38.0f;
-    draw_btn({right_x - 32, 10, right_x, 38}, L"_", theme::kCard, theme::kMuted, 7, 0);
-    right_x -= 48.0f;
-    draw_btn({right_x - 88, 10, right_x, 38}, L"Revert All", theme::kCard, theme::kText, 6, 0);
-    right_x -= 96.0f;
-    draw_btn({right_x - 94, 10, right_x, 38}, L"Apply All", theme::kAccent, theme::kText, 5, 0);
-    right_x -= 102.0f;
-    draw_btn({right_x - 94, 10, right_x, 38}, L"Snapshot", theme::kCard, theme::kText, 4, 0);
+    UpdateInfo uinfo;
+    {
+        std::lock_guard lock(ui_mtx_);
+        uinfo = update_info_;
+    }
 
+    float right_x = sz.width - 14.0f;
+    draw_btn({right_x - 32, 11, right_x, 39}, L"X", theme::kCard, theme::kMuted, 8, 0);
+    right_x -= 38.0f;
+    draw_btn({right_x - 32, 11, right_x, 39}, L"_", theme::kCard, theme::kMuted, 7, 0);
+    right_x -= 48.0f;
+    draw_btn({right_x - 86, 11, right_x, 39}, L"Revert All", theme::kCard, theme::kText, 6, 0);
+    right_x -= 94.0f;
+    draw_btn({right_x - 88, 11, right_x, 39}, L"Apply All", theme::kAccent, theme::kText, 5, 0);
+    right_x -= 96.0f;
+    draw_btn({right_x - 88, 11, right_x, 39}, L"Snapshot", theme::kCard, theme::kText, 4, 0);
+    right_x -= 96.0f;
+
+    std::wstring upd_label = uinfo.available ? (L"Update " + uinfo.latest_version) : L"Check Update";
+    D2D1_COLOR_F upd_bg = uinfo.available ? theme::hex(0x132A1E) : theme::kCard;
+    D2D1_COLOR_F upd_fg = uinfo.available ? theme::kGreen : theme::kText;
+    draw_btn({right_x - 108, 11, right_x, 39}, upd_label, upd_bg, upd_fg, 10, 0);
+
+    // Navigation rail
     for (int i = 0; i < 7; ++i) {
         D2D1_RECT_F nr{12, kTitleH + 14.0f + i * 40.0f, kRailW - 12, kTitleH + 46.0f + i * 40.0f};
         bool sel = (selected_nav_ == i);
-        bool hot = pt_in_rect(mouse_dip_, nr);
+        bool hot = (info_modal_idx_ < 0 && !about_modal_open_) && pt_in_rect(mouse_dip_, nr);
         if (sel || hot) fill_rrect(nr, 6.0f, sel ? theme::hex(0x1D283A) : theme::kCard);
         if (sel) {
             brush->SetColor(theme::kAccent);
@@ -333,6 +513,7 @@ void MainWindow::render() {
         hits_.push_back({nr, 1, i});
     }
 
+    // Main content list
     D2D1_RECT_F view_rc{kRailW + 1, kTitleH + 1, sz.width - 1, sz.height - kFooterH - 1};
     rt_->PushAxisAlignedClip(view_rc, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
@@ -340,7 +521,7 @@ void MainWindow::render() {
     float y = kTitleH + 16.0f - scroll_y_;
     const float card_l = kRailW + 18.0f;
     const float card_r = sz.width - 18.0f;
-    const float card_h = 92.0f;
+    const float card_h = 94.0f;
 
     for (const auto& tv : items) {
         if (selected_nav_ != 0 && static_cast<int>(tv.category) + 1 != selected_nav_) continue;
@@ -350,9 +531,9 @@ void MainWindow::render() {
             fill_rrect(cr, 8.0f, theme::kCard);
             draw_rrect(cr, 8.0f, theme::kBorder);
 
-            draw_text(tv.name, font_title_.ptr, {cr.left + 14, cr.top + 8, cr.right - 210, cr.top + 32}, theme::kText);
-            draw_text(tv.description, font_small_.ptr, {cr.left + 14, cr.top + 34, cr.right - 210, cr.top + 64}, theme::kMuted);
-            draw_text(tv.detail, font_small_.ptr, {cr.left + 14, cr.top + 66, cr.right - 210, cr.top + 86}, theme::kAccent);
+            draw_text(tv.name, font_title_.ptr, {cr.left + 14, cr.top + 8, cr.right - 246, cr.top + 32}, theme::kText);
+            draw_text(tv.description, font_small_.ptr, {cr.left + 14, cr.top + 34, cr.right - 246, cr.top + 66}, theme::kMuted);
+            draw_text(tv.detail, font_small_.ptr, {cr.left + 14, cr.top + 68, cr.right - 246, cr.top + 88}, theme::kAccent);
 
             const wchar_t* st_lbl = L"Default";
             D2D1_COLOR_F st_col = theme::kMuted;
@@ -363,10 +544,15 @@ void MainWindow::render() {
                 case TweakState::Error:        st_lbl = L"Error";         st_col = theme::kRed;   break;
                 default: break;
             }
-            D2D1_RECT_F badge{cr.right - 196, cr.top + 14, cr.right - 102, cr.top + 36};
+            D2D1_RECT_F badge{cr.right - 234, cr.top + 14, cr.right - 138, cr.top + 36};
             draw_rrect(badge, 5.0f, st_col);
             draw_text(st_lbl, font_badge_.ptr, badge, st_col);
 
+            // Info '?' button
+            D2D1_RECT_F b_info{cr.right - 130, cr.top + 14, cr.right - 100, cr.top + 42};
+            draw_btn(b_info, L"?", theme::kBg, theme::kText, 9, static_cast<int>(tv.index));
+
+            // Apply / Revert buttons
             D2D1_RECT_F b_apply{cr.right - 92, cr.top + 14, cr.right - 14, cr.top + 42};
             D2D1_RECT_F b_rev{cr.right - 92, cr.top + 48, cr.right - 14, cr.top + 76};
             draw_btn(b_apply, L"Apply", theme::kAccent, theme::kText, 2, static_cast<int>(tv.index));
@@ -377,8 +563,76 @@ void MainWindow::render() {
 
     rt_->PopAxisAlignedClip();
 
-    std::wstring foot = busy_.load() ? busy_text_ : engine_.last_log();
-    draw_text(foot, font_small_.ptr, {14, sz.height - kFooterH + 8, sz.width - 14, sz.height - 4}, theme::kMuted);
+    // Footer status log + visual update progress bar
+    std::wstring foot;
+    if (busy_.load()) {
+        std::lock_guard lock(ui_mtx_);
+        foot = busy_text_;
+    } else {
+        foot = engine_.last_log();
+    }
+
+    float prog = update_progress_.load();
+    if (prog >= 0.0f) {
+        draw_text(foot, font_small_.ptr, {14, sz.height - kFooterH + 8, sz.width - 260, sz.height - 4}, theme::kText);
+        D2D1_RECT_F bar_bg{sz.width - 246, sz.height - kFooterH + 12, sz.width - 16, sz.height - 12};
+        fill_rrect(bar_bg, 5.0f, theme::kCard);
+        draw_rrect(bar_bg, 5.0f, theme::kBorder);
+        float fill_w = (bar_bg.right - bar_bg.left) * std::clamp(prog, 0.0f, 1.0f);
+        if (fill_w > 2.0f) {
+            fill_rrect({bar_bg.left, bar_bg.top, bar_bg.left + fill_w, bar_bg.bottom}, 5.0f, theme::kGreen);
+        }
+    } else {
+        draw_text(foot, font_small_.ptr, {14, sz.height - kFooterH + 8, sz.width - 14, sz.height - 4}, theme::kMuted);
+    }
+
+    // Modal overlay (Tweak Info or About Logo Modal)
+    if (info_modal_idx_ >= 0 && static_cast<size_t>(info_modal_idx_) < items.size()) {
+        const auto& tv = items[static_cast<size_t>(info_modal_idx_)];
+        brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
+        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush.ptr);
+
+        D2D1_RECT_F m{sz.width * 0.5f - 310, sz.height * 0.5f - 170, sz.width * 0.5f + 310, sz.height * 0.5f + 170};
+        fill_rrect(m, 10.0f, theme::kCard);
+        draw_rrect(m, 10.0f, theme::kAccent);
+
+        draw_text(tv.name, font_title_.ptr, {m.left + 20, m.top + 14, m.right - 64, m.top + 44}, theme::kText);
+        D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
+        fill_rrect(close_r, 6.0f, theme::kBg);
+        draw_rrect(close_r, 6.0f, theme::kBorder);
+        draw_text(L"X", font_badge_.ptr, close_r, theme::kText);
+        hits_.push_back({close_r, 12, 0});
+
+        draw_text(L"WHAT IT DOES", font_badge_.ptr, {m.left + 20, m.top + 56, m.left + 120, m.top + 74}, theme::kAccent);
+        draw_text(tv.what_it_does, font_body_.ptr, {m.left + 20, m.top + 78, m.right - 20, m.top + 188}, theme::kText);
+
+        draw_text(L"SAFETY & VANGUARD IMPACT", font_badge_.ptr, {m.left + 20, m.top + 198, m.left + 210, m.top + 216}, theme::kGreen);
+        draw_text(tv.safety_note, font_body_.ptr, {m.left + 20, m.top + 220, m.right - 20, m.bottom - 20}, theme::kMuted);
+    } else if (about_modal_open_) {
+        brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
+        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush.ptr);
+
+        D2D1_RECT_F m{sz.width * 0.5f - 260, sz.height * 0.5f - 140, sz.width * 0.5f + 260, sz.height * 0.5f + 140};
+        fill_rrect(m, 10.0f, theme::kCard);
+        draw_rrect(m, 10.0f, theme::kAccent);
+
+        draw_app_logo({m.left + 22, m.top + 20, m.left + 62, m.top + 60}, brush.ptr);
+        draw_text(std::wstring(L"FuckWindows v") + kAppVersion, font_title_.ptr, {m.left + 74, m.top + 22, m.right - 60, m.top + 54}, theme::kText);
+
+        D2D1_RECT_F close_r{m.right - 46, m.top + 18, m.right - 16, m.top + 46};
+        fill_rrect(close_r, 6.0f, theme::kBg);
+        draw_rrect(close_r, 6.0f, theme::kBorder);
+        draw_text(L"X", font_badge_.ptr, close_r, theme::kText);
+        hits_.push_back({close_r, 12, 0});
+
+        std::wstring about_txt =
+            L"Vanguard-Safe Windows 10/11 Gaming Optimizer\n"
+            L"Built in native C++20 (Pure Win32 + Direct2D) by leebayouk.\n\n"
+            L"Hardcoded Guardrails: Never modifies TPM, Secure Boot, HVCI/VBS, bcdedit integrity flags, "
+            L"vgc/vgk, Defender, EventLog, BFE, Microsoft Store, or Gaming Services.\n\n"
+            L"Snapshots: %ProgramData%\\FuckWindows\\snapshots\\";
+        draw_text(about_txt, font_body_.ptr, {m.left + 22, m.top + 76, m.right - 22, m.bottom - 18}, theme::kMuted);
+    }
 
     brush->SetColor(theme::kBorder);
     rt_->DrawRectangle({0.5f, 0.5f, sz.width - 0.5f, sz.height - 0.5f}, brush.ptr, 1.0f);

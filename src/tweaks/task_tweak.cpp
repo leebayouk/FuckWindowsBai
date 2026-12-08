@@ -14,10 +14,19 @@ struct TaskTarget {
 constexpr TaskTarget kTelemetryTasks[] = {
     {L"\\Microsoft\\Windows\\Application Experience", L"Microsoft Compatibility Appraiser"},
     {L"\\Microsoft\\Windows\\Application Experience", L"ProgramDataUpdater"},
+    {L"\\Microsoft\\Windows\\Application Experience", L"StartupAppTask"},
     {L"\\Microsoft\\Windows\\Customer Experience Improvement Program", L"Consolidator"},
     {L"\\Microsoft\\Windows\\Customer Experience Improvement Program", L"UsbCeip"},
+    {L"\\Microsoft\\Windows\\Customer Experience Improvement Program", L"KernelCeipTask"},
     {L"\\Microsoft\\Windows\\Feedback\\Siuf", L"DmClient"},
-    {L"\\Microsoft\\Windows\\Windows Error Reporting", L"QueueReporting"}
+    {L"\\Microsoft\\Windows\\Feedback\\Siuf", L"DmClientOnScenarioDownload"},
+    {L"\\Microsoft\\Windows\\Windows Error Reporting", L"QueueReporting"},
+    {L"\\Microsoft\\Windows\\DiskDiagnostic", L"Microsoft-Windows-DiskDiagnosticDataCollector"},
+    {L"\\Microsoft\\Windows\\Maps", L"MapsUpdateTask"},
+    {L"\\Microsoft\\Windows\\Maps", L"MapsToastTask"},
+    {L"\\Microsoft\\Windows\\Maintenance", L"WinSAT"},
+    {L"\\Microsoft\\Windows\\NetTrace", L"GatherNetworkInfo"},
+    {L"\\Microsoft\\Windows\\Autochk", L"Proxy"}
 };
 
 bool connect_task_service(ComPtr<ITaskService>& out) {
@@ -57,10 +66,10 @@ TweakState TelemetryTasksTweak::inspect(std::wstring& detail_out) {
     }
 
     if (found == 0) {
-        detail_out = L"No target telemetry tasks present";
+        detail_out = L"No target telemetry/diagnostic tasks present";
         return TweakState::Applied;
     }
-    detail_out = std::to_wstring(disabled) + L"/" + std::to_wstring(found) + L" telemetry tasks disabled";
+    detail_out = std::to_wstring(disabled) + L"/" + std::to_wstring(found) + L" background tasks disabled";
     if (disabled == found) return TweakState::Applied;
     if (disabled > 0) return TweakState::Partial;
     return TweakState::Default;
@@ -82,7 +91,7 @@ TweakResult TelemetryTasksTweak::apply(SnapshotManager&) {
 
         if (SUCCEEDED(task->put_Enabled(VARIANT_FALSE))) ++changed;
     }
-    return {true, false, L"Disabled " + std::to_wstring(changed) + L" telemetry scheduled task(s)"};
+    return {true, false, L"Disabled " + std::to_wstring(changed) + L" background telemetry/diagnostic task(s)"};
 }
 
 TweakResult TelemetryTasksTweak::revert(SnapshotManager&) {

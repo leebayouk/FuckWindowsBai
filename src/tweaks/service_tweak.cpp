@@ -26,8 +26,10 @@ std::optional<DWORD> query_service_start_type(SC_HANDLE scm, const wchar_t* name
 } // namespace
 
 ServiceDebloatTweak::ServiceDebloatTweak(
-    std::wstring id, std::wstring name, std::wstring desc, std::vector<std::wstring> services)
-    : id_(std::move(id)), name_(std::move(name)), desc_(std::move(desc)), services_(std::move(services)) {}
+    std::wstring id, std::wstring name, std::wstring desc,
+    std::wstring what, std::wstring safety, std::vector<std::wstring> services)
+    : id_(std::move(id)), name_(std::move(name)), desc_(std::move(desc)),
+      what_(std::move(what)), safety_(std::move(safety)), services_(std::move(services)) {}
 
 bool ServiceDebloatTweak::is_protected_service(const std::wstring& svc) {
     for (const wchar_t* p : kProtectedServices) {

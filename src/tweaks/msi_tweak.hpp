@@ -10,6 +10,12 @@ public:
     std::wstring description() const override {
         return L"Enables Message Signaled Interrupts (MSISupported = 1) on PCIe display, network, and USB host controllers to reduce DPC latency.";
     }
+    std::wstring what_it_does() const override {
+        return L"Enumerates present PCIe Display, Network, and USB xHCI controllers via SetupAPI and sets MSISupported = 1 on devices whose driver already exposes an Interrupt Management key. Switches devices from legacy shared line-based IRQs to direct memory-write interrupts, reducing DPC/ISR latency spikes.";
+    }
+    std::wstring safety_note() const override {
+        return L"100% Vanguard-Safe. Only touches PCIe devices that already expose the driver Interrupt Management tree. Modern GPUs, NICs, and xHCI controllers natively support MSI. Reboot required; fully reversible.";
+    }
     Category category() const override { return Category::Interrupts; }
     bool requires_reboot() const override { return true; }
 

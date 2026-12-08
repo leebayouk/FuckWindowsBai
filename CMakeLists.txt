@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindows LANGUAGES CXX)
+project(FuckWindows VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,9 +7,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(FuckWindows WIN32
     app.manifest
+    assets/app.rc
     src/main.cpp
     src/core/privilege.cpp
     src/core/snapshot.cpp
+    src/core/updater.cpp
     src/core/engine.cpp
     src/tweaks/power_tweak.cpp
     src/tweaks/msi_tweak.cpp
@@ -20,6 +22,9 @@ add_executable(FuckWindows WIN32
     src/tweaks/shell_tweak.cpp
     src/tweaks/appx_tweak.cpp
     src/tweaks/memory_tweak.cpp
+    src/tweaks/svchost_tweak.cpp
+    src/tweaks/visual_edge_tweak.cpp
+    src/tweaks/kernel_io_tweak.cpp
     src/ui/window.cpp
 )
 
@@ -44,6 +49,7 @@ target_link_libraries(FuckWindows PRIVATE
     powrprof
     setupapi
     taskschd
+    winhttp
     advapi32
     ole32
     oleaut32

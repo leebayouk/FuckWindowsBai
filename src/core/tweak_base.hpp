@@ -35,6 +35,8 @@ public:
     virtual std::wstring id() const = 0;
     virtual std::wstring name() const = 0;
     virtual std::wstring description() const = 0;
+    virtual std::wstring what_it_does() const = 0;
+    virtual std::wstring safety_note() const = 0;
     virtual Category category() const = 0;
     virtual bool requires_reboot() const { return false; }
 

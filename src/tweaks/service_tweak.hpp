@@ -6,11 +6,14 @@ namespace maxopt {
 
 class ServiceDebloatTweak : public ITweak {
 public:
-    ServiceDebloatTweak(std::wstring id, std::wstring name, std::wstring desc, std::vector<std::wstring> services);
+    ServiceDebloatTweak(std::wstring id, std::wstring name, std::wstring desc,
+                        std::wstring what, std::wstring safety, std::vector<std::wstring> services);
 
     std::wstring id() const override { return id_; }
     std::wstring name() const override { return name_; }
     std::wstring description() const override { return desc_; }
+    std::wstring what_it_does() const override { return what_; }
+    std::wstring safety_note() const override { return safety_; }
     Category category() const override { return Category::Services; }
 
     TweakState inspect(std::wstring& detail_out) override;
@@ -23,6 +26,8 @@ private:
     std::wstring id_;
     std::wstring name_;
     std::wstring desc_;
+    std::wstring what_;
+    std::wstring safety_;
     std::vector<std::wstring> services_;
 };
 

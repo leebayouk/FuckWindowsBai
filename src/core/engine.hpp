@@ -14,6 +14,8 @@ struct TweakView {
     std::wstring id;
     std::wstring name;
     std::wstring description;
+    std::wstring what_it_does;
+    std::wstring safety_note;
     Category category = Category::Power;
     bool requires_reboot = false;
     TweakState state = TweakState::Default;
@@ -27,6 +29,8 @@ public:
     void inspect_all();
     std::vector<TweakView> snapshot_views() const;
     std::wstring last_log() const;
+    void set_log(const std::wstring& msg);
+    int live_process_count() const;
 
     TweakResult create_snapshot();
     TweakResult apply_one(size_t index);
@@ -35,13 +39,14 @@ public:
     TweakResult revert_all();
 
 private:
-    void set_log(const std::wstring& msg);
+    static int query_process_count();
 
     mutable std::mutex mtx_;
     SnapshotManager snap_;
     std::vector<std::unique_ptr<ITweak>> tweaks_;
     std::vector<TweakView> views_;
-    std::wstring last_log_ = L"Vanguard-Safe profile ready. Click Snapshot or Apply All.";
+    std::wstring last_log_ = L"Vanguard-Safe profile ready. Click '?' on any tweak to see what it does.";
+    int proc_count_ = 0;
 };
 
 } // namespace maxopt

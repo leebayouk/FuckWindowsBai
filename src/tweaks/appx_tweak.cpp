@@ -10,11 +10,24 @@ constexpr const wchar_t* kRemovableAppx[] = {
     L"Clipchamp.Clipchamp",
     L"Microsoft.BingNews",
     L"Microsoft.BingWeather",
+    L"Microsoft.BingSearch",
     L"Microsoft.MicrosoftSolitaireCollection",
     L"Microsoft.WindowsFeedbackHub",
     L"Microsoft.Getstarted",
     L"Microsoft.People",
-    L"Microsoft.549981C3F5F10"
+    L"Microsoft.549981C3F5F10",
+    L"Microsoft.YourPhone",
+    L"Microsoft.ZuneMusic",
+    L"Microsoft.ZuneVideo",
+    L"Microsoft.MicrosoftOfficeHub",
+    L"Microsoft.Todos",
+    L"Microsoft.PowerAutomateDesktop",
+    L"Microsoft.QuickAssist",
+    L"Microsoft.WindowsMaps",
+    L"Microsoft.SkypeApp",
+    L"Microsoft.MixedReality.Portal",
+    L"MicrosoftCorporationII.MicrosoftFamily",
+    L"MicrosoftTeams"
 };
 
 bool run_powershell_capture(const std::wstring& ps_cmd, std::string& stdout_out, DWORD& exit_code) {

@@ -1,12 +1,14 @@
 #pragma once
 
 #include "core/engine.hpp"
+#include "core/updater.hpp"
 #include "core/win_raii.hpp"
 
 #include <d2d1.h>
 #include <dwrite.h>
 #include <atomic>
 #include <functional>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -24,6 +26,8 @@ private:
     struct HitRect {
         D2D1_RECT_F rect{};
         int kind = 0;
+        // 1=nav, 2=apply_one, 3=revert_one, 4=snapshot, 5=apply_all, 6=revert_all,
+        // 7=min, 8=close, 9=info_tweak, 10=update_btn, 11=about_logo, 12=modal_close
         int param = 0;
     };
 
@@ -33,8 +37,11 @@ private:
     bool init_d2d();
     void discard_device_resources();
     bool ensure_render_target();
+    void draw_app_logo(D2D1_RECT_F r, ID2D1SolidColorBrush* brush);
     void render();
     void run_async(std::wstring busy_label, std::function<void()> fn);
+    void trigger_update_check(bool silent);
+    void trigger_update_install();
     float to_dip(int px) const { return static_cast<float>(px) * 96.0f / static_cast<float>(dpi_); }
 
     OptimizerEngine& engine_;
@@ -44,8 +51,15 @@ private:
     float scroll_y_ = 0.0f;
     D2D1_POINT_2F mouse_dip_{-1.0f, -1.0f};
 
+    int info_modal_idx_ = -1; // >=0 shows tweak info modal
+    bool about_modal_open_ = false;
+
     std::atomic<bool> busy_{false};
+    std::atomic<float> update_progress_{-1.0f}; // <0 hidden, 0..1 visible progress bar
+    std::mutex ui_mtx_;
     std::wstring busy_text_;
+    UpdateInfo update_info_;
+
     std::thread worker_;
     std::vector<HitRect> hits_;
 
