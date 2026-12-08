@@ -144,8 +144,32 @@ int main() {
     // v2.1.0 semver check
     CHECK(is_newer_version(L"2.0.1", L"v2.1.0"));
 
+    // AppX protection, Game Booster exe matching, search/filter pills, BCD parser
+    CHECK(is_protected_appx_package(L"Microsoft.WindowsStore"));
+    CHECK(is_protected_appx_package(L"Microsoft.VCLibs.140.00.UWPDesktop"));
+    CHECK(is_protected_appx_package(L"Microsoft.GamingServices"));
+    CHECK(!is_protected_appx_package(L"Clipchamp.Clipchamp"));
+    CHECK(!is_protected_appx_package(L"Microsoft.BingWeather"));
+
+    CHECK(is_competitive_game_exe(L"VALORANT-Win64-Shipping.exe"));
+    CHECK(is_competitive_game_exe(L"GeometryDash.exe"));
+    CHECK(!is_competitive_game_exe(L"notepad.exe"));
+    CHECK(is_throttlable_bg_exe(L"Discord.exe"));
+    CHECK(is_throttlable_bg_exe(L"chrome.exe"));
+    CHECK(!is_throttlable_bg_exe(L"vgc.exe"));
+
+    CHECK(matches_tweak_filter(L"NVIDIA GeForce Latency", L"P-State lock", L"nvidia", 0, 0, false));
+    CHECK(!matches_tweak_filter(L"NVIDIA GeForce Latency", L"P-State lock", L"amd", 0, 0, false));
+    CHECK(matches_tweak_filter(L"Defender Remover", L"Optional", L"", 4, 0, true));
+    CHECK(!matches_tweak_filter(L"Power Plan", L"Safe", L"", 4, 0, false));
+
+    CHECK(parse_bcd_disabledynamictick_yes("identifier {current}\ndisabledynamictick Yes\n"));
+    CHECK(!parse_bcd_disabledynamictick_yes("identifier {current}\ndisabledynamictick No\n"));
+    CHECK(!parse_bcd_disabledynamictick_yes("identifier {current}\n"));
+    CHECK(is_newer_version(L"2.1.0", L"v2.2.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 68 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 87 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

@@ -32,6 +32,10 @@
 #include "tweaks/cleanup_tweak.hpp"
 #include "tweaks/kernel_io_tweak.hpp"
 #include "tweaks/ifeo_timer_tweak.hpp"
+#include "tweaks/bcd_tweak.hpp"
+#include "tweaks/cpu_mitigation_tweak.hpp"
+#include "tweaks/audio_tweak.hpp"
+#include "tweaks/gpu_deep_tweak.hpp"
 
 #include <tlhelp32.h>
 
@@ -49,7 +53,8 @@ int OptimizerEngine::query_process_count() {
     return count;
 }
 
-OptimizerEngine::OptimizerEngine() {
+OptimizerEngine::OptimizerEngine()
+    : booster_([this](const std::wstring& m) { set_log(m); }) {
     // 1. MS Apps Debloat
     tweaks_.push_back(std::make_unique<SafeAppxDebloatTweak>(
         L"appx_consumer",
@@ -152,6 +157,9 @@ OptimizerEngine::OptimizerEngine() {
     tweaks_.push_back(std::make_unique<KernelIoTweak>());
     tweaks_.push_back(std::make_unique<TimerLatencyTweak>());
     tweaks_.push_back(std::make_unique<GamePriorityIfeoTweak>());
+    tweaks_.push_back(std::make_unique<BcdTimerTweak>());
+    tweaks_.push_back(std::make_unique<CpuMitigationsTweak>());
+    tweaks_.push_back(std::make_unique<CpuIdleDisableTweak>());
 
     // 5. GPU & Input Latency
     tweaks_.push_back(std::make_unique<MsiInterruptTweak>());
@@ -161,6 +169,8 @@ OptimizerEngine::OptimizerEngine() {
     tweaks_.push_back(std::make_unique<AmdGpuTweak>());
     tweaks_.push_back(std::make_unique<InputLatencyTweak>());
     tweaks_.push_back(std::make_unique<UsbPowerLatencyTweak>());
+    tweaks_.push_back(std::make_unique<AudioLatencyTweak>());
+    tweaks_.push_back(std::make_unique<GpuDeepRegistryTweak>());
 
     // 6. Network
     tweaks_.push_back(std::make_unique<NicLatencyTweak>());
@@ -220,8 +230,11 @@ std::wstring OptimizerEngine::last_log() const {
 }
 
 void OptimizerEngine::set_log(const std::wstring& msg) {
-    std::lock_guard lock(mtx_);
-    last_log_ = msg;
+    {
+        std::lock_guard lock(mtx_);
+        last_log_ = msg;
+    }
+    log_.append(msg);
 }
 
 int OptimizerEngine::live_process_count() const {
@@ -254,6 +267,7 @@ TweakResult OptimizerEngine::apply_one(size_t index) {
         views_[index].detail = detail;
         proc_count_ = pc;
         last_log_ = tweaks_[index]->name() + L": " + res.message;
+    log_.append(last_log_);
     }
     return res;
 }
@@ -270,6 +284,7 @@ TweakResult OptimizerEngine::revert_one(size_t index) {
         views_[index].detail = detail;
         proc_count_ = pc;
         last_log_ = L"Reverted " + tweaks_[index]->name() + L": " + res.message;
+    log_.append(last_log_);
     }
     return res;
 }
@@ -388,7 +403,7 @@ SystemSummary OptimizerEngine::system_summary() const {
     return sys_info_;
 }
 
-TweakResult OptimizerEngine::export_profile() {
+TweakResult OptimizerEngine::export_profile_to(const std::wstring& path_opt) {
     std::vector<std::string> applied_ids;
     {
         std::lock_guard lock(mtx_);
@@ -399,7 +414,7 @@ TweakResult OptimizerEngine::export_profile() {
         }
     }
 
-    auto path = default_profile_path();
+    auto path = path_opt.empty() ? default_profile_path() : std::filesystem::path(path_opt);
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (!out) {
         std::wstring err = L"Failed to write profile file: " + path.wstring();
@@ -414,8 +429,8 @@ TweakResult OptimizerEngine::export_profile() {
     return {true, false, msg};
 }
 
-TweakResult OptimizerEngine::import_profile() {
-    auto path = default_profile_path();
+TweakResult OptimizerEngine::import_profile_from(const std::wstring& path_opt) {
+    auto path = path_opt.empty() ? default_profile_path() : std::filesystem::path(path_opt);
     std::ifstream in(path, std::ios::binary);
     if (!in) {
         std::wstring err = L"No saved profile found at " + path.wstring() + L" (click Export Profile first)";
@@ -456,6 +471,70 @@ TweakResult OptimizerEngine::import_profile() {
                        std::to_wstring(ids.size()) + L" tweak(s)" + (reboot ? L" (reboot recommended)" : L"");
     set_log(msg);
     return {applied > 0, reboot, msg};
+}
+
+
+void OptimizerEngine::scan_appx() {
+    appx_browser_.scan();
+    set_log(L"AppX Browser scanned (" + std::to_wstring(appx_browser_.items().size()) + L" installed packages)");
+}
+
+std::vector<AppxItem> OptimizerEngine::snapshot_appx() const {
+    std::lock_guard lock(mtx_);
+    return appx_browser_.items();
+}
+
+TweakResult OptimizerEngine::remove_appx_item(size_t index) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = appx_browser_.remove_item(index, msg);
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+void OptimizerEngine::scan_tasks() {
+    task_mgr_.scan();
+    set_log(L"Scheduled Tasks scanned (" + std::to_wstring(task_mgr_.items().size()) + L" tasks listed)");
+}
+
+std::vector<ScheduledTaskItem> OptimizerEngine::snapshot_tasks() const {
+    std::lock_guard lock(mtx_);
+    return task_mgr_.items();
+}
+
+TweakResult OptimizerEngine::toggle_task(size_t index, bool enable) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = task_mgr_.set_enabled(index, enable, msg);
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+void OptimizerEngine::set_game_booster(bool enabled) {
+    booster_.set_booster_enabled(enabled);
+    set_log(enabled ? L"Live Game Booster enabled (watching for VALORANT/CS2/GD/etc.)"
+                    : L"Live Game Booster disabled");
+}
+
+void OptimizerEngine::set_auto_purge(bool enabled) {
+    booster_.set_auto_purge_enabled(enabled);
+    set_log(enabled ? L"Standby RAM Auto-Purge enabled (triggers below 2048 MB free)"
+                    : L"Standby RAM Auto-Purge disabled");
+}
+
+TweakResult OptimizerEngine::quick_standby_purge() {
+    long long freed = 0;
+    bool ok = GameBooster::purge_standby_now(freed);
+    std::wstring msg = ok ? (L"Standby RAM purged (+" + std::to_wstring(freed) + L" MB free)")
+                          : L"Standby RAM purge failed";
+    set_log(msg);
+    return {ok, false, msg};
 }
 
 } // namespace maxopt

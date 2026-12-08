@@ -6,6 +6,7 @@
 
 #include <d2d1.h>
 #include <dwrite.h>
+#include <shellapi.h>
 #include <atomic>
 #include <functional>
 #include <mutex>
@@ -30,7 +31,12 @@ private:
         // 7=min, 8=close, 9=info_tweak, 10=update_btn, 11=about_logo, 12=modal_close,
         // 13=confirm_rp_and_apply, 14=confirm_apply_only,
         // 15=startup_disable, 16=startup_enable, 17=startup_disable_all, 18=startup_enable_all, 19=startup_refresh,
-        // 20=export_profile, 21=import_profile
+        // 20=export_profile, 21=import_profile,
+        // 22=filter_pill, 23=search_box, 24=clear_search,
+        // 25=appx_remove, 26=appx_refresh,
+        // 27=task_disable, 28=task_enable, 29=task_refresh,
+        // 30=toggle_booster, 31=toggle_autopurge, 32=hide_to_tray,
+        // 33=reboot_now, 34=reboot_dismiss, 35=open_log_modal
         int param = 0;
     };
 
@@ -46,14 +52,29 @@ private:
     void run_async(std::wstring busy_label, std::function<void()> fn);
     void trigger_update_check(bool silent);
     void trigger_update_install();
+
+    void setup_tray_icon();
+    void remove_tray_icon();
+    void show_tray_menu();
+    std::wstring pick_profile_file(bool save_dialog);
+    void restart_pc_now();
+
     float to_dip(int px) const { return static_cast<float>(px) * 96.0f / static_cast<float>(dpi_); }
     int to_px(float dip) const { return static_cast<int>(dip * static_cast<float>(dpi_) / 96.0f); }
 
     OptimizerEngine& engine_;
     HINSTANCE inst_ = nullptr;
     HWND hwnd_ = nullptr;
+    HICON tray_hicon_ = nullptr;
+    NOTIFYICONDATAW nid_{};
+    bool tray_added_ = false;
+
     UINT dpi_ = 96;
     int selected_nav_ = 0;
+    int filter_mode_ = 0; // 0=All, 1=Applied, 2=Default, 3=Reboot, 4=Optional
+    std::wstring search_query_;
+    bool search_focused_ = false;
+
     float scroll_y_ = 0.0f;
     float max_scroll_ = 0.0f;
     D2D1_POINT_2F mouse_dip_{-1.0f, -1.0f};
@@ -62,6 +83,8 @@ private:
     int info_modal_idx_ = -1;
     int confirm_modal_idx_ = -1;
     bool about_modal_open_ = false;
+    bool log_modal_open_ = false;
+    bool reboot_banner_visible_ = false;
     D2D1_RECT_F modal_rect_{};
 
     std::atomic<bool> busy_{false};

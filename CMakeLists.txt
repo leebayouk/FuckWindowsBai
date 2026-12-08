@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindowsBai VERSION 2.1.0 LANGUAGES CXX)
+project(FuckWindowsBai VERSION 2.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,6 +13,10 @@ add_executable(FuckWindowsBai WIN32
     src/core/snapshot.cpp
     src/core/updater.cpp
     src/core/startup_manager.cpp
+    src/core/appx_browser.cpp
+    src/core/task_manager.cpp
+    src/core/game_booster.cpp
+    src/core/action_log.cpp
     src/core/sys_info.cpp
     src/core/engine.cpp
     src/tweaks/power_tweak.cpp
@@ -26,7 +30,11 @@ add_executable(FuckWindowsBai WIN32
     src/tweaks/net_reset_tweak.cpp
     src/tweaks/gpu_input_tweak.cpp
     src/tweaks/gpu_vendor_tweak.cpp
+    src/tweaks/gpu_deep_tweak.cpp
+    src/tweaks/audio_tweak.cpp
     src/tweaks/usb_audio_tweak.cpp
+    src/tweaks/bcd_tweak.cpp
+    src/tweaks/cpu_mitigation_tweak.cpp
     src/tweaks/service_tweak.cpp
     src/tweaks/task_tweak.cpp
     src/tweaks/defender_tweak.cpp

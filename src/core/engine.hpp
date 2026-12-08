@@ -4,6 +4,10 @@
 #include "core/tweak_base.hpp"
 #include "core/startup_manager.hpp"
 #include "core/sys_info.hpp"
+#include "core/appx_browser.hpp"
+#include "core/task_manager.hpp"
+#include "core/game_booster.hpp"
+#include "core/action_log.hpp"
 #include <memory>
 #include <mutex>
 #include <string>
@@ -46,9 +50,27 @@ public:
     TweakResult toggle_startup(size_t index, bool enable);
     TweakResult set_all_safe_startup(bool enable);
 
-    TweakResult export_profile();
-    TweakResult import_profile();
+    TweakResult export_profile_to(const std::wstring& path_opt = L"");
+    TweakResult import_profile_from(const std::wstring& path_opt = L"");
     SystemSummary system_summary() const;
+
+    void scan_appx();
+    std::vector<AppxItem> snapshot_appx() const;
+    TweakResult remove_appx_item(size_t index);
+
+    void scan_tasks();
+    std::vector<ScheduledTaskItem> snapshot_tasks() const;
+    TweakResult toggle_task(size_t index, bool enable);
+
+    void set_game_booster(bool enabled);
+    void set_auto_purge(bool enabled);
+    bool game_booster_enabled() const { return booster_.booster_enabled(); }
+    bool auto_purge_enabled() const { return booster_.auto_purge_enabled(); }
+    std::wstring active_boosted_game() const { return booster_.active_game(); }
+    TweakResult quick_standby_purge();
+
+    std::vector<std::wstring> log_lines() const { return log_.lines(); }
+    std::wstring log_file_path() const { return log_.log_file_path(); }
 
 private:
     static int query_process_count();
@@ -56,6 +78,10 @@ private:
     mutable std::mutex mtx_;
     SnapshotManager snap_;
     StartupManager startup_;
+    AppxBrowser appx_browser_;
+    ScheduledTaskManager task_mgr_;
+    ActionLog log_;
+    GameBooster booster_;
     std::vector<std::unique_ptr<ITweak>> tweaks_;
     std::vector<TweakView> views_;
     std::wstring last_log_ = L"Vanguard-Safe profile ready. Browse categories on the left or click '?' on any tweak.";

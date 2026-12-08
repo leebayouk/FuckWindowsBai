@@ -380,4 +380,82 @@ inline std::vector<std::string> parse_profile_json(std::string_view body) {
     return ids;
 }
 
+
+inline bool is_protected_appx_package(std::wstring_view name) {
+    static constexpr std::wstring_view kProtTokens[] = {
+        L"Microsoft.WindowsStore", L"Microsoft.StorePurchaseApp",
+        L"Microsoft.DesktopAppInstaller", L"Microsoft.VCLibs",
+        L"Microsoft.UI.Xaml", L"Microsoft.NET.Native",
+        L"Microsoft.WebView2", L"Microsoft.GamingServices",
+        L"Microsoft.XboxIdentityProvider", L"Microsoft.SecHealthUI",
+        L"Microsoft.Windows.ShellExperienceHost", L"Microsoft.Windows.StartMenuExperienceHost",
+        L"MicrosoftWindows.Client", L"Windows.CBSPreview",
+        L"Microsoft.HEIFImageExtension", L"Microsoft.VP9VideoExtensions",
+        L"Microsoft.WebMediaExtensions", L"Microsoft.WindowsTerminal",
+        L"Microsoft.WindowsNotepad", L"Microsoft.WindowsCalculator",
+        L"Microsoft.ScreenSketch"
+    };
+    for (auto tok : kProtTokens) {
+        if (contains_ci_wide(name, tok)) return true;
+    }
+    return false;
+}
+
+inline bool is_competitive_game_exe(std::wstring_view exe) {
+    static constexpr std::wstring_view kGames[] = {
+        L"VALORANT-Win64-Shipping.exe", L"cs2.exe", L"GeometryDash.exe",
+        L"FortniteClient-Win64-Shipping.exe", L"r5apex.exe", L"Overwatch.exe"
+    };
+    for (auto g : kGames) {
+        if (iequals_wide(exe, g)) return true;
+    }
+    return false;
+}
+
+inline bool is_throttlable_bg_exe(std::wstring_view exe) {
+    static constexpr std::wstring_view kBg[] = {
+        L"chrome.exe", L"msedge.exe", L"opera.exe", L"firefox.exe",
+        L"Discord.exe", L"Spotify.exe", L"steamwebhelper.exe",
+        L"OneDrive.exe", L"ms-teams.exe", L"Teams.exe", L"EpicGamesLauncher.exe"
+    };
+    for (auto b : kBg) {
+        if (iequals_wide(exe, b)) return true;
+    }
+    return false;
+}
+
+// filter_mode: 0=All, 1=Applied, 2=Default/Partial, 3=RebootNeeded, 4=Optional
+// state_code: 0=Default, 1=Applied, 2=Partial, 3=RebootNeeded, 4=Error
+inline bool matches_tweak_filter(
+    std::wstring_view name, std::wstring_view desc, std::wstring_view query,
+    int filter_mode, int state_code, bool is_optional) {
+    if (!query.empty()) {
+        if (!contains_ci_wide(name, query) && !contains_ci_wide(desc, query)) return false;
+    }
+    switch (filter_mode) {
+        case 1: return state_code == 1 || state_code == 3;
+        case 2: return state_code == 0 || state_code == 2;
+        case 3: return state_code == 3;
+        case 4: return is_optional;
+        default: return true;
+    }
+}
+
+inline bool parse_bcd_disabledynamictick_yes(std::string_view out) {
+    size_t pos = 0;
+    while (pos < out.size()) {
+        size_t nl = out.find('\n', pos);
+        std::string_view line = (nl == std::string_view::npos) ? out.substr(pos) : out.substr(pos, nl - pos);
+        std::string lower;
+        lower.reserve(line.size());
+        for (char c : line) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        if (lower.find("disabledynamictick") != std::string::npos) {
+            return lower.find("yes") != std::string::npos || lower.find("true") != std::string::npos;
+        }
+        if (nl == std::string_view::npos) break;
+        pos = nl + 1;
+    }
+    return false;
+}
+
 } // namespace maxopt::logic
