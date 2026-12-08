@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Uses official PowrProf power APIs and standard Windows scheduler settings. Side effect: slightly higher idle wattage and temperatures on laptops; fully reversible via Revert.";
     }
-    Category category() const override { return Category::Power; }
+    Category category() const override { return Category::CpuKernel; }
 
     TweakState inspect(std::wstring& detail_out) override;
     TweakResult apply(SnapshotManager& snap) override;

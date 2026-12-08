@@ -5,12 +5,12 @@
 namespace maxopt {
 
 enum class Category {
-    Power,
-    Interrupts,
-    Network,
-    Services,
-    Shell,
-    Memory
+    AppsDebloat = 0,
+    ServicesTasks = 1,
+    CpuKernel = 2,
+    GpuInput = 3,
+    Network = 4,
+    MemoryCleanup = 5
 };
 
 enum class TweakState {
@@ -39,6 +39,7 @@ public:
     virtual std::wstring safety_note() const = 0;
     virtual Category category() const = 0;
     virtual bool requires_reboot() const { return false; }
+    virtual bool is_optional() const { return false; }
 
     virtual TweakState inspect(std::wstring& detail_out) = 0;
     virtual TweakResult apply(SnapshotManager& snap) = 0;
@@ -47,12 +48,12 @@ public:
 
 inline const wchar_t* category_label(Category c) {
     switch (c) {
-        case Category::Power:      return L"Power & CPU";
-        case Category::Interrupts: return L"Interrupts & MSI";
-        case Category::Network:    return L"Network";
-        case Category::Services:   return L"Services & Tasks";
-        case Category::Shell:      return L"Shell & AppX";
-        case Category::Memory:     return L"Memory";
+        case Category::AppsDebloat:   return L"MS Apps Debloat";
+        case Category::ServicesTasks: return L"Services & Tasks";
+        case Category::CpuKernel:     return L"CPU, Power & Kernel";
+        case Category::GpuInput:      return L"GPU & Input Latency";
+        case Category::Network:       return L"Network";
+        case Category::MemoryCleanup: return L"Memory & Cleanup";
     }
     return L"Other";
 }

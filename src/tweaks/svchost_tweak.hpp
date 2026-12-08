@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Official Windows service host grouping threshold used by Microsoft itself on systems with <=3.5 GB RAM. Trade-off: if one grouped service crashes, its shared host restarts together. Reboot required; fully reversible.";
     }
-    Category category() const override { return Category::Memory; }
+    Category category() const override { return Category::MemoryCleanup; }
     bool requires_reboot() const override { return true; }
 
     TweakState inspect(std::wstring& detail_out) override;

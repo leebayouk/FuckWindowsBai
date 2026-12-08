@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Only touches PCIe devices that already expose the driver Interrupt Management tree. Modern GPUs, NICs, and xHCI controllers natively support MSI. Reboot required; fully reversible.";
     }
-    Category category() const override { return Category::Interrupts; }
+    Category category() const override { return Category::GpuInput; }
     bool requires_reboot() const override { return true; }
 
     TweakState inspect(std::wstring& detail_out) override;

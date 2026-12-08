@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Keeps Game Mode enabled (important for Windows 11 thread scheduling) and leaves Microsoft Store and Xbox sign-in working. Note: disables Xbox Game Bar background recording.";
     }
-    Category category() const override { return Category::Shell; }
+    Category category() const override { return Category::AppsDebloat; }
 
     TweakState inspect(std::wstring& detail_out) override;
     TweakResult apply(SnapshotManager& snap) override;

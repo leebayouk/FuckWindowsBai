@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Does not touch running processes, game memory, or kernel drivers. Best run right before launching a game if RAM is heavily cached; Windows naturally repopulates cache over time.";
     }
-    Category category() const override { return Category::Memory; }
+    Category category() const override { return Category::MemoryCleanup; }
 
     TweakState inspect(std::wstring& detail_out) override;
     TweakResult apply(SnapshotManager& snap) override;

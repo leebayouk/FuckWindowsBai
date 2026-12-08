@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Only disables diagnostic and customer-experience tasks. Does not touch Windows Update, Defender scans, or anti-cheat tasks; fully reversible.";
     }
-    Category category() const override { return Category::Services; }
+    Category category() const override { return Category::ServicesTasks; }
 
     TweakState inspect(std::wstring& detail_out) override;
     TweakResult apply(SnapshotManager& snap) override;

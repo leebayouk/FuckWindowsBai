@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Does not modify bcdedit integrity, HVCI, VBS, or kernel code signing. Turning off Fast Startup actually improves Vanguard stability across reboots. Reboot required; fully reversible.";
     }
-    Category category() const override { return Category::Power; }
+    Category category() const override { return Category::CpuKernel; }
     bool requires_reboot() const override { return true; }
 
     TweakState inspect(std::wstring& detail_out) override;

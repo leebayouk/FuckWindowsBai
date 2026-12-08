@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindows VERSION 1.2.0 LANGUAGES CXX)
+project(FuckWindows VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,13 +17,16 @@ add_executable(FuckWindows WIN32
     src/tweaks/msi_tweak.cpp
     src/tweaks/mmcss_tweak.cpp
     src/tweaks/nic_tweak.cpp
+    src/tweaks/tcp_qos_tweak.cpp
+    src/tweaks/gpu_input_tweak.cpp
     src/tweaks/service_tweak.cpp
     src/tweaks/task_tweak.cpp
     src/tweaks/shell_tweak.cpp
-    src/tweaks/appx_tweak.cpp
-    src/tweaks/memory_tweak.cpp
-    src/tweaks/svchost_tweak.cpp
     src/tweaks/visual_edge_tweak.cpp
+    src/tweaks/appx_tweak.cpp
+    src/tweaks/svchost_tweak.cpp
+    src/tweaks/memory_tweak.cpp
+    src/tweaks/cleanup_tweak.cpp
     src/tweaks/kernel_io_tweak.cpp
     src/ui/window.cpp
 )

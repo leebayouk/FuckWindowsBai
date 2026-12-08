@@ -49,6 +49,7 @@ private:
     UINT dpi_ = 96;
     int selected_nav_ = 0;
     float scroll_y_ = 0.0f;
+    float max_scroll_ = 0.0f;
     D2D1_POINT_2F mouse_dip_{-1.0f, -1.0f};
 
     int info_modal_idx_ = -1; // >=0 shows tweak info modal

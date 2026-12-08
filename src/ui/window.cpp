@@ -17,17 +17,17 @@ constexpr DWORD kDwmWindowCornerPreference = 33;
 constexpr DWORD kDwmCornerRound = 2;
 
 constexpr float kTitleH = 50.0f;
-constexpr float kRailW  = 206.0f;
+constexpr float kRailW  = 226.0f;
 constexpr float kFooterH = 36.0f;
 
 const wchar_t* kNavLabels[] = {
-    L"All Safe Tweaks",
-    L"Power & CPU",
-    L"Interrupts & MSI",
-    L"Network",
+    L"Overview (All)",
+    L"MS Apps Debloat",
     L"Services & Tasks",
-    L"Shell & AppX",
-    L"Memory"
+    L"CPU, Power & Kernel",
+    L"GPU & Input Latency",
+    L"Network",
+    L"Memory & Cleanup"
 };
 
 bool pt_in_rect(D2D1_POINT_2F p, const D2D1_RECT_F& r) {
@@ -100,7 +100,7 @@ bool MainWindow::create(HINSTANCE inst) {
     wc.lpszClassName = L"FuckWindowsMainWindow";
     RegisterClassExW(&wc);
 
-    int w = 1140, h = 720;
+    int w = 1180, h = 740;
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
     int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
 
@@ -292,7 +292,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEWHEEL: {
             if (info_modal_idx_ >= 0 || about_modal_open_) return 0;
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
-            scroll_y_ = std::max(0.0f, scroll_y_ - (delta / 120.0f) * 44.0f);
+            scroll_y_ = std::clamp(scroll_y_ - (delta / 120.0f) * 48.0f, 0.0f, max_scroll_);
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
         }
@@ -499,9 +499,22 @@ void MainWindow::render() {
     D2D1_COLOR_F upd_fg = uinfo.available ? theme::kGreen : theme::kText;
     draw_btn({right_x - 108, 11, right_x, 39}, upd_label, upd_bg, upd_fg, 10, 0);
 
-    // Navigation rail
+    auto items = engine_.snapshot_views();
+    int cat_total[7]{};
+    int cat_applied[7]{};
+    for (const auto& tv : items) {
+        int c = static_cast<int>(tv.category) + 1;
+        cat_total[0]++;
+        if (c >= 1 && c < 7) cat_total[c]++;
+        if (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) {
+            cat_applied[0]++;
+            if (c >= 1 && c < 7) cat_applied[c]++;
+        }
+    }
+
+    // Navigation rail with applied/total counters
     for (int i = 0; i < 7; ++i) {
-        D2D1_RECT_F nr{12, kTitleH + 14.0f + i * 40.0f, kRailW - 12, kTitleH + 46.0f + i * 40.0f};
+        D2D1_RECT_F nr{12, kTitleH + 14.0f + i * 42.0f, kRailW - 12, kTitleH + 48.0f + i * 42.0f};
         bool sel = (selected_nav_ == i);
         bool hot = (info_modal_idx_ < 0 && !about_modal_open_) && pt_in_rect(mouse_dip_, nr);
         if (sel || hot) fill_rrect(nr, 6.0f, sel ? theme::hex(0x1D283A) : theme::kCard);
@@ -509,31 +522,47 @@ void MainWindow::render() {
             brush->SetColor(theme::kAccent);
             rt_->FillRoundedRectangle(D2D1::RoundedRect({nr.left, nr.top + 6, nr.left + 3, nr.bottom - 6}, 1.5f, 1.5f), brush.ptr);
         }
-        draw_text(kNavLabels[i], font_body_.ptr, {nr.left + 12, nr.top + 6, nr.right - 8, nr.bottom}, sel ? theme::kText : theme::kMuted);
+        draw_text(kNavLabels[i], font_body_.ptr, {nr.left + 12, nr.top + 7, nr.right - 46, nr.bottom}, sel ? theme::kText : theme::kMuted);
+
+        std::wstring cnt = std::to_wstring(cat_applied[i]) + L"/" + std::to_wstring(cat_total[i]);
+        D2D1_RECT_F cnt_rc{nr.right - 42, nr.top + 8, nr.right - 6, nr.bottom - 8};
+        bool all_done = (cat_total[i] > 0 && cat_applied[i] == cat_total[i]);
+        draw_text(cnt, font_badge_.ptr, cnt_rc, all_done ? theme::kGreen : theme::kMuted);
         hits_.push_back({nr, 1, i});
     }
 
-    // Main content list
+    // Main content list with section headers & clamped scrollbar
     D2D1_RECT_F view_rc{kRailW + 1, kTitleH + 1, sz.width - 1, sz.height - kFooterH - 1};
     rt_->PushAxisAlignedClip(view_rc, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
-    auto items = engine_.snapshot_views();
-    float y = kTitleH + 16.0f - scroll_y_;
+    float content_y = 14.0f;
     const float card_l = kRailW + 18.0f;
-    const float card_r = sz.width - 18.0f;
+    const float card_r = sz.width - 24.0f;
     const float card_h = 94.0f;
+    int last_cat = -1;
 
     for (const auto& tv : items) {
         if (selected_nav_ != 0 && static_cast<int>(tv.category) + 1 != selected_nav_) continue;
 
+        if (selected_nav_ == 0 && static_cast<int>(tv.category) != last_cat) {
+            last_cat = static_cast<int>(tv.category);
+            if (content_y > 16.0f) content_y += 6.0f;
+            float hy = kTitleH + content_y - scroll_y_;
+            if (hy + 26.0f >= kTitleH && hy <= sz.height - kFooterH) {
+                draw_text(category_label(tv.category), font_title_.ptr, {card_l + 2, hy, card_r, hy + 24.0f}, theme::kAccent);
+            }
+            content_y += 28.0f;
+        }
+
+        float y = kTitleH + content_y - scroll_y_;
         D2D1_RECT_F cr{card_l, y, card_r, y + card_h};
         if (cr.bottom >= kTitleH && cr.top <= sz.height - kFooterH) {
             fill_rrect(cr, 8.0f, theme::kCard);
             draw_rrect(cr, 8.0f, theme::kBorder);
 
-            draw_text(tv.name, font_title_.ptr, {cr.left + 14, cr.top + 8, cr.right - 246, cr.top + 32}, theme::kText);
-            draw_text(tv.description, font_small_.ptr, {cr.left + 14, cr.top + 34, cr.right - 246, cr.top + 66}, theme::kMuted);
-            draw_text(tv.detail, font_small_.ptr, {cr.left + 14, cr.top + 68, cr.right - 246, cr.top + 88}, theme::kAccent);
+            draw_text(tv.name, font_title_.ptr, {cr.left + 14, cr.top + 8, cr.right - 252, cr.top + 32}, theme::kText);
+            draw_text(tv.description, font_small_.ptr, {cr.left + 14, cr.top + 34, cr.right - 252, cr.top + 66}, theme::kMuted);
+            draw_text(tv.detail, font_small_.ptr, {cr.left + 14, cr.top + 68, cr.right - 252, cr.top + 88}, theme::kAccent);
 
             const wchar_t* st_lbl = L"Default";
             D2D1_COLOR_F st_col = theme::kMuted;
@@ -544,21 +573,38 @@ void MainWindow::render() {
                 case TweakState::Error:        st_lbl = L"Error";         st_col = theme::kRed;   break;
                 default: break;
             }
-            D2D1_RECT_F badge{cr.right - 234, cr.top + 14, cr.right - 138, cr.top + 36};
+            D2D1_RECT_F badge{cr.right - 236, cr.top + 14, cr.right - 138, cr.top + 36};
             draw_rrect(badge, 5.0f, st_col);
             draw_text(st_lbl, font_badge_.ptr, badge, st_col);
 
-            // Info '?' button
+            if (tv.is_optional) {
+                D2D1_RECT_F opt_rc{cr.right - 236, cr.top + 48, cr.right - 138, cr.top + 68};
+                fill_rrect(opt_rc, 5.0f, theme::hex(0x231F14));
+                draw_rrect(opt_rc, 5.0f, theme::kAmber);
+                draw_text(L"Optional", font_badge_.ptr, opt_rc, theme::kAmber);
+            }
+
             D2D1_RECT_F b_info{cr.right - 130, cr.top + 14, cr.right - 100, cr.top + 42};
             draw_btn(b_info, L"?", theme::kBg, theme::kText, 9, static_cast<int>(tv.index));
 
-            // Apply / Revert buttons
             D2D1_RECT_F b_apply{cr.right - 92, cr.top + 14, cr.right - 14, cr.top + 42};
             D2D1_RECT_F b_rev{cr.right - 92, cr.top + 48, cr.right - 14, cr.top + 76};
             draw_btn(b_apply, L"Apply", theme::kAccent, theme::kText, 2, static_cast<int>(tv.index));
             draw_btn(b_rev, L"Revert", theme::kBg, theme::kMuted, 3, static_cast<int>(tv.index));
         }
-        y += card_h + 10.0f;
+        content_y += card_h + 10.0f;
+    }
+
+    float view_h = sz.height - kTitleH - kFooterH;
+    max_scroll_ = std::max(0.0f, content_y + 12.0f - view_h);
+    if (scroll_y_ > max_scroll_) scroll_y_ = max_scroll_;
+
+    // Subtle right-edge scrollbar
+    if (max_scroll_ > 1.0f && view_h > 40.0f) {
+        float track_h = view_h - 16.0f;
+        float thumb_h = std::max(32.0f, track_h * (view_h / (content_y + 12.0f)));
+        float thumb_y = kTitleH + 8.0f + (track_h - thumb_h) * (scroll_y_ / max_scroll_);
+        fill_rrect({sz.width - 10.0f, thumb_y, sz.width - 5.0f, thumb_y + thumb_h}, 2.5f, theme::kBorder);
     }
 
     rt_->PopAxisAlignedClip();

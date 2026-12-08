@@ -6,30 +6,6 @@
 namespace maxopt {
 
 namespace {
-constexpr const wchar_t* kRemovableAppx[] = {
-    L"Clipchamp.Clipchamp",
-    L"Microsoft.BingNews",
-    L"Microsoft.BingWeather",
-    L"Microsoft.BingSearch",
-    L"Microsoft.MicrosoftSolitaireCollection",
-    L"Microsoft.WindowsFeedbackHub",
-    L"Microsoft.Getstarted",
-    L"Microsoft.People",
-    L"Microsoft.549981C3F5F10",
-    L"Microsoft.YourPhone",
-    L"Microsoft.ZuneMusic",
-    L"Microsoft.ZuneVideo",
-    L"Microsoft.MicrosoftOfficeHub",
-    L"Microsoft.Todos",
-    L"Microsoft.PowerAutomateDesktop",
-    L"Microsoft.QuickAssist",
-    L"Microsoft.WindowsMaps",
-    L"Microsoft.SkypeApp",
-    L"Microsoft.MixedReality.Portal",
-    L"MicrosoftCorporationII.MicrosoftFamily",
-    L"MicrosoftTeams"
-};
-
 bool run_powershell_capture(const std::wstring& ps_cmd, std::string& stdout_out, DWORD& exit_code) {
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     HANDLE rpipe = nullptr, wpipe = nullptr;
@@ -63,22 +39,30 @@ bool run_powershell_capture(const std::wstring& ps_cmd, std::string& stdout_out,
     GetExitCodeProcess(hproc.h, &exit_code);
     return true;
 }
+} // namespace
 
-std::wstring build_appx_array_literal() {
+SafeAppxDebloatTweak::SafeAppxDebloatTweak(
+    std::wstring id, std::wstring name, std::wstring desc,
+    std::wstring what, std::wstring safety,
+    std::vector<std::wstring> packages, bool optional)
+    : id_(std::move(id)), name_(std::move(name)), desc_(std::move(desc)),
+      what_(std::move(what)), safety_(std::move(safety)),
+      packages_(std::move(packages)), optional_(optional) {}
+
+std::wstring SafeAppxDebloatTweak::build_array_literal() const {
     std::wstring arr = L"@(";
-    for (size_t i = 0; i < sizeof(kRemovableAppx) / sizeof(kRemovableAppx[0]); ++i) {
+    for (size_t i = 0; i < packages_.size(); ++i) {
         if (i > 0) arr += L",";
         arr += L"'";
-        arr += kRemovableAppx[i];
+        arr += packages_[i];
         arr += L"'";
     }
     arr += L")";
     return arr;
 }
-} // namespace
 
 TweakState SafeAppxDebloatTweak::inspect(std::wstring& detail_out) {
-    std::wstring cmd = L"$list=" + build_appx_array_literal() +
+    std::wstring cmd = L"$list=" + build_array_literal() +
                        L"; (Get-AppxPackage | Where-Object { $list -contains $_.Name }).Count";
     std::string out;
     DWORD code = 1;
@@ -90,16 +74,16 @@ TweakState SafeAppxDebloatTweak::inspect(std::wstring& detail_out) {
     try { count = std::stoi(out); } catch (...) { count = 0; }
 
     if (count == 0) {
-        detail_out = L"0 target inbox bloat packages installed";
+        detail_out = L"0 target bloat packages installed";
         return TweakState::Applied;
     }
-    detail_out = std::to_wstring(count) + L" consumer bloat AppX package(s) present";
+    detail_out = std::to_wstring(count) + L" bloat AppX package(s) currently installed";
     return TweakState::Default;
 }
 
 TweakResult SafeAppxDebloatTweak::apply(SnapshotManager&) {
     std::wstring cmd =
-        L"$list=" + build_appx_array_literal() + L"; "
+        L"$list=" + build_array_literal() + L"; "
         L"foreach ($n in $list) { "
         L"  Get-AppxPackage -Name $n -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue; "
         L"  Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $n } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null; "
@@ -110,11 +94,11 @@ TweakResult SafeAppxDebloatTweak::apply(SnapshotManager&) {
     if (!run_powershell_capture(cmd, out, code)) {
         return {false, false, L"Failed to launch PowerShell for AppX removal"};
     }
-    return {code == 0, false, L"Removed and deprovisioned safe-listed consumer AppX packages"};
+    return {code == 0, false, L"Removed and deprovisioned selected Microsoft AppX packages"};
 }
 
 TweakResult SafeAppxDebloatTweak::revert(SnapshotManager&) {
-    return {true, false, L"Removed consumer AppX apps can be reinstalled individually from Microsoft Store"};
+    return {true, false, L"Removed Microsoft AppX apps can be reinstalled anytime from Microsoft Store"};
 }
 
 } // namespace maxopt

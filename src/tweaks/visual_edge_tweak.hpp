@@ -16,7 +16,7 @@ public:
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Cuts ~10-15 idle browser/cloud processes without uninstalling Edge or WebView2 (so apps that depend on WebView2 keep working). Note: disables OneDrive auto-sync; revert if you rely on OneDrive.";
     }
-    Category category() const override { return Category::Shell; }
+    Category category() const override { return Category::AppsDebloat; }
 
     TweakState inspect(std::wstring& detail_out) override;
     TweakResult apply(SnapshotManager& snap) override;
