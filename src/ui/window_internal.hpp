@@ -58,12 +58,25 @@ inline constexpr const wchar_t* kDebloatSubLabels[4] = {
     L"Daily Apps"
 };
 
-inline constexpr const wchar_t* kToolsSubLabels[5] = {
+inline constexpr const wchar_t* kToolsSubLabels[6] = {
     L"Startup",
     L"AppX",
     L"Tasks",
-    L"Troubleshooter",
-    L"Game Profiles"
+    L"Repairs",
+    L"Profiles",
+    L"Monitor"
+};
+
+struct PingPreset {
+    const wchar_t* label;
+    const wchar_t* host;
+};
+
+inline constexpr PingPreset kPingPresets[4] = {
+    {L"Singapore",  L"45.32.100.168"},
+    {L"Tokyo",      L"108.61.201.151"},
+    {L"Cloudflare", L"1.1.1.1"},
+    {L"Google",     L"8.8.8.8"}
 };
 
 inline constexpr const wchar_t* kFilterLabels[5] = {

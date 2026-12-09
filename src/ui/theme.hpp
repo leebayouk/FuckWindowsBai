@@ -23,13 +23,54 @@ inline const D2D1_COLOR_F kText         = hex(0xEEF2F6);
 inline const D2D1_COLOR_F kMuted        = hex(0x94A3B8);
 inline const D2D1_COLOR_F kSubtleText   = hex(0xCBD5E1);
 
-// Semantic status colors (applied/active, warning, error)
-inline const D2D1_COLOR_F kGreen        = hex(0x22C55E);
-inline const D2D1_COLOR_F kGreenSolid   = hex(0x16A34A);
-inline const D2D1_COLOR_F kGreenBg      = hex(0x11281B);
+// Active accent colors (customizable via Accent Color Presets, default: Emerald)
+inline D2D1_COLOR_F kGreen              = hex(0x22C55E);
+inline D2D1_COLOR_F kGreenSolid         = hex(0x16A34A);
+inline D2D1_COLOR_F kGreenBg            = hex(0x11281B);
+inline D2D1_COLOR_F kGreenHover         = hex(0x183A26);
+
+// Semantic warning & error colors
 inline const D2D1_COLOR_F kAmber        = hex(0xF59E0B);
 inline const D2D1_COLOR_F kAmberBg      = hex(0x241C10);
 inline const D2D1_COLOR_F kRed          = hex(0xEF4444);
 inline const D2D1_COLOR_F kRedBg        = hex(0x271517);
+
+inline const wchar_t* accent_preset_name(int idx) {
+    switch (idx) {
+        case 1: return L"Steel Blue";
+        case 2: return L"Amber";
+        case 3: return L"Monochrome";
+        default: return L"Emerald";
+    }
+}
+
+inline void apply_accent_preset(int idx) {
+    switch (idx) {
+        case 1: // Steel Blue
+            kGreen      = hex(0x38BDF8);
+            kGreenSolid = hex(0x0284C7);
+            kGreenBg    = hex(0x0F2436);
+            kGreenHover = hex(0x16344D);
+            break;
+        case 2: // Amber
+            kGreen      = hex(0xF59E0B);
+            kGreenSolid = hex(0xD97706);
+            kGreenBg    = hex(0x241C10);
+            kGreenHover = hex(0x332713);
+            break;
+        case 3: // Monochrome
+            kGreen      = hex(0xE2E8F0);
+            kGreenSolid = hex(0xCBD5E1);
+            kGreenBg    = hex(0x1E2532);
+            kGreenHover = hex(0x2A3344);
+            break;
+        default: // Emerald
+            kGreen      = hex(0x22C55E);
+            kGreenSolid = hex(0x16A34A);
+            kGreenBg    = hex(0x11281B);
+            kGreenHover = hex(0x183A26);
+            break;
+    }
+}
 
 } // namespace maxopt::theme

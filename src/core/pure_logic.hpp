@@ -730,6 +730,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
                     case 3: return L"14 one-click repairs for VALORANT VAN-81, Snip & Sketch, Discord clips, GPU/MPO, USB, Defender, Network, Audio & SFC.";
                     case 4: return L"Add custom game executables with per-game priority, standby purge, and background throttle rules.";
+                    case 5: return L"GPU shader cache & crash-dump cleaner, live ping & jitter monitor, and top background RAM inspector.";
                     default: return {};
                 }
             }
@@ -749,6 +750,15 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 52: return L"Save this custom per-game auto-profile to disk.";
         case 53: return L"Remove this custom per-game auto-profile.";
         case 54: return L"Toggle this rule on the saved custom game profile.";
+        case 55: return L"Switch the Dark Slate accent color preset (saved automatically).";
+        case 56: return L"Quietly purges standby RAM and cleans stale temp files only when PC is idle for 5+ minutes (never mid-match).";
+        case 57: return L"Wipes stale NVIDIA, AMD, and DirectX shader caches plus Windows crash dumps safely.";
+        case 58: return L"Select this game server region preset and run a live ICMP ping & jitter test.";
+        case 59: return L"Type a custom server IP or hostname (for example: 1.1.1.1) to ping.";
+        case 60: return L"Run a 4-sample ICMP ping, jitter, and packet-loss probe against the selected target.";
+        case 61: return L"Rescan top non-system background processes sorted by RAM usage.";
+        case 62: return L"Lower this background process priority to Below Normal.";
+        case 63: return L"Terminate this non-system background process immediately.";
         default: return {};
     }
 }
@@ -1083,6 +1093,101 @@ inline std::vector<CustomGameProfile> parse_custom_game_profiles_json(std::strin
         pos = obj_end + 1;
     }
     return out;
+}
+
+
+// 7. Hardware-Aware Smart Preset: skips tweaks that hurt battery laptops or 8 GB RAM systems
+inline bool should_skip_tweak_for_hardware(std::wstring_view tweak_id, bool on_battery, bool low_ram) {
+    if (on_battery) {
+        if (iequals_wide(tweak_id, L"power_plan") || iequals_wide(tweak_id, L"cpu_deep_idle")) {
+            return true;
+        }
+    }
+    if (low_ram) {
+        if (iequals_wide(tweak_id, L"mem_compression")) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// 8. Protected process check for Top Background RAM Inspector (never kill OS, GPU, audio, or anti-cheat)
+inline bool is_protected_process_for_kill(std::wstring_view exe) {
+    if (exe.empty()) return true;
+    static constexpr std::wstring_view kProtectedProcs[] = {
+        L"System", L"Registry", L"Idle", L"smss.exe", L"csrss.exe", L"wininit.exe",
+        L"winlogon.exe", L"services.exe", L"lsass.exe", L"svchost.exe", L"dwm.exe",
+        L"explorer.exe", L"fontdrvhost.exe", L"sihost.exe", L"taskhostw.exe",
+        L"ctfmon.exe", L"conhost.exe", L"RuntimeBroker.exe", L"ShellExperienceHost.exe",
+        L"StartMenuExperienceHost.exe", L"TextInputHost.exe", L"SearchHost.exe",
+        L"MsMpEng.exe", L"NisSrv.exe", L"SecurityHealthService.exe", L"SecurityHealthSystray.exe",
+        L"vgc.exe", L"vgtray.exe", L"RiotClientServices.exe", L"EasyAntiCheat.exe",
+        L"BEService.exe", L"audiodg.exe", L"WmiPrvSE.exe", L"spoolsv.exe",
+        L"NVDisplay.Container.exe", L"nvcontainer.exe", L"RadeonSoftware.exe",
+        L"FuckWindowsBai.exe", L"Memory Compression", L"MemCompression"
+    };
+    for (auto p : kProtectedProcs) {
+        if (iequals_wide(exe, p)) return true;
+    }
+    return false;
+}
+
+// 9. Live Ping & Jitter Monitor statistics (samples < 0 represent timeouts)
+struct PingStats {
+    int sent = 0;
+    int received = 0;
+    int min_ms = -1;
+    int avg_ms = -1;
+    int max_ms = -1;
+    double jitter_ms = 0.0;
+    int loss_pct = 100;
+};
+
+inline PingStats compute_ping_stats(const std::vector<int>& samples_ms) {
+    PingStats st;
+    st.sent = static_cast<int>(samples_ms.size());
+    if (samples_ms.empty()) return st;
+
+    int sum = 0;
+    int prev = -1;
+    int delta_sum = 0;
+    int delta_cnt = 0;
+    for (int rtt : samples_ms) {
+        if (rtt < 0) continue;
+        ++st.received;
+        sum += rtt;
+        if (st.min_ms < 0 || rtt < st.min_ms) st.min_ms = rtt;
+        if (st.max_ms < 0 || rtt > st.max_ms) st.max_ms = rtt;
+        if (prev >= 0) {
+            delta_sum += std::abs(rtt - prev);
+            ++delta_cnt;
+        }
+        prev = rtt;
+    }
+    if (st.received > 0) {
+        st.avg_ms = static_cast<int>(std::round(static_cast<double>(sum) / static_cast<double>(st.received)));
+        st.jitter_ms = (delta_cnt > 0) ? (static_cast<double>(delta_sum) / static_cast<double>(delta_cnt)) : 0.0;
+    }
+    st.loss_pct = static_cast<int>(std::round(
+        static_cast<double>(st.sent - st.received) * 100.0 / static_cast<double>(st.sent)));
+    return st;
+}
+
+// 10. Accent color preset settings serialization (0=Emerald, 1=Steel Blue, 2=Amber, 3=Monochrome)
+inline std::string serialize_accent_preset_json(int preset_idx) {
+    int clamped = std::clamp(preset_idx, 0, 3);
+    return "{\n  \"accent_preset\": " + std::to_string(clamped) + "\n}\n";
+}
+
+inline int parse_accent_preset_json(std::string_view json) {
+    size_t k = json.find("\"accent_preset\"");
+    if (k == std::string_view::npos) return 0;
+    size_t colon = json.find(':', k);
+    if (colon == std::string_view::npos) return 0;
+    size_t v = colon + 1;
+    while (v < json.size() && (json[v] == ' ' || json[v] == '\t')) ++v;
+    if (v >= json.size() || json[v] < '0' || json[v] > '9') return 0;
+    return std::clamp(static_cast<int>(json[v] - '0'), 0, 3);
 }
 
 } // namespace maxopt::logic

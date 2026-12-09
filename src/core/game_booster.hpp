@@ -20,8 +20,10 @@ public:
 
     void set_booster_enabled(bool enabled);
     void set_auto_purge_enabled(bool enabled);
+    void set_idle_maint_enabled(bool enabled);
     bool booster_enabled() const { return booster_enabled_.load(); }
     bool auto_purge_enabled() const { return auto_purge_enabled_.load(); }
+    bool idle_maint_enabled() const { return idle_maint_enabled_.load(); }
     std::wstring active_game() const;
     std::wstring active_profile_status() const;
 
@@ -45,6 +47,7 @@ private:
     std::atomic<bool> stop_{false};
     std::atomic<bool> booster_enabled_{false};
     std::atomic<bool> auto_purge_enabled_{false};
+    std::atomic<bool> idle_maint_enabled_{false};
     std::thread thread_;
 
     mutable std::mutex mtx_;

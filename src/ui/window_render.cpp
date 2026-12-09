@@ -41,7 +41,7 @@ void MainWindow::draw_btn(D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F
     bool is_green = (fg.r == theme::kGreen.r && fg.g == theme::kGreen.g && fg.b == theme::kGreen.b);
     bool is_amber = (fg.r == theme::kAmber.r && fg.g == theme::kAmber.g && fg.b == theme::kAmber.b);
     bool is_red   = (fg.r == theme::kRed.r   && fg.g == theme::kRed.g   && fg.b == theme::kRed.b);
-    D2D1_COLOR_F hover_bg = is_green ? theme::hex(0x183A26)
+    D2D1_COLOR_F hover_bg = is_green ? theme::kGreenHover
                           : (is_amber ? theme::hex(0x332713)
                           : (is_red   ? theme::hex(0x3A191D) : theme::kCardHover));
     D2D1_COLOR_F base_border = is_green ? theme::kGreen
@@ -535,17 +535,22 @@ void MainWindow::render() {
                       boosted ? theme::kGreen : theme::kMuted);
             bool b_on = engine_.game_booster_enabled();
             bool ap_on = engine_.auto_purge_enabled();
-            float bx = guard_rc.right - 486.0f;
-            draw_btn({bx, guard_rc.top + 16, bx + 150, guard_rc.bottom - 16},
-                     b_on ? L"Game Booster: ON" : L"Game Booster: OFF",
+            bool im_on = engine_.idle_maint_enabled();
+            float bx = guard_rc.right - 492.0f;
+            draw_btn({bx, guard_rc.top + 16, bx + 118, guard_rc.bottom - 16},
+                     b_on ? L"Booster: ON" : L"Booster: OFF",
                      b_on ? theme::kGreenBg : theme::kBg, b_on ? theme::kGreen : theme::kMuted, 30, 0, true);
-            bx += 158.0f;
-            draw_btn({bx, guard_rc.top + 16, bx + 156, guard_rc.bottom - 16},
-                     ap_on ? L"Auto-Purge RAM: ON" : L"Auto-Purge RAM: OFF",
+            bx += 124.0f;
+            draw_btn({bx, guard_rc.top + 16, bx + 124, guard_rc.bottom - 16},
+                     ap_on ? L"Auto-Purge: ON" : L"Auto-Purge: OFF",
                      ap_on ? theme::kGreenBg : theme::kBg, ap_on ? theme::kGreen : theme::kMuted, 31, 0, true);
-            bx += 164.0f;
+            bx += 130.0f;
+            draw_btn({bx, guard_rc.top + 16, bx + 120, guard_rc.bottom - 16},
+                     im_on ? L"Idle Maint: ON" : L"Idle Maint: OFF",
+                     im_on ? theme::kGreenBg : theme::kBg, im_on ? theme::kGreen : theme::kMuted, 56, 0, true);
+            bx += 126.0f;
             draw_btn({bx, guard_rc.top + 16, guard_rc.right - 12, guard_rc.bottom - 16},
-                     L"Purge Standby Now", theme::kCard, theme::kText, 42, 0, true);
+                     L"Purge Now", theme::kCard, theme::kText, 42, 0, true);
         }
         content_y += 72.0f;
 
@@ -566,9 +571,9 @@ void MainWindow::render() {
         float ty = kTitleH + content_y - snapped_scroll_y;
         if (ty + 40.0f >= kTitleH && ty <= sz.height - bottom_bar_h) {
             float avail_w = card_r - card_l;
-            float sw = std::clamp((avail_w - 4.0f * 6.0f) / 5.0f, 118.0f, 160.0f);
+            float sw = std::clamp((avail_w - 5.0f * 5.0f) / 6.0f, 108.0f, 140.0f);
             float tx = card_l;
-            for (int s = 0; s < 5; ++s) {
+            for (int s = 0; s < 6; ++s) {
                 std::wstring slbl = kToolsSubLabels[s];
                 if (s == 0) slbl += L" (" + std::to_wstring(startup_items.size()) + L")";
                 else if (s == 1 && !appx_items.empty()) slbl += L" (" + std::to_wstring(appx_items.size()) + L")";
@@ -579,7 +584,7 @@ void MainWindow::render() {
                 draw_btn({tx, ty, tx + sw, ty + 34.0f}, slbl,
                          sel ? (s == 3 ? theme::kAmberBg : theme::kBtnPrimary) : theme::kCard,
                          sel ? (s == 3 ? theme::kAmber : theme::kText) : theme::kMuted, 39, s, true);
-                tx += sw + 6.0f;
+                tx += sw + 5.0f;
             }
         }
         content_y += 46.0f;
@@ -849,6 +854,114 @@ void MainWindow::render() {
                     content_y += 64.0f;
                 }
             }
+        } else if (tools_sub_ == 5) {
+            // 1. GPU Shader Cache & Crash-Dump Cleaner card
+            float sy = kTitleH + content_y - snapped_scroll_y;
+            D2D1_RECT_F sc_rc{card_l, sy, card_r, sy + 76.0f};
+            if (sc_rc.bottom >= kTitleH && sc_rc.top <= sz.height - bottom_bar_h) {
+                fill_rrect(sc_rc, 10.0f, theme::kCard);
+                draw_rrect(sc_rc, 10.0f, theme::kBorder);
+                draw_text(L"GPU Shader Cache & Crash-Dump Cleaner", font_title_.ptr,
+                          {sc_rc.left + 16, sc_rc.top + 8, sc_rc.right - 220, sc_rc.top + 32}, theme::kText);
+                std::wstring last_sc = engine_.last_shader_clean_summary();
+                draw_text(last_sc.empty()
+                              ? L"Wipes stale NVIDIA (DXCache/GLCache), AMD (DxCache/GLCache), DirectX D3DSCache, and Windows crash dumps."
+                              : last_sc,
+                          font_small_.ptr, {sc_rc.left + 16, sc_rc.top + 36, sc_rc.right - 220, sc_rc.bottom - 8},
+                          last_sc.empty() ? theme::kMuted : theme::kGreen);
+                draw_btn({sc_rc.right - 204, sc_rc.top + 21, sc_rc.right - 14, sc_rc.top + 55},
+                         L"Clean Shader Cache & Dumps", theme::kBtnPrimary, theme::kText, 57, 0, true);
+            }
+            content_y += 86.0f;
+
+            // 2. Live Ping & Jitter Monitor card
+            float py = kTitleH + content_y - snapped_scroll_y;
+            D2D1_RECT_F pm_rc{card_l, py, card_r, py + 114.0f};
+            if (pm_rc.bottom >= kTitleH && pm_rc.top <= sz.height - bottom_bar_h) {
+                fill_rrect(pm_rc, 10.0f, theme::kCard);
+                draw_rrect(pm_rc, 10.0f, theme::kBorder);
+                draw_text(L"Live Ping & Jitter Monitor (ICMP)", font_title_.ptr,
+                          {pm_rc.left + 16, pm_rc.top + 8, pm_rc.right - 16, pm_rc.top + 32}, theme::kText);
+
+                float px = pm_rc.left + 16;
+                for (int pi = 0; pi < 4; ++pi) {
+                    draw_btn({px, pm_rc.top + 38, px + 88, pm_rc.top + 68},
+                             kPingPresets[pi].label, theme::kBg, theme::kSubtleText, 58, pi, true);
+                    px += 94.0f;
+                }
+
+                D2D1_RECT_F pbox{px + 4.0f, pm_rc.top + 38, pm_rc.right - 114, pm_rc.top + 68};
+                if (pbox.right - pbox.left >= 90.0f) {
+                    fill_rrect(pbox, 6.0f, theme::kBg);
+                    draw_rrect(pbox, 6.0f, ping_host_focused_ ? theme::kGreen : theme::kBorderStrong);
+                    std::wstring ptxt = ping_host_input_.empty()
+                        ? (ping_host_focused_ ? L"|" : L"Custom IP/host...")
+                        : (ping_host_input_ + (ping_host_focused_ ? L"|" : L""));
+                    draw_text(ptxt, font_small_.ptr, {pbox.left + 8, pbox.top + 6, pbox.right - 8, pbox.bottom - 4},
+                              ping_host_input_.empty() ? theme::kMuted : theme::kText);
+                    auto clipped_pb = logic::clip_rect_vertical({pbox.left, pbox.top, pbox.right, pbox.bottom}, kTitleH + 1.0f, sz.height - bottom_bar_h - 1.0f);
+                    if (clipped_pb) {
+                        D2D1_RECT_F pb_hit{clipped_pb->left, clipped_pb->top, clipped_pb->right, clipped_pb->bottom};
+                        hits_.push_back({pb_hit, 59, 0});
+                    }
+                }
+                draw_btn({pm_rc.right - 106, pm_rc.top + 38, pm_rc.right - 14, pm_rc.top + 68},
+                         L"Ping Now", theme::kGreenBg, theme::kGreen, 60, 0, true);
+
+                auto pr = engine_.last_ping_result();
+                D2D1_COLOR_F pcol = theme::kMuted;
+                std::wstring pline = L"Pick a region preset or enter a custom IP/host to test live RTT, jitter, and packet loss.";
+                if (!pr.summary_line.empty()) {
+                    pline = pr.summary_line;
+                    if (pr.stats.received == 0 || pr.stats.loss_pct >= 25) pcol = theme::kRed;
+                    else if (pr.stats.avg_ms > 80 || pr.stats.jitter_ms > 10.0) pcol = theme::kAmber;
+                    else pcol = theme::kGreen;
+                }
+                draw_text(pline, font_small_.ptr, {pm_rc.left + 16, pm_rc.top + 78, pm_rc.right - 16, pm_rc.bottom - 8}, pcol);
+            }
+            content_y += 124.0f;
+
+            // 3. Top Background RAM Inspector
+            auto top_procs = engine_.snapshot_top_processes();
+            float ry = kTitleH + content_y - snapped_scroll_y;
+            D2D1_RECT_F rh_rc{card_l, ry, card_r, ry + 48.0f};
+            if (rh_rc.bottom >= kTitleH && rh_rc.top <= sz.height - bottom_bar_h) {
+                fill_rrect(rh_rc, 8.0f, theme::kCard);
+                draw_rrect(rh_rc, 8.0f, theme::kBorder);
+                draw_text(L"Top Background RAM Inspector (Vanguard & OS Protected)", font_body_.ptr,
+                          {rh_rc.left + 14, rh_rc.top + 13, rh_rc.right - 150, rh_rc.bottom - 8}, theme::kText);
+                draw_btn({rh_rc.right - 134, rh_rc.top + 9, rh_rc.right - 12, rh_rc.bottom - 9},
+                         L"Refresh List", theme::kBtnPrimary, theme::kText, 61, 0, true);
+            }
+            content_y += 56.0f;
+
+            if (top_procs.empty()) {
+                float ey = kTitleH + content_y - snapped_scroll_y;
+                if (ey + 28.0f >= kTitleH && ey <= sz.height - bottom_bar_h) {
+                    draw_text(L"Click 'Refresh List' to scan top non-system background processes sorted by RAM.",
+                              font_small_.ptr, {card_l + 4, ey, card_r, ey + 28.0f}, theme::kMuted);
+                }
+                content_y += 32.0f;
+            } else {
+                for (size_t pi = 0; pi < top_procs.size(); ++pi) {
+                    const auto& proc = top_procs[pi];
+                    float cy = kTitleH + content_y - snapped_scroll_y;
+                    D2D1_RECT_F cr{card_l, cy, card_r, cy + 48.0f};
+                    if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
+                        fill_rrect(cr, 8.0f, theme::kCard);
+                        draw_rrect(cr, 8.0f, theme::kBorder);
+                        draw_text(proc.name, font_body_.ptr, {cr.left + 14, cr.top + 13, cr.right - 330, cr.bottom - 8}, theme::kText);
+                        std::wstring info = std::to_wstring(proc.ram_mb) + L" MB  |  PID " + std::to_wstring(proc.pid) +
+                                            (proc.priority_class == BELOW_NORMAL_PRIORITY_CLASS ? L"  |  Below Normal" : L"");
+                        draw_text(info, font_small_.ptr, {cr.right - 322, cr.top + 14, cr.right - 190, cr.bottom - 8}, theme::kSubtleText);
+                        draw_btn({cr.right - 182, cr.top + 9, cr.right - 88, cr.bottom - 9},
+                                 L"Lower Prio", theme::kBg, theme::kSubtleText, 62, static_cast<int>(pi), true);
+                        draw_btn({cr.right - 80, cr.top + 9, cr.right - 12, cr.bottom - 9},
+                                 L"End", theme::kRedBg, theme::kRed, 63, static_cast<int>(pi), true);
+                    }
+                    content_y += 54.0f;
+                }
+            }
         }
     }
     // ==================== 3. PROFILES & BACKUPS (Hardware Status, Presets, JSON Profiles, Restore Points, Session Log) ====================
@@ -877,9 +990,9 @@ void MainWindow::render() {
             content_y += h + 12.0f;
         };
 
-        std::wstring hw_line = sys.one_line();
+        std::wstring hw_line = sys.hardware_profile_tag() + L"  -  " + sys.one_line();
         draw_section_card(
-            L"System Overview & One-Click Safe Gaming Preset",
+            L"Hardware-Aware Smart Preset & System Overview",
             hw_line.c_str(),
             theme::kText,
             [&](D2D1_RECT_F cr) {
@@ -926,6 +1039,22 @@ void MainWindow::render() {
                          drift_cnt > 0 ? (L"Re-Apply Drifted (" + std::to_wstring(drift_cnt) + L")") : L"No Drift Detected",
                          drift_cnt > 0 ? theme::kAmberBg : theme::kGreenBg,
                          drift_cnt > 0 ? theme::kAmber : theme::kGreen, 46, 0, true);
+            }, 106.0f);
+
+        draw_section_card(
+            L"Accent Color Presets (Dark Slate Canvas)",
+            L"Switch the active highlight accent across toggles, badges, progress bars, and active tabs.",
+            theme::kGreen,
+            [&](D2D1_RECT_F cr) {
+                float ax = cr.left + 18.0f;
+                for (int ai = 0; ai < 4; ++ai) {
+                    bool sel = (accent_preset_ == ai);
+                    draw_btn({ax, cr.bottom - 38, ax + 114, cr.bottom - 8},
+                             theme::accent_preset_name(ai),
+                             sel ? theme::kGreenBg : theme::kBg,
+                             sel ? theme::kGreen : theme::kMuted, 55, ai, true);
+                    ax += 122.0f;
+                }
             }, 106.0f);
 
         draw_section_card(

@@ -208,8 +208,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.7.0");
-    CHECK(notes[2].version == L"v2.5.5");
+    CHECK(notes[0].version == L"v2.8.0");
+    CHECK(notes[2].version == L"v2.6.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -410,8 +410,39 @@ int main() {
 
     CHECK(is_newer_version(L"2.6.0", L"v2.7.0"));
 
+    // Hardware-Aware Smart Preset rules
+    CHECK(should_skip_tweak_for_hardware(L"power_plan", true, false));
+    CHECK(should_skip_tweak_for_hardware(L"cpu_deep_idle", true, false));
+    CHECK(!should_skip_tweak_for_hardware(L"power_plan", false, false));
+    CHECK(should_skip_tweak_for_hardware(L"mem_compression", false, true));
+    CHECK(!should_skip_tweak_for_hardware(L"mem_compression", false, false));
+
+    // Top Background RAM Inspector protection checks
+    CHECK(is_protected_process_for_kill(L"vgc.exe"));
+    CHECK(is_protected_process_for_kill(L"explorer.exe"));
+    CHECK(is_protected_process_for_kill(L"FuckWindowsBai.exe"));
+    CHECK(!is_protected_process_for_kill(L"chrome.exe"));
+
+    // Live Ping & Jitter Monitor statistics
+    auto ps1 = compute_ping_stats({20, 24, 22, 26});
+    CHECK(ps1.sent == 4 && ps1.received == 4 && ps1.min_ms == 20 && ps1.max_ms == 26 && ps1.avg_ms == 23 && ps1.loss_pct == 0);
+    CHECK(std::fabs(ps1.jitter_ms - (10.0 / 3.0)) < 0.01);
+    auto ps2 = compute_ping_stats({30, -1, 34, -1});
+    CHECK(ps2.received == 2 && ps2.loss_pct == 50 && ps2.avg_ms == 32);
+
+    // Accent Color Preset JSON round-trip & clamping
+    CHECK(parse_accent_preset_json(serialize_accent_preset_json(1)) == 1);
+    CHECK(parse_accent_preset_json(serialize_accent_preset_json(3)) == 3);
+    CHECK(parse_accent_preset_json(serialize_accent_preset_json(99)) == 3);
+
+    // New tooltips (55..63 & tools sub-tab 5)
+    CHECK(!tooltip_for_hit(39, 5, 2).empty());
+    CHECK(!tooltip_for_hit(55, 0, 3).empty() && !tooltip_for_hit(57, 0, 2).empty() && !tooltip_for_hit(63, 0, 2).empty());
+
+    CHECK(is_newer_version(L"2.7.0", L"v2.8.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 228 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 245 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

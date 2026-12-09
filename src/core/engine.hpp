@@ -4,6 +4,7 @@
 #include "core/tweak_base.hpp"
 #include "core/startup_manager.hpp"
 #include "core/sys_info.hpp"
+#include "core/live_inspector.hpp"
 #include "core/appx_browser.hpp"
 #include "core/task_manager.hpp"
 #include "core/troubleshooter.hpp"
@@ -73,8 +74,10 @@ public:
 
     void set_game_booster(bool enabled);
     void set_auto_purge(bool enabled);
+    void set_idle_maint(bool enabled);
     bool game_booster_enabled() const { return booster_.booster_enabled(); }
     bool auto_purge_enabled() const { return booster_.auto_purge_enabled(); }
+    bool idle_maint_enabled() const { return booster_.idle_maint_enabled(); }
     std::wstring active_boosted_game() const { return booster_.active_game(); }
     std::wstring active_booster_profile() const { return booster_.active_profile_status(); }
     TweakResult quick_standby_purge();
@@ -85,6 +88,15 @@ public:
     TweakResult add_custom_game_profile(const logic::CustomGameProfile& prof);
     TweakResult remove_custom_game_profile(size_t index);
     TweakResult toggle_custom_game_profile_flag(size_t index, int flag_kind);
+
+    TweakResult run_shader_cache_clean();
+    std::wstring last_shader_clean_summary() const;
+    void scan_top_processes();
+    std::vector<ProcessInspectItem> snapshot_top_processes() const;
+    TweakResult lower_process_priority(size_t index);
+    TweakResult kill_background_process(size_t index);
+    TweakResult run_ping_monitor(const std::wstring& label, const std::wstring& host);
+    PingMonitorResult last_ping_result() const;
     size_t drifted_count() const;
     std::vector<std::wstring> drifted_names() const;
     TweakResult reapply_drifted();
@@ -116,6 +128,9 @@ private:
     SystemSummary sys_info_;
     std::vector<std::string> baseline_ids_;
     std::vector<std::string> drifted_ids_;
+    std::wstring last_shader_clean_;
+    std::vector<ProcessInspectItem> top_procs_;
+    PingMonitorResult last_ping_;
 };
 
 } // namespace maxopt

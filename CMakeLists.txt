@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindowsBai VERSION 2.7.0 LANGUAGES CXX)
+project(FuckWindowsBai VERSION 2.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,7 @@ add_executable(FuckWindowsBai WIN32
     src/core/game_booster.cpp
     src/core/action_log.cpp
     src/core/sys_info.cpp
+    src/core/live_inspector.cpp
     src/core/engine.cpp
     src/tweaks/power_tweak.cpp
     src/tweaks/cpu_deep_tweak.cpp

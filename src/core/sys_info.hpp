@@ -16,6 +16,12 @@ struct SystemSummary {
     bool has_nvidia_gpu = false;
     bool has_amd_gpu = false;
 
+    // Hardware-aware smart preset flags
+    bool has_battery = false;
+    bool on_battery = false;
+    bool low_ram = false;
+    bool has_ssd = true;
+
     // Live latency & health metrics
     unsigned long timer_cur_100ns = 0;
     unsigned long timer_min_100ns = 0;
@@ -23,6 +29,7 @@ struct SystemSummary {
 
     std::wstring one_line() const;
     std::wstring health_line(int proc_count) const;
+    std::wstring hardware_profile_tag() const;
 };
 
 SystemSummary query_system_summary();

@@ -3,6 +3,7 @@
 #include "core/win_raii.hpp"
 
 #include <powrprof.h>
+#include <winioctl.h>
 #include <vector>
 
 namespace maxopt {
@@ -107,6 +108,22 @@ void query_timer_resolution(unsigned long& cur_100ns, unsigned long& min_100ns) 
     }
 }
 
+bool detect_system_drive_is_ssd() {
+    UniqueHandle h(CreateFileW(L"\\\\.\\PhysicalDrive0", 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                               nullptr, OPEN_EXISTING, 0, nullptr));
+    if (!h) return true;
+    STORAGE_PROPERTY_QUERY q{};
+    q.PropertyId = StorageDeviceSeekPenaltyProperty;
+    q.QueryType = PropertyStandardQuery;
+    DEVICE_SEEK_PENALTY_DESCRIPTOR desc{};
+    DWORD returned = 0;
+    if (DeviceIoControl(h.h, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof(q),
+                        &desc, sizeof(desc), &returned, nullptr)) {
+        return desc.IncursSeekPenalty == FALSE;
+    }
+    return true;
+}
+
 std::wstring query_active_power_plan_name() {
     GUID* active = nullptr;
     if (PowerGetActiveScheme(nullptr, &active) != ERROR_SUCCESS || !active) {
@@ -140,6 +157,13 @@ std::wstring SystemSummary::health_line(int proc_count) const {
            L"  |  Processes: " + std::to_wstring(proc_count);
 }
 
+std::wstring SystemSummary::hardware_profile_tag() const {
+    std::wstring form = has_battery ? (on_battery ? L"Laptop (Battery)" : L"Laptop (AC)") : L"Desktop";
+    std::wstring ram = low_ram ? L"8 GB Class" : L"16 GB+ RAM";
+    std::wstring drv = has_ssd ? L"SSD/NVMe" : L"HDD";
+    return form + L" | " + ram + L" | " + drv;
+}
+
 SystemSummary query_system_summary() {
     SystemSummary out;
 
@@ -160,6 +184,13 @@ SystemSummary query_system_summary() {
         out.ram_used_mb = (out.ram_total_mb > out.ram_avail_mb) ? (out.ram_total_mb - out.ram_avail_mb) : 0;
         out.ram_load_pct = ms.dwMemoryLoad;
     }
+    out.low_ram = (out.ram_total_mb > 0 && out.ram_total_mb <= 10240ULL);
+    SYSTEM_POWER_STATUS sps{};
+    if (GetSystemPowerStatus(&sps)) {
+        out.has_battery = (sps.BatteryFlag != 128 && sps.BatteryFlag != 255);
+        out.on_battery = (out.has_battery && sps.ACLineStatus == 0);
+    }
+    out.has_ssd = detect_system_drive_is_ssd();
     query_timer_resolution(out.timer_cur_100ns, out.timer_min_100ns);
     out.power_plan_name = query_active_power_plan_name();
 
@@ -182,6 +213,11 @@ void refresh_live_system_metrics(SystemSummary& summary) {
         summary.ram_used_mb = (summary.ram_total_mb > summary.ram_avail_mb)
             ? (summary.ram_total_mb - summary.ram_avail_mb) : 0;
         summary.ram_load_pct = ms.dwMemoryLoad;
+    }
+    SYSTEM_POWER_STATUS sps{};
+    if (GetSystemPowerStatus(&sps)) {
+        summary.has_battery = (sps.BatteryFlag != 128 && sps.BatteryFlag != 255);
+        summary.on_battery = (summary.has_battery && sps.ACLineStatus == 0);
     }
     query_timer_resolution(summary.timer_cur_100ns, summary.timer_min_100ns);
     summary.power_plan_name = query_active_power_plan_name();

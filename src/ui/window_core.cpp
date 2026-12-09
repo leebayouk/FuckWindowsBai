@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cwctype>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 namespace maxopt {
 using namespace ui_detail;
@@ -22,6 +25,7 @@ MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {
     QueryPerformanceCounter(&last_qpc_);
     booster_thumb_ = engine_.game_booster_enabled() ? 1.0f : 0.0f;
     autopurge_thumb_ = engine_.auto_purge_enabled() ? 1.0f : 0.0f;
+    load_ui_settings();
 }
 
 MainWindow::~MainWindow() {
@@ -320,6 +324,40 @@ void MainWindow::restart_pc_now() {
             CloseHandle(pi.hProcess);
         }
     }
+}
+
+namespace {
+std::filesystem::path ui_settings_file_path() {
+    wchar_t* prog_data = nullptr;
+    std::filesystem::path base;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        base = std::filesystem::path(prog_data) / L"FuckWindowsBai";
+        CoTaskMemFree(prog_data);
+    } else {
+        base = std::filesystem::current_path();
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    return base / L"ui_settings.json";
+}
+} // namespace
+
+void MainWindow::load_ui_settings() {
+    std::ifstream in(ui_settings_file_path(), std::ios::binary);
+    if (!in) {
+        theme::apply_accent_preset(0);
+        return;
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    accent_preset_ = logic::parse_accent_preset_json(ss.str());
+    theme::apply_accent_preset(accent_preset_);
+}
+
+void MainWindow::save_ui_settings() const {
+    std::ofstream out(ui_settings_file_path(), std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    out << logic::serialize_accent_preset_json(accent_preset_);
 }
 
 void MainWindow::check_first_run_whats_new() {
@@ -670,6 +708,7 @@ void MainWindow::switch_main_nav(int nav_idx) {
     sub_underline_r_ = -1.0f;
     search_focused_ = false;
     custom_exe_focused_ = false;
+    ping_host_focused_ = false;
     search_query_.clear();
     filter_mode_ = 0;
     request_anim_frame();
@@ -679,6 +718,8 @@ void MainWindow::switch_main_nav(int nav_idx) {
             run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
         } else if (tools_sub_ == 2 && engine_.snapshot_tasks().empty() && !busy_.load()) {
             run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
+        } else if (tools_sub_ == 5 && engine_.snapshot_top_processes().empty() && !busy_.load()) {
+            run_async(L"Scanning top background processes...", [this] { engine_.scan_top_processes(); }, false, -1);
         }
     }
 }
@@ -691,8 +732,9 @@ void MainWindow::switch_sub_tab(int sub_idx) {
         perf_sub_ = sub_idx;
     } else if (selected_nav_ == kNavDebloat && sub_idx >= 0 && sub_idx < 4) {
         debloat_sub_ = sub_idx;
-    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 5) {
+    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 6) {
         custom_exe_focused_ = false;
+        ping_host_focused_ = false;
         tools_sub_ = sub_idx;
         if (tools_sub_ == 1 && engine_.snapshot_appx().empty() && !busy_.load()) {
             run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
@@ -830,14 +872,16 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
-                if (custom_exe_focused_) {
+                if (custom_exe_focused_ || ping_host_focused_) {
                     custom_exe_focused_ = false;
+                    ping_host_focused_ = false;
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
                 if (search_focused_ || !search_query_.empty() || filter_mode_ != 0) {
                     search_focused_ = false;
             custom_exe_focused_ = false;
+            ping_host_focused_ = false;
                     search_query_.clear();
                     filter_mode_ = 0;
                     reset_scroll_immediate();
@@ -918,6 +962,21 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         if (!custom_exe_input_.empty()) custom_exe_input_.pop_back();
                     } else if (ch >= 32 && ch < 127 && custom_exe_input_.size() < 48) {
                         custom_exe_input_.push_back(ch);
+                    }
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (ping_host_focused_) {
+                    if (ch == L'\r') {
+                        ping_host_focused_ = false;
+                        std::wstring host = ping_host_input_;
+                        if (!host.empty() && !busy_.load()) {
+                            run_async(L"Pinging " + host + L"...", [this, host] {
+                                engine_.run_ping_monitor(L"Custom", host);
+                            });
+                        }
+                    } else if (ch == L'\b') {
+                        if (!ping_host_input_.empty()) ping_host_input_.pop_back();
+                    } else if (ch >= 33 && ch < 127 && ping_host_input_.size() < 48) {
+                        ping_host_input_.push_back(ch);
                     }
                     InvalidateRect(hwnd_, nullptr, FALSE);
                 } else if (search_focused_) {
@@ -1290,6 +1349,55 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     int flag = h.param % 4;
                     auto r = engine_.toggle_custom_game_profile_flag(pidx, flag);
                     show_toast(r.message, r.ok ? 1 : 3);
+                } else if (h.kind == 55) {
+                    accent_preset_ = std::clamp(h.param, 0, 3);
+                    theme::apply_accent_preset(accent_preset_);
+                    save_ui_settings();
+                    show_toast(std::wstring(L"Accent color set to ") + theme::accent_preset_name(accent_preset_), 1);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (h.kind == 56) {
+                    bool nv = !engine_.idle_maint_enabled();
+                    engine_.set_idle_maint(nv);
+                    show_toast(nv ? L"Idle Maintenance enabled (5m+ idle standby & temp cleanup)" : L"Idle Maintenance disabled", nv ? 1 : 0);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (h.kind == 57) {
+                    run_async(L"Cleaning GPU shader caches & crash dumps...", [this] {
+                        engine_.run_shader_cache_clean();
+                    });
+                } else if (h.kind == 58) {
+                    int idx = std::clamp(h.param, 0, 3);
+                    std::wstring lbl = kPingPresets[idx].label;
+                    std::wstring host = kPingPresets[idx].host;
+                    ping_host_input_ = host;
+                    run_async(L"Pinging " + lbl + L" (" + host + L")...", [this, lbl, host] {
+                        engine_.run_ping_monitor(lbl, host);
+                    });
+                } else if (h.kind == 59) {
+                    ping_host_focused_ = true;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (h.kind == 60) {
+                    std::wstring host = ping_host_input_;
+                    if (host.empty()) {
+                        show_toast(L"Enter an IP address or hostname to ping", 2);
+                    } else {
+                        run_async(L"Pinging " + host + L"...", [this, host] {
+                            engine_.run_ping_monitor(L"Custom", host);
+                        });
+                    }
+                } else if (h.kind == 61) {
+                    run_async(L"Scanning top background processes...", [this] {
+                        engine_.scan_top_processes();
+                    }, false, -1);
+                } else if (h.kind == 62) {
+                    int idx = h.param;
+                    run_async(L"Lowering background process priority...", [this, idx] {
+                        engine_.lower_process_priority(static_cast<size_t>(idx));
+                    });
+                } else if (h.kind == 63) {
+                    int idx = h.param;
+                    run_async(L"Ending background process...", [this, idx] {
+                        engine_.kill_background_process(static_cast<size_t>(idx));
+                    });
                 }
                 return 0;
             }

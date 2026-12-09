@@ -16,6 +16,24 @@ using FnNtSetSystemInformation = LONG(NTAPI*)(ULONG, PVOID, ULONG);
 constexpr ULONG kSystemMemoryListInformation = 80;
 constexpr ULONG kMemoryPurgeStandbyList = 4;
 constexpr unsigned long long kAutoPurgeThresholdMb = 2048ULL;
+constexpr DWORD kIdleMaintThresholdMs = 5UL * 60UL * 1000UL; // 5 minutes idle
+
+size_t clean_stale_user_temp_files() {
+    wchar_t tmp[MAX_PATH]{};
+    if (GetTempPathW(MAX_PATH, tmp) == 0) return 0;
+    std::error_code ec;
+    size_t removed = 0;
+    auto cutoff = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+    for (const auto& entry : std::filesystem::directory_iterator(tmp, std::filesystem::directory_options::skip_permission_denied, ec)) {
+        std::error_code fec;
+        if (!entry.is_regular_file(fec)) continue;
+        auto lwt = entry.last_write_time(fec);
+        if (!fec && lwt < cutoff && std::filesystem::remove(entry.path(), fec)) {
+            ++removed;
+        }
+    }
+    return removed;
+}
 
 std::filesystem::path custom_profiles_path() {
     wchar_t* prog_data = nullptr;
@@ -144,6 +162,10 @@ void GameBooster::set_auto_purge_enabled(bool enabled) {
     auto_purge_enabled_.store(enabled);
 }
 
+void GameBooster::set_idle_maint_enabled(bool enabled) {
+    idle_maint_enabled_.store(enabled);
+}
+
 std::wstring GameBooster::active_game() const {
     std::lock_guard lock(mtx_);
     return active_game_;
@@ -244,6 +266,7 @@ void GameBooster::restore_background_apps() {
 
 void GameBooster::loop() {
     auto last_auto_purge = std::chrono::steady_clock::now() - std::chrono::seconds(120);
+    auto last_idle_maint = std::chrono::steady_clock::now() - std::chrono::minutes(20);
     bool was_boosting = false;
 
     while (!stop_.load()) {
@@ -335,6 +358,26 @@ void GameBooster::loop() {
                             if (on_log_) {
                                 on_log_(L"Auto-Purge triggered (<2 GB free): reclaimed +" + std::to_wstring(freed) + L" MB");
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (idle_maint_enabled_.load() && !was_boosting) {
+            auto now = std::chrono::steady_clock::now();
+            if (now - last_idle_maint >= std::chrono::minutes(15)) {
+                LASTINPUTINFO lii{sizeof(lii), 0};
+                if (GetLastInputInfo(&lii)) {
+                    DWORD idle_ms = GetTickCount() - lii.dwTime;
+                    if (idle_ms >= kIdleMaintThresholdMs) {
+                        long long freed = 0;
+                        purge_standby_now(freed);
+                        size_t tmp_rm = clean_stale_user_temp_files();
+                        last_idle_maint = now;
+                        if (on_log_) {
+                            on_log_(L"Idle Maintenance (5m+ idle): purged +" + std::to_wstring(freed) +
+                                    L" MB standby, removed " + std::to_wstring(tmp_rm) + L" stale temp files");
                         }
                     }
                 }

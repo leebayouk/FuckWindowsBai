@@ -45,7 +45,10 @@ private:
         // 43=troubleshoot_run, 44=open_rstrui, 45=dismiss_toast, 46=reapply_drifted,
         // 47=refresh_health, 48=drift_pill,
         // 49=custom_exe_input, 50=custom_exe_browse, 51=custom_new_flag,
-        // 52=custom_profile_add, 53=custom_profile_remove, 54=custom_profile_toggle_flag
+        // 52=custom_profile_add, 53=custom_profile_remove, 54=custom_profile_toggle_flag,
+        // 55=accent_preset, 56=toggle_idle_maint, 57=clean_shader_cache,
+        // 58=ping_preset, 59=ping_host_input, 60=ping_run_custom,
+        // 61=proc_refresh, 62=proc_lower_prio, 63=proc_kill
         int param = 0;
     };
 
@@ -83,6 +86,8 @@ private:
     std::wstring pick_game_exe_file();
     void restart_pc_now();
     void check_first_run_whats_new();
+    void load_ui_settings();
+    void save_ui_settings() const;
     void switch_main_nav(int nav_idx);
     void switch_sub_tab(int sub_idx);
     void show_toast(const std::wstring& msg, int kind);
@@ -106,7 +111,7 @@ private:
     int selected_nav_ = 0;    // 0=Performance, 1=Debloat, 2=Live Tools, 3=Profiles & Backups
     int perf_sub_ = 0;        // 0=CPU & Kernel, 1=GPU & Input, 2=Network, 3=Memory & Storage
     int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates, 3=Daily Apps
-    int tools_sub_ = 0;       // 0=Startup, 1=AppX, 2=Tasks, 3=Troubleshooter, 4=Game Profiles
+    int tools_sub_ = 0;       // 0=Startup, 1=AppX, 2=Tasks, 3=Repairs, 4=Profiles, 5=Monitor
     int filter_mode_ = 0;     // 0=All, 1=Changed, 2=Default, 3=Reboot, 4=Optional
     std::wstring search_query_;
     bool search_focused_ = false;
@@ -117,6 +122,11 @@ private:
     bool custom_new_high_prio_ = false;
     bool custom_new_purge_ = true;
     bool custom_new_throttle_ = true;
+
+    // Accent color preset & Live Ping Monitor inline input state
+    int accent_preset_ = 0;
+    std::wstring ping_host_input_ = L"1.1.1.1";
+    bool ping_host_focused_ = false;
 
     float scroll_y_ = 0.0f;
     float target_scroll_y_ = 0.0f;

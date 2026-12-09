@@ -386,13 +386,25 @@ TweakResult OptimizerEngine::apply_all() {
     std::wstring rp_status;
     snap_.create_restore_point(L"FuckWindowsBai Max Safe Preset", rp_status);
 
+    bool on_bat = false;
+    bool low_ram = false;
+    {
+        std::lock_guard lock(mtx_);
+        on_bat = sys_info_.on_battery;
+        low_ram = sys_info_.low_ram;
+    }
     size_t ok = 0;
     size_t total_rec = 0;
     size_t skipped_opt = 0;
+    size_t skipped_hw = 0;
     bool reboot = false;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->is_optional()) {
             ++skipped_opt;
+            continue;
+        }
+        if (logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram)) {
+            ++skipped_hw;
             continue;
         }
         ++total_rec;
@@ -404,9 +416,10 @@ TweakResult OptimizerEngine::apply_all() {
     snap_.save_to_disk(path);
     inspect_all();
 
-    std::wstring msg = L"Applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total_rec) +
-                       L" recommended Safe tweaks (" + std::to_wstring(skipped_opt) +
-                       L" optional skipped)" + (reboot ? L" - Reboot recommended" : L"");
+    std::wstring msg = L"Smart Preset: applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total_rec) +
+                       L" Safe tweaks (" + std::to_wstring(skipped_opt) + L" optional" +
+                       (skipped_hw > 0 ? (L", " + std::to_wstring(skipped_hw) + L" hardware-guarded") : L"") +
+                       L" skipped)" + (reboot ? L" - Reboot recommended" : L"");
     set_log(msg);
     return {ok > 0, reboot, msg};
 }
@@ -871,6 +884,91 @@ TweakResult OptimizerEngine::reapply_drifted() {
                        L" drifted tweak(s)" + (reboot ? L" (reboot recommended)" : L"");
     set_log(msg);
     return {ok > 0, reboot, msg};
+}
+
+
+void OptimizerEngine::set_idle_maint(bool enabled) {
+    booster_.set_idle_maint_enabled(enabled);
+    set_log(enabled
+        ? L"Idle Maintenance enabled (purges standby RAM & stale temp files after 5m idle)"
+        : L"Idle Maintenance disabled");
+}
+
+TweakResult OptimizerEngine::run_shader_cache_clean() {
+    auto sum = clean_gpu_shader_caches_and_dumps();
+    {
+        std::lock_guard lock(mtx_);
+        last_shader_clean_ = sum.message;
+    }
+    set_log(sum.message);
+    return {true, false, sum.message};
+}
+
+std::wstring OptimizerEngine::last_shader_clean_summary() const {
+    std::lock_guard lock(mtx_);
+    return last_shader_clean_;
+}
+
+void OptimizerEngine::scan_top_processes() {
+    auto scanned = scan_top_background_processes(15);
+    int pc = query_process_count();
+    {
+        std::lock_guard lock(mtx_);
+        top_procs_ = std::move(scanned);
+        proc_count_ = pc;
+    }
+    set_log(L"Scanned top " + std::to_wstring(snapshot_top_processes().size()) + L" background processes by RAM");
+}
+
+std::vector<ProcessInspectItem> OptimizerEngine::snapshot_top_processes() const {
+    std::lock_guard lock(mtx_);
+    return top_procs_;
+}
+
+TweakResult OptimizerEngine::lower_process_priority(size_t index) {
+    ProcessInspectItem target;
+    {
+        std::lock_guard lock(mtx_);
+        if (index >= top_procs_.size()) return {false, false, L"Process index out of range"};
+        target = top_procs_[index];
+    }
+    std::wstring msg;
+    bool ok = lower_background_process_priority(target.pid, target.name, msg);
+    if (ok) scan_top_processes();
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::kill_background_process(size_t index) {
+    ProcessInspectItem target;
+    {
+        std::lock_guard lock(mtx_);
+        if (index >= top_procs_.size()) return {false, false, L"Process index out of range"};
+        target = top_procs_[index];
+    }
+    std::wstring msg;
+    bool ok = terminate_background_process(target.pid, target.name, msg);
+    if (ok) {
+        Sleep(150);
+        scan_top_processes();
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::run_ping_monitor(const std::wstring& label, const std::wstring& host) {
+    auto res = run_live_ping_probe(label, host, 4);
+    {
+        std::lock_guard lock(mtx_);
+        last_ping_ = res;
+    }
+    set_log(res.summary_line);
+    return {res.stats.received > 0, false, res.summary_line};
+}
+
+PingMonitorResult OptimizerEngine::last_ping_result() const {
+    std::lock_guard lock(mtx_);
+    return last_ping_;
 }
 
 } // namespace maxopt
