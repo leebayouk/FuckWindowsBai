@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.6.0",
+            L"D3D11 DXGI Flip-Model, Smooth Animations, Drift Detector & Live Metrics",
+            {
+                L"Upgraded rendering to D3D11 + DXGI 1.2 Flip-Model with VSync QPC timing, smooth scrolling, sliding nav/tab bars, hover fades, modal scale-in, and Up/Down/Enter/Space keyboard navigation.",
+                L"Added Tweak Drift Detector (post-Windows-Update recovery) with a top-bar amber Drift pill and one-click Re-Apply Drifted button in Profiles & Backups.",
+                L"Added Live System Health readout (timer resolution, free RAM, active power plan, process count) and 10 Per-Game Auto-Profiles in Game Booster."
+            }
+        },
+        {
             L"v2.5.5",
             L"Dark Slate UI Redesign, VALORANT VAN -81 Fix & Bundled Preview",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Updated all applied states (tweak cards, badges, buttons, category apply, Safe Preset bar, and live toggles) to clear green indicators.",
                 L"Refreshed GitHub README presentation with feature tables, quick-start guide, keyboard shortcuts, and UI preview.",
                 L"Retains all v2.5.3 rate-limit-free updater, grayscale text smoothing, z-order, thread-safety, and Win32 fixes."
-            }
-        },
-        {
-            L"v2.5.3",
-            L"Rate-Limit-Free Updater, Calm Monochrome UI & Stability Fixes",
-            {
-                L"Added GitHub /releases/latest redirect fallback when api.github.com hits HTTP 403/429 rate limits, and fixed HTTP errors showing as red ERROR toasts.",
-                L"Redesigned UI with smooth grayscale text antialiasing and a calm monochrome slate palette reserving amber/red strictly for warnings and errors.",
-                L"Fixed search clear 'x' and toast click z-order, Esc filter reset, update overlay input lock, thread-safe live scans, REG_EXPAND_SZ backups, and driver labels."
             }
         }
     }};

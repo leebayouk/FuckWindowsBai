@@ -3,6 +3,7 @@
 #include "core/pure_logic.hpp"
 #include <shlobj.h>
 #include <filesystem>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include "tweaks/power_tweak.hpp"
@@ -268,6 +269,7 @@ OptimizerEngine::OptimizerEngine()
         views_[i].is_optional = tweaks_[i]->is_optional();
     }
     proc_count_ = query_process_count();
+    load_baseline_ids();
 }
 
 void OptimizerEngine::inspect_all() {
@@ -290,6 +292,7 @@ void OptimizerEngine::inspect_all() {
     startup_ = std::move(scanned_startup);
     proc_count_ = pc;
     sys_info_ = std::move(scanned_sys);
+    recompute_drift_locked();
 }
 
 std::vector<TweakView> OptimizerEngine::snapshot_views() const {
@@ -325,6 +328,17 @@ TweakResult OptimizerEngine::create_snapshot() {
     return {true, false, msg};
 }
 
+namespace {
+std::string wide_id_to_utf8(const std::wstring& w) {
+    if (w.empty()) return {};
+    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    if (sz <= 0) return {};
+    std::string out(static_cast<size_t>(sz), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
+    return out;
+}
+} // namespace
+
 TweakResult OptimizerEngine::apply_one(size_t index) {
     if (index >= tweaks_.size()) return {false, false, L"Invalid tweak index"};
     auto res = tweaks_[index]->apply(snap_);
@@ -341,6 +355,8 @@ TweakResult OptimizerEngine::apply_one(size_t index) {
         views_[index].detail = detail;
         proc_count_ = pc;
         last_log_ = log_msg;
+        if (res.ok) record_baseline_applied(wide_id_to_utf8(views_[index].id));
+        recompute_drift_locked();
     }
     log_.append(log_msg);
     return res;
@@ -359,6 +375,8 @@ TweakResult OptimizerEngine::revert_one(size_t index) {
         views_[index].detail = detail;
         proc_count_ = pc;
         last_log_ = log_msg;
+        if (res.ok) record_baseline_reverted(wide_id_to_utf8(views_[index].id));
+        recompute_drift_locked();
     }
     log_.append(log_msg);
     return res;
@@ -379,7 +397,7 @@ TweakResult OptimizerEngine::apply_all() {
         }
         ++total_rec;
         auto r = tweaks_[i]->apply(snap_);
-        if (r.ok) ++ok;
+        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id())); }
         if (r.reboot_needed) reboot = true;
     }
     std::wstring path;
@@ -396,7 +414,7 @@ TweakResult OptimizerEngine::apply_all() {
 TweakResult OptimizerEngine::revert_all() {
     size_t ok = 0;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
-        if (tweaks_[i]->revert(snap_).ok) ++ok;
+        if (tweaks_[i]->revert(snap_).ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id())); }
     }
     inspect_all();
     std::wstring msg = L"Reverted " + std::to_wstring(ok) + L" tweak module(s) from snapshot";
@@ -417,7 +435,7 @@ TweakResult OptimizerEngine::apply_category(Category cat) {
         }
         ++total_rec;
         auto r = tweaks_[i]->apply(snap_);
-        if (r.ok) ++ok;
+        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id())); }
         if (r.reboot_needed) reboot = true;
     }
     std::wstring path;
@@ -438,7 +456,7 @@ TweakResult OptimizerEngine::revert_category(Category cat) {
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->category() != cat) continue;
         auto r = tweaks_[i]->revert(snap_);
-        if (r.ok) ++ok;
+        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id())); }
         if (r.reboot_needed) reboot = true;
     }
     inspect_all();
@@ -693,6 +711,126 @@ TweakResult OptimizerEngine::open_windows_restore_ui() {
     TweakResult res = Troubleshooter::launch_system_restore_ui();
     set_log(res.message);
     return res;
+}
+
+
+namespace {
+std::filesystem::path baseline_file_path() {
+    wchar_t* prog_data = nullptr;
+    std::filesystem::path base;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        base = std::filesystem::path(prog_data) / L"FuckWindowsBai";
+        CoTaskMemFree(prog_data);
+    } else {
+        base = std::filesystem::current_path();
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    return base / L"applied_baseline.json";
+}
+} // namespace
+
+void OptimizerEngine::load_baseline_ids() {
+    std::ifstream in(baseline_file_path(), std::ios::binary);
+    if (!in) return;
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    auto ids = logic::parse_profile_json(ss.str());
+    std::lock_guard lock(mtx_);
+    baseline_ids_ = std::move(ids);
+}
+
+void OptimizerEngine::save_baseline_ids() const {
+    std::ofstream out(baseline_file_path(), std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    out << logic::serialize_profile_json(baseline_ids_);
+}
+
+void OptimizerEngine::record_baseline_applied(const std::string& id) {
+    if (id.empty()) return;
+    if (std::find(baseline_ids_.begin(), baseline_ids_.end(), id) == baseline_ids_.end()) {
+        baseline_ids_.push_back(id);
+        save_baseline_ids();
+    }
+}
+
+void OptimizerEngine::record_baseline_reverted(const std::string& id) {
+    auto it = std::find(baseline_ids_.begin(), baseline_ids_.end(), id);
+    if (it != baseline_ids_.end()) {
+        baseline_ids_.erase(it);
+        save_baseline_ids();
+    }
+}
+
+void OptimizerEngine::recompute_drift_locked() {
+    std::vector<std::pair<std::string, bool>> live;
+    live.reserve(views_.size());
+    for (const auto& tv : views_) {
+        bool applied = (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded);
+        live.emplace_back(wide_id_to_utf8(tv.id), applied);
+    }
+    drifted_ids_ = logic::compute_drifted_tweak_ids(baseline_ids_, live);
+}
+
+void OptimizerEngine::refresh_health() {
+    int pc = query_process_count();
+    SystemSummary scanned = query_system_summary();
+    {
+        std::lock_guard lock(mtx_);
+        proc_count_ = pc;
+        sys_info_ = std::move(scanned);
+    }
+    set_log(L"Live system health refreshed");
+}
+
+size_t OptimizerEngine::drifted_count() const {
+    std::lock_guard lock(mtx_);
+    return drifted_ids_.size();
+}
+
+std::vector<std::wstring> OptimizerEngine::drifted_names() const {
+    std::lock_guard lock(mtx_);
+    std::vector<std::wstring> out;
+    for (const auto& did : drifted_ids_) {
+        for (const auto& tv : views_) {
+            if (wide_id_to_utf8(tv.id) == did) {
+                out.push_back(tv.name);
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+TweakResult OptimizerEngine::reapply_drifted() {
+    std::vector<std::string> targets;
+    {
+        std::lock_guard lock(mtx_);
+        targets = drifted_ids_;
+    }
+    if (targets.empty()) {
+        std::wstring msg = L"No drifted tweaks detected";
+        set_log(msg);
+        return {true, false, msg};
+    }
+
+    size_t ok = 0;
+    bool reboot = false;
+    for (size_t i = 0; i < tweaks_.size(); ++i) {
+        std::string tid = wide_id_to_utf8(tweaks_[i]->id());
+        if (std::find(targets.begin(), targets.end(), tid) == targets.end()) continue;
+        auto r = tweaks_[i]->apply(snap_);
+        if (r.ok) ++ok;
+        if (r.reboot_needed) reboot = true;
+    }
+    std::wstring path;
+    snap_.save_to_disk(path);
+    inspect_all();
+
+    std::wstring msg = L"Re-applied " + std::to_wstring(ok) + L"/" + std::to_wstring(targets.size()) +
+                       L" drifted tweak(s)" + (reboot ? L" (reboot recommended)" : L"");
+    set_log(msg);
+    return {ok > 0, reboot, msg};
 }
 
 } // namespace maxopt

@@ -23,7 +23,7 @@
 
 Most Windows "optimizers" are either opaque batch scripts with no undo button or heavy web-wrapped apps that hog RAM themselves. **FuckWindowsBai** is a single, standalone native C++20 Direct2D executable built for competitive gamers who want lower latency, higher 1% lows, fewer background processes, and instant recovery if anything ever needs to be rolled back.
 
-- **Lightweight Native UI:** Hardware-accelerated Direct2D + DirectWrite interface with smooth grayscale text, green applied indicators, and amber/red reserved strictly for warnings and errors.
+- **Lightweight Native UI:** Hardware-accelerated D3D11 + DXGI 1.2 Flip-Model Direct2D interface with VSync QPC animations (smooth scroll, hover fades, modal scale-in), zero idle CPU, and green/amber/red status indicators.
 - **57 Targeted Modules + Live Tools:** Covers CPU scheduling, GPU vendor-specific latency (auto-filtered via live PCI detection for NVIDIA or AMD), NIC/TCP tuning, RAM/storage I/O, Windows debloating, and Daily Apps (Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic).
 - **14 One-Click Troubleshooter Repairs:** Instantly restore Snip & Sketch (`Win+Shift+S`), Discord/Steam/Spotify video playback, Microsoft Store/Xbox, audio, network/Winsock, Windows Update, GPU/MPO/HAGS, USB power, Defender, or VALORANT `VAN -81` / Riot Vanguard (`vgc`).
 - **Full Snapshot & Rollback:** Every registry value, service start type, and app config is snapshotted before modification, with Windows System Restore Point creation and JSON profile export/import.
@@ -37,8 +37,8 @@ Most Windows "optimizers" are either opaque batch scripts with no undo button or
 | :--- | :---: | :--- |
 | **Performance** | `Ctrl+1` | **CPU & Kernel** (Power Plan, Boost Ramp, MMCSS, Timer Resolution, BCD, IFEO) · **GPU & Input** (Live PCI NVIDIA/AMD tuning, MSI Mode, Input Latency, Audio/USB) · **Network** (NIC Offloads, TCP/QoS, AFD/NDU, DNS Benchmark) · **Memory & Storage** (Standby Purge, Compression, NVMe Sleep Off, Temp Cleanup) |
 | **Debloat** | `Ctrl+2` | **MS Apps & Shell** (Telemetry, Copilot, Ads, Visuals, Explorer) · **Services & Tasks** (Ultra Process Strip, Scheduled Tasks, WER/ETW, 3-stage Access-Denied service fallback) · **Defender & Updates** (Optional manual controls) · **Daily Apps** (Discord Clean Exit, Steam WebHelper, Chromium Policies, Spotify, Riot/Epic, App Cache Cleaner) |
-| **Live Tools** | `Ctrl+3` | **Live Background Guard** (Game Booster & Auto-Purge RAM) · **Startup Manager** · **AppX Browser** · **Task Manager** · **Troubleshooter** (14 one-click repairs + System Restore) |
-| **Profiles & Backups** | `Ctrl+4` | Hardware telemetry strip, **Safe Gaming Optimization** progress bar, **Apply Safe Preset**, **Revert All**, **Audit Changed**, JSON Profile Export/Import, System Restore Point, and Session Log |
+| **Live Tools** | `Ctrl+3` | **Live Background Guard & 10 Per-Game Auto-Profiles** + **Live System Health Readout** (Timer Resolution, Free RAM, Power Plan) · **Startup Manager** · **AppX Browser** · **Task Manager** · **Troubleshooter** (14 one-click repairs + System Restore) |
+| **Profiles & Backups** | `Ctrl+4` | Hardware telemetry strip, **Safe Gaming Optimization** progress bar, **Apply Safe Preset**, **Revert All**, **Audit Changed**, **Tweak Drift Detector** (post-Windows-Update recovery + top-bar Drift pill), JSON Profile Export/Import, System Restore Point, and Session Log |
 
 ### Keyboard Shortcuts
 
@@ -46,13 +46,14 @@ Most Windows "optimizers" are either opaque batch scripts with no undo button or
 | :---: | :--- |
 | `Ctrl+1` – `Ctrl+4` | Switch between **Performance**, **Debloat**, **Live Tools**, and **Profiles & Backups** |
 | `Ctrl+F` | Focus global top-bar search across all 57 modules |
+| `Up` / `Down` / `Enter` / `Space` | Navigate visible tweak cards, apply focused tweak, or open its `?` guide |
 | `Esc` | Clear search/filter view or close any open modal |
 
 ---
 
 ## Quick Start
 
-1. Download **`FuckWindowsBai-v2.5.5-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
+1. Download **`FuckWindowsBai-v2.6.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
 2. Extract `FuckWindowsBai.exe` to any folder and run it (Administrator elevation is requested automatically).
 3. *(Recommended)* Open **Profiles & Backups (`Ctrl+4`)** and click **Create Restore Point**.
 4. Click **Apply Safe Preset** or tune individual categories under **Performance** and **Debloat**. Click **`?`** on any card for a full 4-section guide (What It Does, When Enabled, When Disabled, Safety & Vanguard).

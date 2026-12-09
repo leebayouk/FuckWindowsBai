@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cctype>
 #include <cwctype>
@@ -738,6 +739,9 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 43: return L"Runs this targeted one-click repair command and refreshes system tweak states.";
         case 44: return L"Opens Windows System Restore (rstrui.exe) so you can roll back to any saved Restore Point.";
         case 45: return L"Click to dismiss notification.";
+        case 46: return L"Re-applies tweaks that Windows Update or system resets silently reverted from your baseline.";
+        case 47: return L"Refreshes live timer resolution, free RAM, active power plan, and process count.";
+        case 48: return L"Windows Update or system reset reverted applied tweak(s). Click to review and re-apply in Profiles & Backups.";
         default: return {};
     }
 }
@@ -832,6 +836,113 @@ inline int find_topmost_hit_index(const std::vector<RectF>& rects, float x, floa
         }
     }
     return -1;
+}
+
+
+// Frame-rate-independent exponential smoothing (identical feel at 60 Hz, 144 Hz, 165 Hz, 240 Hz)
+inline float exp_smooth(float current, float target, float speed, float dt_sec, float snap_eps = 0.25f) {
+    float diff = target - current;
+    if (std::fabs(diff) <= snap_eps) return target;
+    float dt = std::clamp(dt_sec, 0.0f, 0.05f);
+    float alpha = 1.0f - std::exp(-speed * dt);
+    float next = current + diff * alpha;
+    return (std::fabs(target - next) <= snap_eps) ? target : next;
+}
+
+// Snaps a DIP coordinate to the nearest whole physical pixel for crisp 1px borders and text
+inline float snap_px(float dip, float dpi) {
+    float scale = (dpi > 0.0f) ? (dpi / 96.0f) : 1.0f;
+    return std::round(dip * scale) / scale;
+}
+
+
+inline float lerp_float(float a, float b, float t) {
+    float c = std::clamp(t, 0.0f, 1.0f);
+    return a + (b - a) * c;
+}
+
+
+// 1. Tweak Drift Detector: returns baseline tweak IDs that are no longer applied on the live system
+inline std::vector<std::string> compute_drifted_tweak_ids(
+    const std::vector<std::string>& baseline_ids,
+    const std::vector<std::pair<std::string, bool>>& live_states) {
+    std::vector<std::string> drifted;
+    for (const auto& bid : baseline_ids) {
+        if (bid.empty()) continue;
+        bool found_live = false;
+        bool is_applied = false;
+        for (const auto& [lid, applied] : live_states) {
+            if (lid == bid) {
+                found_live = true;
+                is_applied = applied;
+                break;
+            }
+        }
+        if (found_live && !is_applied) {
+            drifted.push_back(bid);
+        }
+    }
+    return drifted;
+}
+
+// 2. Live Timer Resolution formatter (NtQueryTimerResolution 100-ns ticks -> "0.50 ms")
+inline std::wstring format_timer_ms(unsigned long hundred_ns) {
+    if (hundred_ns == 0) return L"N/A";
+    double ms = static_cast<double>(hundred_ns) / 10000.0;
+    unsigned long rounded_hundredths = static_cast<unsigned long>(std::round(ms * 100.0));
+    unsigned long whole = rounded_hundredths / 100UL;
+    unsigned long frac = rounded_hundredths % 100UL;
+    std::wstring fstr = (frac < 10UL ? L"0" : L"") + std::to_wstring(frac);
+    return std::to_wstring(whole) + L"." + fstr + L" ms";
+}
+
+// 3. Per-Game Auto-Profiles (anti-cheat-safe defaults: never elevates Vanguard/EAC/Ricochet process handles)
+struct GameAutoProfile {
+    std::wstring_view exe_name;
+    std::wstring_view display_name;
+    bool high_priority;
+    bool purge_standby;
+    bool throttle_bg;
+    std::wstring_view summary;
+};
+
+inline std::optional<GameAutoProfile> lookup_game_auto_profile(std::wstring_view exe) {
+    static constexpr GameAutoProfile kProfiles[] = {
+        {L"VALORANT-Win64-Shipping.exe",      L"VALORANT",         false, true, true, L"Vanguard-Safe: Standby Purge + BG Throttle"},
+        {L"League of Legends.exe",            L"League of Legends",false, true, true, L"Vanguard-Safe: Standby Purge + BG Throttle"},
+        {L"cs2.exe",                          L"Counter-Strike 2", true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
+        {L"GeometryDash.exe",                 L"Geometry Dash",    true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
+        {L"FortniteClient-Win64-Shipping.exe",L"Fortnite",         false, true, true, L"EAC-Safe: Standby Purge + BG Throttle"},
+        {L"r5apex.exe",                       L"Apex Legends",     false, true, true, L"EAC-Safe: Standby Purge + BG Throttle"},
+        {L"Overwatch.exe",                    L"Overwatch 2",      true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
+        {L"dota2.exe",                        L"Dota 2",           true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
+        {L"RocketLeague.exe",                 L"Rocket League",    true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
+        {L"cod.exe",                          L"Call of Duty",     false, true, true, L"Ricochet-Safe: Standby Purge + BG Throttle"}
+    };
+    for (const auto& p : kProfiles) {
+        if (iequals_wide(exe, p.exe_name)) return p;
+    }
+    if (is_competitive_game_exe(exe)) {
+        return GameAutoProfile{exe, exe, false, true, true, L"Standby Purge + BG Throttle"};
+    }
+    return std::nullopt;
+}
+
+// 4. Keyboard navigation helper: moves selection up (-1) or down (+1) through visible tweak indices
+inline int step_list_selection(const std::vector<int>& visible_ids, int current_id, int delta) {
+    if (visible_ids.empty()) return -1;
+    int pos = -1;
+    for (size_t i = 0; i < visible_ids.size(); ++i) {
+        if (visible_ids[i] == current_id) {
+            pos = static_cast<int>(i);
+            break;
+        }
+    }
+    if (pos < 0) {
+        return (delta >= 0) ? visible_ids.front() : visible_ids.back();
+    }
+    int next = std::clamp(pos + delta, 0, static_cast<int>(visible_ids.size()) - 1);
+    return visible_ids[static_cast<size_t>(next)];
 }
 
 } // namespace maxopt::logic

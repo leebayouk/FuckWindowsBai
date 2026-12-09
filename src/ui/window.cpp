@@ -38,9 +38,6 @@ constexpr float kRebootH = 34.0f;
 constexpr float kMinWinW = 1040.0f;
 constexpr float kMinWinH = 620.0f;
 
-constexpr UINT_PTR kAnimTimerId = 1;
-constexpr UINT kAnimIntervalMs = 16;
-
 constexpr int kNavCount    = 4;
 constexpr int kNavPerf     = 0;
 constexpr int kNavDebloat  = 1;
@@ -80,9 +77,27 @@ const wchar_t* kFilterLabels[5] = {L"All", L"Changed", L"Default", L"Reboot", L"
 bool pt_in_rect(D2D1_POINT_2F p, const D2D1_RECT_F& r) {
     return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
 }
+
+uint64_t make_hit_key(int kind, int param) {
+    return (static_cast<uint64_t>(static_cast<uint32_t>(kind)) << 32) |
+           static_cast<uint64_t>(static_cast<uint32_t>(param));
+}
+
+D2D1_COLOR_F lerp_color(D2D1_COLOR_F a, D2D1_COLOR_F b, float t) {
+    return D2D1::ColorF(
+        logic::lerp_float(a.r, b.r, t),
+        logic::lerp_float(a.g, b.g, t),
+        logic::lerp_float(a.b, b.b, t),
+        logic::lerp_float(a.a, b.a, t));
+}
 } // namespace
 
-MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {}
+MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {
+    QueryPerformanceFrequency(&qpc_freq_);
+    QueryPerformanceCounter(&last_qpc_);
+    booster_thumb_ = engine_.game_booster_enabled() ? 1.0f : 0.0f;
+    autopurge_thumb_ = engine_.auto_purge_enabled() ? 1.0f : 0.0f;
+}
 
 MainWindow::~MainWindow() {
     closing_.store(true);
@@ -92,7 +107,8 @@ MainWindow::~MainWindow() {
 }
 
 bool MainWindow::init_d2d() {
-    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, d2d_factory_.put()))) return false;
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1),
+                                 nullptr, reinterpret_cast<void**>(d2d_factory_.put())))) return false;
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
                                    reinterpret_cast<IUnknown**>(dw_factory_.put())))) return false;
 
@@ -122,7 +138,12 @@ bool MainWindow::init_d2d() {
 void MainWindow::discard_device_resources() {
     logo_bmp_.reset();
     brush_.reset();
+    if (rt_) rt_->SetTarget(nullptr);
+    backbuffer_bmp_.reset();
+    swap_chain_.reset();
     rt_.reset();
+    d2d_device_.reset();
+    d3d_device_.reset();
 }
 
 void MainWindow::load_logo_bitmap() {
@@ -153,21 +174,107 @@ void MainWindow::load_logo_bitmap() {
     rt_->CreateBitmapFromWicBitmap(conv.ptr, nullptr, logo_bmp_.put());
 }
 
-bool MainWindow::ensure_render_target() {
-    if (rt_ && brush_) return true;
-    discard_device_resources();
-    RECT rc{};
-    GetClientRect(hwnd_, &rc);
-    D2D1_SIZE_U sz = D2D1::SizeU(
-        std::max<UINT>(1, static_cast<UINT>(rc.right - rc.left)),
-        std::max<UINT>(1, static_cast<UINT>(rc.bottom - rc.top)));
-    HRESULT hr = d2d_factory_->CreateHwndRenderTarget(
-        D2D1::RenderTargetProperties(),
-        D2D1::HwndRenderTargetProperties(hwnd_, sz),
-        rt_.put());
-    if (FAILED(hr) || !rt_) return false;
+bool MainWindow::create_swapchain_bitmap() {
+    if (!rt_ || !swap_chain_) return false;
+    rt_->SetTarget(nullptr);
+    backbuffer_bmp_.reset();
+
+    ComPtr<IDXGISurface> surface;
+    if (FAILED(swap_chain_->GetBuffer(0, __uuidof(IDXGISurface), reinterpret_cast<void**>(surface.put()))) || !surface) {
+        return false;
+    }
+
+    D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE),
+        static_cast<float>(dpi_), static_cast<float>(dpi_));
+    if (FAILED(rt_->CreateBitmapFromDxgiSurface(surface.ptr, &props, backbuffer_bmp_.put())) || !backbuffer_bmp_) {
+        return false;
+    }
+    rt_->SetTarget(backbuffer_bmp_.ptr);
     rt_->SetDpi(static_cast<float>(dpi_), static_cast<float>(dpi_));
     rt_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    return true;
+}
+
+void MainWindow::resize_swapchain(UINT width, UINT height) {
+    if (!rt_ || !swap_chain_ || width == 0 || height == 0) return;
+    rt_->SetTarget(nullptr);
+    backbuffer_bmp_.reset();
+    HRESULT hr = swap_chain_->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0);
+    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+        discard_device_resources();
+        return;
+    }
+    create_swapchain_bitmap();
+}
+
+bool MainWindow::ensure_render_target() {
+    if (rt_ && swap_chain_ && backbuffer_bmp_ && brush_) return true;
+    discard_device_resources();
+
+    constexpr UINT kFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    static constexpr D3D_FEATURE_LEVEL kLevels[] = {
+        D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
+        D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0
+    };
+    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, kFlags,
+                                   kLevels, static_cast<UINT>(std::size(kLevels)), D3D11_SDK_VERSION,
+                                   d3d_device_.put(), nullptr, nullptr);
+    if (FAILED(hr)) {
+        hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, kFlags,
+                               kLevels, static_cast<UINT>(std::size(kLevels)), D3D11_SDK_VERSION,
+                               d3d_device_.put(), nullptr, nullptr);
+    }
+    if (FAILED(hr) || !d3d_device_) return false;
+
+    ComPtr<IDXGIDevice1> dxgi_dev;
+    if (FAILED(d3d_device_->QueryInterface(__uuidof(IDXGIDevice1), reinterpret_cast<void**>(dxgi_dev.put()))) || !dxgi_dev) {
+        discard_device_resources();
+        return false;
+    }
+    dxgi_dev->SetMaximumFrameLatency(1);
+
+    if (FAILED(d2d_factory_->CreateDevice(dxgi_dev.ptr, d2d_device_.put())) || !d2d_device_) {
+        discard_device_resources();
+        return false;
+    }
+    if (FAILED(d2d_device_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, rt_.put())) || !rt_) {
+        discard_device_resources();
+        return false;
+    }
+
+    ComPtr<IDXGIAdapter> adapter;
+    ComPtr<IDXGIFactory2> dxgi_factory;
+    if (FAILED(dxgi_dev->GetAdapter(adapter.put())) || !adapter ||
+        FAILED(adapter->GetParent(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(dxgi_factory.put()))) || !dxgi_factory) {
+        discard_device_resources();
+        return false;
+    }
+
+    RECT rc{};
+    GetClientRect(hwnd_, &rc);
+    DXGI_SWAP_CHAIN_DESC1 scd{};
+    scd.Width = std::max<UINT>(1, static_cast<UINT>(rc.right - rc.left));
+    scd.Height = std::max<UINT>(1, static_cast<UINT>(rc.bottom - rc.top));
+    scd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    scd.SampleDesc.Count = 1;
+    scd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    scd.BufferCount = 2;
+    scd.Scaling = DXGI_SCALING_STRETCH;
+    scd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    scd.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+
+    if (FAILED(dxgi_factory->CreateSwapChainForHwnd(d3d_device_.ptr, hwnd_, &scd, nullptr, nullptr, swap_chain_.put())) || !swap_chain_) {
+        discard_device_resources();
+        return false;
+    }
+    dxgi_factory->MakeWindowAssociation(hwnd_, DXGI_MWA_NO_ALT_ENTER);
+
+    if (!create_swapchain_bitmap()) {
+        discard_device_resources();
+        return false;
+    }
     if (FAILED(rt_->CreateSolidColorBrush(theme::kText, brush_.put())) || !brush_) {
         discard_device_resources();
         return false;
@@ -274,7 +381,7 @@ void MainWindow::check_first_run_whats_new() {
     constexpr wchar_t kPrefVal[] = L"LastSeenWhatsNewVersion";
     auto seen = reg::read_string(HKEY_CURRENT_USER, kPrefKey, kPrefVal);
     if (!seen.has_value() || *seen != kAppVersion) {
-        whats_new_modal_open_ = true;
+        whats_new_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame();
         reg::write_string(HKEY_CURRENT_USER, kPrefKey, kPrefVal, kAppVersion);
     }
 }
@@ -347,41 +454,159 @@ bool MainWindow::create(HINSTANCE inst) {
     return true;
 }
 
+double MainWindow::qpc_now_ms() const {
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    if (qpc_freq_.QuadPart <= 0) return 0.0;
+    return static_cast<double>(now.QuadPart) * 1000.0 / static_cast<double>(qpc_freq_.QuadPart);
+}
+
+void MainWindow::request_anim_frame() {
+    if (!anim_running_) {
+        QueryPerformanceCounter(&last_qpc_);
+        anim_running_ = true;
+    }
+}
+
+void MainWindow::reset_scroll_immediate() {
+    scroll_y_ = 0.0f;
+    target_scroll_y_ = 0.0f;
+}
+
+bool MainWindow::step_animations(float dt_sec) {
+    bool active = false;
+
+    // Smooth main & modal scrolling
+    target_scroll_y_ = std::clamp(target_scroll_y_, 0.0f, std::max(0.0f, max_scroll_));
+    scroll_y_ = logic::exp_smooth(scroll_y_, target_scroll_y_, 22.0f, dt_sec, 0.25f);
+    if (std::fabs(scroll_y_ - target_scroll_y_) > 0.25f) active = true;
+
+    modal_target_scroll_y_ = std::clamp(modal_target_scroll_y_, 0.0f, std::max(0.0f, modal_max_scroll_));
+    modal_scroll_y_ = logic::exp_smooth(modal_scroll_y_, modal_target_scroll_y_, 22.0f, dt_sec, 0.25f);
+    if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.25f) active = true;
+
+    // Smooth active left-rail bar slide
+    float target_nav_y = 190.0f + static_cast<float>(selected_nav_) * 48.0f + 8.0f;
+    if (nav_indicator_y_ < 0.0f) {
+        nav_indicator_y_ = target_nav_y;
+    } else {
+        nav_indicator_y_ = logic::exp_smooth(nav_indicator_y_, target_nav_y, 24.0f, dt_sec, 0.2f);
+        if (std::fabs(nav_indicator_y_ - target_nav_y) > 0.2f) active = true;
+    }
+
+    // Smooth sub-tab underline slide
+    if (target_sub_l_ >= 0.0f && target_sub_r_ > target_sub_l_) {
+        if (sub_underline_l_ < 0.0f) {
+            sub_underline_l_ = target_sub_l_;
+            sub_underline_r_ = target_sub_r_;
+        } else {
+            sub_underline_l_ = logic::exp_smooth(sub_underline_l_, target_sub_l_, 24.0f, dt_sec, 0.25f);
+            sub_underline_r_ = logic::exp_smooth(sub_underline_r_, target_sub_r_, 24.0f, dt_sec, 0.25f);
+            if (std::fabs(sub_underline_l_ - target_sub_l_) > 0.25f ||
+                std::fabs(sub_underline_r_ - target_sub_r_) > 0.25f) {
+                active = true;
+            }
+        }
+    }
+
+    // Smooth modal fade & scale-in
+    bool any_modal_now = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
+    if (any_modal_now) {
+        modal_anim_ = logic::exp_smooth(modal_anim_, 1.0f, 24.0f, dt_sec, 0.01f);
+        if (std::fabs(modal_anim_ - 1.0f) > 0.01f) active = true;
+    } else {
+        modal_anim_ = 0.0f;
+    }
+
+    // Smooth sidebar toggle switch thumbs
+    float target_b = engine_.game_booster_enabled() ? 1.0f : 0.0f;
+    float target_ap = engine_.auto_purge_enabled() ? 1.0f : 0.0f;
+    booster_thumb_ = logic::exp_smooth(booster_thumb_, target_b, 26.0f, dt_sec, 0.01f);
+    autopurge_thumb_ = logic::exp_smooth(autopurge_thumb_, target_ap, 26.0f, dt_sec, 0.01f);
+    if (std::fabs(booster_thumb_ - target_b) > 0.01f || std::fabs(autopurge_thumb_ - target_ap) > 0.01f) {
+        active = true;
+    }
+
+    // Timed effects (toast, card flash, busy spinner, update progress)
+    double now_ms = qpc_now_ms();
+    bool toast_live = (!toast_text_.empty() && now_ms >= toast_start_ms_ && (now_ms - toast_start_ms_) < 4500.0);
+    if (!toast_live && !toast_text_.empty()) toast_text_.clear();
+    bool flash_live = (flash_tweak_idx_ >= 0 && now_ms >= flash_start_ms_ && (now_ms - flash_start_ms_) < 1200.0);
+    if (!flash_live && flash_tweak_idx_ >= 0) flash_tweak_idx_ = -1;
+
+    // Smooth hover color fades for buttons and tweak cards
+    if (hovered_hit_key_ != 0 && hover_alphas_.find(hovered_hit_key_) == hover_alphas_.end()) {
+        hover_alphas_[hovered_hit_key_] = 0.0f;
+    }
+    for (auto it = hover_alphas_.begin(); it != hover_alphas_.end(); ) {
+        float target = (it->first == hovered_hit_key_) ? 1.0f : 0.0f;
+        it->second = logic::exp_smooth(it->second, target, 18.0f, dt_sec, 0.01f);
+        if (std::fabs(it->second - target) > 0.01f) {
+            active = true;
+            ++it;
+        } else if (target == 0.0f) {
+            it = hover_alphas_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    if (hovered_card_idx_ >= 0 && card_hover_alphas_.find(hovered_card_idx_) == card_hover_alphas_.end()) {
+        card_hover_alphas_[hovered_card_idx_] = 0.0f;
+    }
+    for (auto it = card_hover_alphas_.begin(); it != card_hover_alphas_.end(); ) {
+        float target = (it->first == hovered_card_idx_) ? 1.0f : 0.0f;
+        it->second = logic::exp_smooth(it->second, target, 16.0f, dt_sec, 0.01f);
+        if (std::fabs(it->second - target) > 0.01f) {
+            active = true;
+            ++it;
+        } else if (target == 0.0f) {
+            it = card_hover_alphas_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    if (busy_.load() || update_progress_.load() >= 0.0f || toast_live || flash_live) {
+        active = true;
+    }
+    return active;
+}
+
 int MainWindow::run() {
     MSG msg{};
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
+    while (true) {
+        if (anim_running_ && hwnd_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_)) {
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                if (msg.message == WM_QUIT) return static_cast<int>(msg.wParam);
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if (closing_.load()) break;
+            LARGE_INTEGER now{};
+            QueryPerformanceCounter(&now);
+            float dt = (qpc_freq_.QuadPart > 0)
+                ? static_cast<float>(now.QuadPart - last_qpc_.QuadPart) / static_cast<float>(qpc_freq_.QuadPart)
+                : 0.016f;
+            last_qpc_ = now;
+            anim_running_ = step_animations(dt);
+            render(); // Presents with DXGI VSync (Present(1, 0))
+        } else {
+            BOOL ret = GetMessageW(&msg, nullptr, 0, 0);
+            if (ret <= 0) break;
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
     }
     return static_cast<int>(msg.wParam);
-}
-
-void MainWindow::ensure_anim_timer() {
-    if (hwnd_ && !anim_timer_active_) {
-        SetTimer(hwnd_, kAnimTimerId, kAnimIntervalMs, nullptr);
-        anim_timer_active_ = true;
-    }
-}
-
-void MainWindow::stop_anim_timer_if_idle() {
-    if (!hwnd_ || !anim_timer_active_) return;
-    ULONGLONG now = GetTickCount64();
-    bool toast_live = (!toast_text_.empty() && now >= toast_start_tick_ && (now - toast_start_tick_) < 4500ULL);
-    bool flash_live = (flash_tweak_idx_ >= 0 && now >= flash_start_tick_ && (now - flash_start_tick_) < 1200ULL);
-    if (!busy_.load() && update_progress_.load() < 0.0f && !toast_live && !flash_live) {
-        KillTimer(hwnd_, kAnimTimerId);
-        anim_timer_active_ = false;
-        if (!toast_live) toast_text_.clear();
-        if (!flash_live) flash_tweak_idx_ = -1;
-    }
 }
 
 void MainWindow::show_toast(const std::wstring& msg, int kind) {
     if (msg.empty()) return;
     toast_text_ = msg;
     toast_kind_ = kind;
-    toast_start_tick_ = GetTickCount64();
-    ensure_anim_timer();
+    toast_start_ms_ = qpc_now_ms();
+    request_anim_frame();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -395,7 +620,7 @@ void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn, bo
     pending_toast_on_done_ = show_toast_on_done;
     pending_flash_idx_ = target_tweak_idx;
     active_tweak_idx_.store(target_tweak_idx);
-    ensure_anim_timer();
+    request_anim_frame();
     InvalidateRect(hwnd_, nullptr, FALSE);
 
     worker_ = std::thread([this, task = std::move(fn)] {
@@ -463,10 +688,14 @@ void MainWindow::trigger_update_install() {
 void MainWindow::switch_main_nav(int nav_idx) {
     if (nav_idx < 0 || nav_idx >= kNavCount) return;
     selected_nav_ = nav_idx;
-    scroll_y_ = 0.0f;
+    focused_tweak_idx_ = -1;
+    reset_scroll_immediate();
+    sub_underline_l_ = -1.0f;
+    sub_underline_r_ = -1.0f;
     search_focused_ = false;
     search_query_.clear();
     filter_mode_ = 0;
+    request_anim_frame();
     InvalidateRect(hwnd_, nullptr, FALSE);
     if (selected_nav_ == kNavTools) {
         if (tools_sub_ == 1 && engine_.snapshot_appx().empty() && !busy_.load()) {
@@ -478,7 +707,9 @@ void MainWindow::switch_main_nav(int nav_idx) {
 }
 
 void MainWindow::switch_sub_tab(int sub_idx) {
-    scroll_y_ = 0.0f;
+    focused_tweak_idx_ = -1;
+    reset_scroll_immediate();
+    request_anim_frame();
     if (selected_nav_ == kNavPerf && sub_idx >= 0 && sub_idx < 4) {
         perf_sub_ = sub_idx;
     } else if (selected_nav_ == kNavDebloat && sub_idx >= 0 && sub_idx < 4) {
@@ -589,7 +820,10 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_DPICHANGED: {
             dpi_ = HIWORD(wp);
-            if (rt_) rt_->SetDpi(static_cast<float>(dpi_), static_cast<float>(dpi_));
+            if (rt_) {
+                rt_->SetDpi(static_cast<float>(dpi_), static_cast<float>(dpi_));
+                create_swapchain_bitmap();
+            }
             auto* nr = reinterpret_cast<RECT*>(lp);
             SetWindowPos(hwnd_, nullptr, nr->left, nr->top, nr->right - nr->left, nr->bottom - nr->top,
                          SWP_NOZORDER | SWP_NOACTIVATE);
@@ -598,8 +832,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case WM_SIZE:
-            if (rt_ && LOWORD(lp) > 0 && HIWORD(lp) > 0) {
-                rt_->Resize(D2D1::SizeU(LOWORD(lp), HIWORD(lp)));
+            if (LOWORD(lp) > 0 && HIWORD(lp) > 0) {
+                resize_swapchain(LOWORD(lp), HIWORD(lp));
             }
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
@@ -622,7 +856,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     search_focused_ = false;
                     search_query_.clear();
                     filter_mode_ = 0;
-                    scroll_y_ = 0.0f;
+                    reset_scroll_immediate();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
@@ -630,13 +864,56 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             if (ctrl && !any_modal) {
                 if (wp == 'F') {
                     search_focused_ = true;
-                    scroll_y_ = 0.0f;
+                    reset_scroll_immediate();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
                 int nav_idx = logic::map_ctrl_digit_to_nav(static_cast<unsigned int>(wp), kNavCount);
                 if (nav_idx >= 0) {
                     switch_main_nav(nav_idx);
+                    return 0;
+                }
+            }
+            if (!ctrl && !any_modal && !visible_tweak_indices_.empty()) {
+                if (wp == VK_DOWN || wp == VK_UP) {
+                    int delta = (wp == VK_DOWN) ? 1 : -1;
+                    focused_tweak_idx_ = logic::step_list_selection(visible_tweak_indices_, focused_tweak_idx_, delta);
+                    for (size_t pos = 0; pos < visible_tweak_indices_.size(); ++pos) {
+                        if (visible_tweak_indices_[pos] == focused_tweak_idx_) {
+                            float desired_y = static_cast<float>(pos) * 122.0f;
+                            if (desired_y < target_scroll_y_) target_scroll_y_ = desired_y;
+                            else if (desired_y > target_scroll_y_ + 360.0f) target_scroll_y_ = std::min(max_scroll_, desired_y - 240.0f);
+                            break;
+                        }
+                    }
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp == VK_RETURN && focused_tweak_idx_ >= 0 && !busy_.load()) {
+                    int idx = focused_tweak_idx_;
+                    auto views = engine_.snapshot_views();
+                    if (static_cast<size_t>(idx) < views.size() && views[static_cast<size_t>(idx)].is_optional) {
+                        confirm_modal_idx_ = idx;
+                        modal_anim_ = 0.0f;
+                        request_anim_frame();
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        return 0;
+                    }
+                    run_async(L"Applying tweak...", [this, idx] {
+                        auto r = engine_.apply_one(static_cast<size_t>(idx));
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true, idx);
+                    return 0;
+                }
+                if (wp == VK_SPACE && !search_focused_ && focused_tweak_idx_ >= 0) {
+                    info_modal_idx_ = focused_tweak_idx_;
+                    modal_scroll_y_ = 0.0f;
+                    modal_target_scroll_y_ = 0.0f;
+                    modal_max_scroll_ = 0.0f;
+                    modal_anim_ = 0.0f;
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
             }
@@ -652,7 +929,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 } else if (ch >= 32 && ch < 127 && search_query_.size() < 40) {
                     search_query_.push_back(ch);
                 }
-                scroll_y_ = 0.0f;
+                reset_scroll_immediate();
                 InvalidateRect(hwnd_, nullptr, FALSE);
             }
             return 0;
@@ -664,12 +941,16 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 tracking_mouse_ = true;
             }
             mouse_dip_ = {to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
+            request_anim_frame();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
 
         case WM_MOUSELEAVE:
             tracking_mouse_ = false;
             mouse_dip_ = {-1.0f, -1.0f};
+            hovered_hit_key_ = 0;
+            hovered_card_idx_ = -1;
+            request_anim_frame();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
 
@@ -677,13 +958,13 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             if (update_progress_.load() >= 0.0f) return 0;
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
             if (info_modal_idx_ >= 0) {
-                modal_scroll_y_ = logic::clamp_modal_scroll(modal_scroll_y_, static_cast<float>(delta) / 120.0f, 40.0f, modal_max_scroll_, 0.0f);
-                InvalidateRect(hwnd_, nullptr, FALSE);
+                modal_target_scroll_y_ = logic::clamp_modal_scroll(modal_target_scroll_y_, static_cast<float>(delta) / 120.0f, 52.0f, modal_max_scroll_, 0.0f);
+                request_anim_frame();
                 return 0;
             }
             if (confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) return 0;
-            scroll_y_ = logic::clamp_scroll(scroll_y_, static_cast<float>(delta) / 120.0f, 48.0f, max_scroll_);
-            InvalidateRect(hwnd_, nullptr, FALSE);
+            target_scroll_y_ = logic::clamp_scroll(target_scroll_y_, static_cast<float>(delta) / 120.0f, 64.0f, max_scroll_);
+            request_anim_frame();
             return 0;
         }
 
@@ -727,10 +1008,10 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     if (h.kind == 37 && !busy_.load() && info_modal_idx_ >= 0) {
                         int idx = info_modal_idx_;
                         info_modal_idx_ = -1;
-                        modal_scroll_y_ = 0.0f;
+                        modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f;
                         auto views = engine_.snapshot_views();
                         if (static_cast<size_t>(idx) < views.size() && views[static_cast<size_t>(idx)].is_optional) {
-                            confirm_modal_idx_ = idx;
+                            confirm_modal_idx_ = idx; modal_anim_ = 0.0f; request_anim_frame();
                             InvalidateRect(hwnd_, nullptr, FALSE);
                             return 0;
                         }
@@ -744,7 +1025,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     if (h.kind == 38 && !busy_.load() && info_modal_idx_ >= 0) {
                         int idx = info_modal_idx_;
                         info_modal_idx_ = -1;
-                        modal_scroll_y_ = 0.0f;
+                        modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f;
                         InvalidateRect(hwnd_, nullptr, FALSE);
                         run_async(L"Reverting tweak...", [this, idx] {
                             auto r = engine_.revert_one(static_cast<size_t>(idx));
@@ -769,18 +1050,18 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 const auto& h = *it;
                 if (!pt_in_rect(p, h.rect)) continue;
                 if (h.kind == 23) { search_focused_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 24) { search_query_.clear(); filter_mode_ = 0; scroll_y_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 22) { filter_mode_ = h.param; scroll_y_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 24) { search_query_.clear(); filter_mode_ = 0; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 22) { filter_mode_ = h.param; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 7)  { ShowWindow(hwnd_, SW_MINIMIZE); return 0; }
                 if (h.kind == 32) { ShowWindow(hwnd_, SW_HIDE); return 0; }
                 if (h.kind == 8)  { DestroyWindow(hwnd_); return 0; }
-                if (h.kind == 11) { about_modal_open_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 35) { log_modal_open_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 36) { whats_new_modal_open_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 9)  { info_modal_idx_ = h.param; modal_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 11) { about_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 35) { log_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 36) { whats_new_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 9)  { info_modal_idx_ = h.param; modal_anim_ = 0.0f; request_anim_frame(); modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 34) { reboot_banner_visible_.store(false); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 33) { restart_pc_now(); return 0; }
-                if (h.kind == 45) { toast_text_.clear(); stop_anim_timer_if_idle(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 45) { toast_text_.clear(); request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 30) {
                     bool nv = !engine_.game_booster_enabled();
                     engine_.set_game_booster(nv);
@@ -794,6 +1075,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
                 if (h.kind == 1)  { switch_main_nav(h.param); return 0; }
+                if (h.kind == 48) { switch_main_nav(kNavProfiles); return 0; }
                 if (h.kind == 39) { switch_sub_tab(h.param); return 0; }
                 if (busy_.load()) return 0;
 
@@ -801,7 +1083,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     int idx = h.param;
                     auto views = engine_.snapshot_views();
                     if (idx >= 0 && static_cast<size_t>(idx) < views.size() && views[static_cast<size_t>(idx)].is_optional) {
-                        confirm_modal_idx_ = idx;
+                        confirm_modal_idx_ = idx; modal_anim_ = 0.0f; request_anim_frame();
                         InvalidateRect(hwnd_, nullptr, FALSE);
                         return 0;
                     }
@@ -896,6 +1178,15 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 } else if (h.kind == 44) {
                     engine_.open_windows_restore_ui();
                     InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (h.kind == 46) {
+                    run_async(L"Re-applying drifted tweaks...", [this] {
+                        auto r = engine_.reapply_drifted();
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    });
+                } else if (h.kind == 47) {
+                    run_async(L"Refreshing live system health...", [this] {
+                        engine_.refresh_health();
+                    }, false, -1);
                 }
                 return 0;
             }
@@ -903,20 +1194,13 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
 
-        case WM_TIMER:
-            if (wp == kAnimTimerId) {
-                stop_anim_timer_if_idle();
-                InvalidateRect(hwnd_, nullptr, FALSE);
-            }
-            return 0;
-
         case WM_APP_REFRESH:
             if (wp == 1) {
                 if (pending_flash_idx_ >= 0) {
                     flash_tweak_idx_ = pending_flash_idx_;
-                    flash_start_tick_ = GetTickCount64();
+                    flash_start_ms_ = qpc_now_ms();
                     pending_flash_idx_ = -1;
-                    ensure_anim_timer();
+                    request_anim_frame();
                 }
                 if (pending_toast_on_done_) {
                     pending_toast_on_done_ = false;
@@ -924,7 +1208,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     show_toast(msg, logic::classify_toast_kind(msg));
                 }
             }
-            stop_anim_timer_if_idle();
+            request_anim_frame();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
 
@@ -942,7 +1226,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_DESTROY:
             closing_.store(true);
-            if (anim_timer_active_) { KillTimer(hwnd_, kAnimTimerId); anim_timer_active_ = false; }
+            anim_running_ = false;
             remove_tray_icon();
             PostQuitMessage(0);
             return 0;
@@ -972,6 +1256,9 @@ void MainWindow::render() {
     rt_->BeginDraw();
     rt_->Clear(theme::kBg);
     hits_.clear();
+    visible_tweak_indices_.clear();
+    hovered_hit_key_ = 0;
+    hovered_card_idx_ = -1;
 
     const D2D1_SIZE_F sz = rt_->GetSize();
     const bool modal_open = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
@@ -1039,9 +1326,18 @@ void MainWindow::render() {
             hit_r = {clipped->left, clipped->top, clipped->right, clipped->bottom};
         }
         bool hot = !modal_open && pt_in_rect(mouse_dip_, hit_r);
+        uint64_t hkey = make_hit_key(kind, param);
+        if (hot) hovered_hit_key_ = hkey;
+        float ht = 0.0f;
+        if (auto it = hover_alphas_.find(hkey); it != hover_alphas_.end()) ht = it->second;
+        else if (hot) ht = 0.25f;
         bool is_green = (fg.r == theme::kGreen.r && fg.g == theme::kGreen.g && fg.b == theme::kGreen.b);
-        fill_rrect(r, 6.0f, hot ? theme::kCardHover : bg);
-        draw_rrect(r, 6.0f, is_green ? theme::kGreen : (hot ? theme::kBorderStrong : theme::kBorder));
+        bool is_amber = (fg.r == theme::kAmber.r && fg.g == theme::kAmber.g && fg.b == theme::kAmber.b);
+        D2D1_COLOR_F hover_bg = is_green ? theme::hex(0x183A26) : (is_amber ? theme::hex(0x332713) : theme::kCardHover);
+        D2D1_COLOR_F base_border = is_green ? theme::kGreen : (is_amber ? theme::kAmber : theme::kBorder);
+        D2D1_COLOR_F hover_border = is_green ? theme::kGreen : (is_amber ? theme::kAmber : theme::kBorderStrong);
+        fill_rrect(r, 6.0f, lerp_color(bg, hover_bg, ht));
+        draw_rrect(r, 6.0f, lerp_color(base_border, hover_border, ht));
         draw_text(label, font_badge_.ptr, r, fg);
         hits_.push_back({hit_r, kind, param});
     };
@@ -1066,8 +1362,17 @@ void MainWindow::render() {
              uinfo.available ? theme::kText : theme::kText, 10, 0);
     right_x -= 122.0f;
 
-    // Compact Global Search Box (Ctrl+F) in Top Bar
+    // Amber Drift count pill in Top Bar when Windows resets any applied baseline tweaks
+    const size_t top_drift = engine_.drifted_count();
     float search_l = kRailW + 318.0f;
+    if (top_drift > 0) {
+        draw_btn({kRailW + 314.0f, 15.0f, kRailW + 396.0f, 39.0f},
+                 L"Drift: " + std::to_wstring(top_drift),
+                 theme::kAmberBg, theme::kAmber, 48, 0);
+        search_l = kRailW + 404.0f;
+    }
+
+    // Compact Global Search Box (Ctrl+F) in Top Bar
     float search_r = std::min(right_x, search_l + 260.0f);
     if (search_r - search_l >= 110.0f) {
         D2D1_RECT_F sbox{search_l, 13, search_r, 41};
@@ -1126,9 +1431,8 @@ void MainWindow::render() {
         bool sel = (!in_search_mode && selected_nav_ == i);
         bool hot = !modal_open && pt_in_rect(mouse_dip_, nr);
         if (sel || hot) fill_rrect(nr, 8.0f, sel ? theme::kCardHover : theme::kCard);
-        if (sel) {
-            brush_->SetColor(theme::kGreen);
-            rt_->FillRoundedRectangle(D2D1::RoundedRect({nr.left, nr.top + 8, nr.left + 3.5f, nr.bottom - 8}, 1.5f, 1.5f), brush_.ptr);
+        if (sel && nav_indicator_y_ < 0.0f) {
+            nav_indicator_y_ = nr.top + 8.0f;
         }
         draw_text(kNavLabels[i], font_body_.ptr, {nr.left + 14, nr.top + 10, nr.right - 56, nr.bottom - 6}, sel ? theme::kText : theme::kMuted);
 
@@ -1150,6 +1454,11 @@ void MainWindow::render() {
         hits_.push_back({nr, 1, i});
         nav_y += 48.0f;
     }
+    if (!in_search_mode && nav_indicator_y_ >= 0.0f) {
+        float iy = logic::snap_px(nav_indicator_y_, static_cast<float>(dpi_));
+        brush_->SetColor(theme::kGreen);
+        rt_->FillRoundedRectangle(D2D1::RoundedRect({12.0f, iy, 15.5f, iy + 26.0f}, 1.5f, 1.5f), brush_.ptr);
+    }
 
     // Sidebar Bottom Quick Controls (Toggle Switches + Export/Import Profile)
     const float rail_bot_top = sz.height - kFooterH - 118.0f;
@@ -1157,7 +1466,7 @@ void MainWindow::render() {
         brush_->SetColor(theme::kBorder);
         rt_->DrawLine({14.0f, rail_bot_top}, {kRailW - 14.0f, rail_bot_top}, brush_.ptr, 1.0f);
 
-        auto draw_rail_toggle = [&](float y, const wchar_t* label, bool is_on, int kind) {
+        auto draw_rail_toggle = [&](float y, const wchar_t* label, bool is_on, float thumb_t, int kind) {
             D2D1_RECT_F row{12.0f, y, kRailW - 12.0f, y + 30.0f};
             bool hot = !modal_open && pt_in_rect(mouse_dip_, row);
             if (hot) fill_rrect(row, 6.0f, theme::kCard);
@@ -1167,15 +1476,15 @@ void MainWindow::render() {
             D2D1_RECT_F sw{row.right - 40.0f, row.top + 6.0f, row.right - 6.0f, row.top + 24.0f};
             fill_rrect(sw, 9.0f, is_on ? theme::kGreen : theme::kBtnPrimary);
             draw_rrect(sw, 9.0f, is_on ? theme::kGreen : theme::kBorderStrong);
-            float cx = is_on ? (sw.right - 9.0f) : (sw.left + 9.0f);
+            float cx = (sw.left + 9.0f) + ((sw.right - 9.0f) - (sw.left + 9.0f)) * std::clamp(thumb_t, 0.0f, 1.0f);
             float cy = (sw.top + sw.bottom) * 0.5f;
             brush_->SetColor(theme::kText);
             rt_->FillEllipse(D2D1::Ellipse({cx, cy}, 6.0f, 6.0f), brush_.ptr);
             hits_.push_back({row, kind, 0});
         };
 
-        draw_rail_toggle(rail_bot_top + 8.0f,  L"Game Booster",   engine_.game_booster_enabled(), 30);
-        draw_rail_toggle(rail_bot_top + 40.0f, L"Auto-Purge RAM", engine_.auto_purge_enabled(),   31);
+        draw_rail_toggle(rail_bot_top + 8.0f,  L"Game Booster",   engine_.game_booster_enabled(), booster_thumb_,   30);
+        draw_rail_toggle(rail_bot_top + 40.0f, L"Auto-Purge RAM", engine_.auto_purge_enabled(),   autopurge_thumb_, 31);
 
         float py = rail_bot_top + 78.0f;
         float half_w = (kRailW - 30.0f) * 0.5f;
@@ -1191,11 +1500,13 @@ void MainWindow::render() {
     const float card_l = kRailW + 18.0f;
     const float card_r = sz.width - 22.0f;
     const float card_h = 112.0f;
-    const ULONGLONG now_tick = GetTickCount64();
+    const double now_ms = qpc_now_ms();
+    const float snapped_scroll_y = logic::snap_px(scroll_y_, static_cast<float>(dpi_));
     const int cur_active_idx = active_tweak_idx_.load();
 
     auto draw_tweak_card = [&](const TweakView& tv) {
-        float y = kTitleH + content_y - scroll_y_;
+        visible_tweak_indices_.push_back(static_cast<int>(tv.index));
+        float y = kTitleH + content_y - snapped_scroll_y;
         D2D1_RECT_F cr{card_l, y, card_r, y + card_h};
         if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
             const wchar_t* st_lbl = L"Default";
@@ -1211,15 +1522,23 @@ void MainWindow::render() {
 
             const bool is_running = (cur_active_idx == static_cast<int>(tv.index));
             const bool is_flashing = (flash_tweak_idx_ == static_cast<int>(tv.index) &&
-                                      now_tick >= flash_start_tick_ && (now_tick - flash_start_tick_) < 1200ULL);
-            D2D1_COLOR_F card_bg = theme::kCard;
-            D2D1_COLOR_F card_border = theme::kBorder;
+                                      now_ms >= flash_start_ms_ && (now_ms - flash_start_ms_) < 1200.0);
+            bool card_hot = !modal_open && pt_in_rect(mouse_dip_, cr);
+            if (card_hot) hovered_card_idx_ = static_cast<int>(tv.index);
+            float card_ht = 0.0f;
+            if (auto it = card_hover_alphas_.find(static_cast<int>(tv.index)); it != card_hover_alphas_.end()) {
+                card_ht = it->second;
+            }
+            bool card_kbd_focus = (!modal_open && focused_tweak_idx_ == static_cast<int>(tv.index));
+            float hi = card_kbd_focus ? 1.0f : card_ht;
+            D2D1_COLOR_F card_bg = lerp_color(theme::kCard, theme::kCardHover, hi * 0.65f);
+            D2D1_COLOR_F card_border = card_kbd_focus ? theme::kText : lerp_color(theme::kBorder, theme::kBorderStrong, card_ht);
             if (is_running) {
-                float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(now_tick % 1000ULL) * 0.006283f);
+                float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(std::fmod(now_ms, 1000.0)) * 0.006283f);
                 card_bg = theme::kCardHover;
                 card_border = D2D1::ColorF(theme::kText.r, theme::kText.g, theme::kText.b, 0.45f + 0.55f * pulse);
             } else if (is_flashing) {
-                float t = 1.0f - static_cast<float>(now_tick - flash_start_tick_) / 1200.0f;
+                float t = 1.0f - static_cast<float>(now_ms - flash_start_ms_) / 1200.0f;
                 D2D1_COLOR_F glow = (tv.state == TweakState::Error) ? theme::kRed :
                                     (tv.state == TweakState::RebootNeeded ? theme::kAmber : theme::kGreen);
                 card_bg = theme::kCardHover;
@@ -1346,11 +1665,21 @@ void MainWindow::render() {
                     bool hot = !modal_open && pt_in_rect(mouse_dip_, hit_r);
                     draw_text(slbl, font_badge_.ptr, tr, (sel || hot) ? theme::kText : theme::kMuted);
                     if (sel) {
-                        fill_rrect({tr.left + 8.0f, ty + 32.5f, tr.right - 8.0f, ty + 35.5f}, 1.5f, theme::kGreen);
+                        target_sub_l_ = tr.left + 8.0f;
+                        target_sub_r_ = tr.right - 8.0f;
+                        if (sub_underline_l_ < 0.0f) {
+                            sub_underline_l_ = target_sub_l_;
+                            sub_underline_r_ = target_sub_r_;
+                        }
                     }
                     hits_.push_back({hit_r, 39, s});
                 }
                 tx += sw + 6.0f;
+            }
+            if (sub_underline_l_ >= 0.0f && sub_underline_r_ > sub_underline_l_) {
+                float ul_l = logic::snap_px(sub_underline_l_, static_cast<float>(dpi_));
+                float ul_r = logic::snap_px(sub_underline_r_, static_cast<float>(dpi_));
+                fill_rrect({ul_l, ty + 32.5f, ul_r, ty + 35.5f}, 1.5f, theme::kGreen);
             }
             bool cat_all_applied = (active_cat >= 0 && active_cat < 8 &&
                                     cat_rec_total[active_cat] > 0 &&
@@ -1396,28 +1725,47 @@ void MainWindow::render() {
     }
     // ==================== 2. LIVE TOOLS (Background Guard + Startup, AppX, Tasks, Troubleshooter) ====================
     else if (selected_nav_ == kNavTools) {
-        // Categorized Live Background Guard strip (Game Booster, Auto-Purge RAM, Purge Now)
-        float gy = kTitleH + content_y - scroll_y_;
-        D2D1_RECT_F guard_rc{card_l, gy, card_r, gy + 50.0f};
+        // Categorized Live Background Guard + Per-Game Auto-Profiles strip
+        float gy = kTitleH + content_y - snapped_scroll_y;
+        D2D1_RECT_F guard_rc{card_l, gy, card_r, gy + 64.0f};
         if (guard_rc.bottom >= kTitleH && guard_rc.top <= sz.height - bottom_bar_h) {
             fill_rrect(guard_rc, 8.0f, theme::kCard);
             draw_rrect(guard_rc, 8.0f, theme::kBorder);
-            draw_text(L"Live Background Guard", font_body_.ptr, {guard_rc.left + 14, guard_rc.top + 14, guard_rc.left + 190, guard_rc.bottom - 8}, theme::kText);
+            draw_text(L"Live Background Guard & Per-Game Auto-Profiles", font_body_.ptr,
+                      {guard_rc.left + 14, guard_rc.top + 8, guard_rc.right - 498, guard_rc.top + 30}, theme::kText);
+            std::wstring bprof = engine_.active_booster_profile();
+            bool boosted = !engine_.active_boosted_game().empty();
+            draw_text(bprof, font_small_.ptr,
+                      {guard_rc.left + 14, guard_rc.top + 34, guard_rc.right - 498, guard_rc.bottom - 6},
+                      boosted ? theme::kGreen : theme::kMuted);
             bool b_on = engine_.game_booster_enabled();
             bool ap_on = engine_.auto_purge_enabled();
             float bx = guard_rc.right - 486.0f;
-            draw_btn({bx, guard_rc.top + 9, bx + 150, guard_rc.bottom - 9},
+            draw_btn({bx, guard_rc.top + 16, bx + 150, guard_rc.bottom - 16},
                      b_on ? L"Game Booster: ON" : L"Game Booster: OFF",
                      b_on ? theme::kGreenBg : theme::kBg, b_on ? theme::kGreen : theme::kMuted, 30, 0, true);
             bx += 158.0f;
-            draw_btn({bx, guard_rc.top + 9, bx + 156, guard_rc.bottom - 9},
+            draw_btn({bx, guard_rc.top + 16, bx + 156, guard_rc.bottom - 16},
                      ap_on ? L"Auto-Purge RAM: ON" : L"Auto-Purge RAM: OFF",
                      ap_on ? theme::kGreenBg : theme::kBg, ap_on ? theme::kGreen : theme::kMuted, 31, 0, true);
             bx += 164.0f;
-            draw_btn({bx, guard_rc.top + 9, guard_rc.right - 12, guard_rc.bottom - 9},
+            draw_btn({bx, guard_rc.top + 16, guard_rc.right - 12, guard_rc.bottom - 16},
                      L"Purge Standby Now", theme::kCard, theme::kText, 42, 0, true);
         }
-        content_y += 60.0f;
+        content_y += 72.0f;
+
+        // Live System Health & Latency Readout strip
+        float ly = kTitleH + content_y - snapped_scroll_y;
+        D2D1_RECT_F hlth_rc{card_l, ly, card_r, ly + 42.0f};
+        if (hlth_rc.bottom >= kTitleH && hlth_rc.top <= sz.height - bottom_bar_h) {
+            fill_rrect(hlth_rc, 8.0f, theme::kBg);
+            draw_rrect(hlth_rc, 8.0f, theme::kBorder);
+            draw_text(engine_.system_summary().health_line(procs), font_small_.ptr,
+                      {hlth_rc.left + 14, hlth_rc.top + 11, hlth_rc.right - 108, hlth_rc.bottom - 8}, theme::kSubtleText);
+            draw_btn({hlth_rc.right - 98, hlth_rc.top + 7, hlth_rc.right - 10, hlth_rc.bottom - 7},
+                     L"Refresh", theme::kCard, theme::kSubtleText, 47, 0, true);
+        }
+        content_y += 52.0f;
 
         float ty = kTitleH + content_y - scroll_y_;
         if (ty + 40.0f >= kTitleH && ty <= sz.height - bottom_bar_h) {
@@ -1469,7 +1817,7 @@ void MainWindow::render() {
                     }
                     content_y += 28.0f;
                 }
-                float y = kTitleH + content_y - scroll_y_;
+                float y = kTitleH + content_y - snapped_scroll_y;
                 D2D1_RECT_F cr{card_l, y, card_r, y + scard_h};
                 if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
                     fill_rrect(cr, 8.0f, theme::kCard);
@@ -1518,7 +1866,7 @@ void MainWindow::render() {
 
             const float acard_h = 56.0f;
             for (const auto& ap : appx_items) {
-                float y = kTitleH + content_y - scroll_y_;
+                float y = kTitleH + content_y - snapped_scroll_y;
                 D2D1_RECT_F cr{card_l, y, card_r, y + acard_h};
                 if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
                     fill_rrect(cr, 8.0f, theme::kCard);
@@ -1553,7 +1901,7 @@ void MainWindow::render() {
 
             const float tcard_h = 56.0f;
             for (const auto& tk : task_items) {
-                float y = kTitleH + content_y - scroll_y_;
+                float y = kTitleH + content_y - snapped_scroll_y;
                 D2D1_RECT_F cr{card_l, y, card_r, y + tcard_h};
                 if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
                     fill_rrect(cr, 8.0f, theme::kCard);
@@ -1593,7 +1941,7 @@ void MainWindow::render() {
 
             const float rcard_h = 96.0f;
             for (const auto& rp : repair_items) {
-                float y = kTitleH + content_y - scroll_y_;
+                float y = kTitleH + content_y - snapped_scroll_y;
                 D2D1_RECT_F cr{card_l, y, card_r, y + rcard_h};
                 if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
                     fill_rrect(cr, 10.0f, theme::kCard);
@@ -1631,7 +1979,7 @@ void MainWindow::render() {
 
         auto draw_section_card = [&](const wchar_t* title, const wchar_t* subtitle, D2D1_COLOR_F acc,
                                      const std::function<void(D2D1_RECT_F)>& body_fn, float h = 106.0f) {
-            float y = kTitleH + content_y - scroll_y_;
+            float y = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F cr{card_l, y, card_r, y + h};
             if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
                 fill_rrect(cr, 10.0f, theme::kCard);
@@ -1667,6 +2015,30 @@ void MainWindow::render() {
                 draw_btn({cr.left + 188, cr.bottom - 38, cr.left + 328, cr.bottom - 8}, L"Revert All Tweaks", theme::kBg, theme::kMuted, 6, 0, true);
                 draw_btn({cr.left + 338, cr.bottom - 38, cr.left + 498, cr.bottom - 8}, L"Audit Changed (" + std::to_wstring(applied_all) + L")", theme::kCard, theme::kText, 22, 1, true);
             }, 132.0f);
+
+        size_t drift_cnt = engine_.drifted_count();
+        auto drift_list = engine_.drifted_names();
+        std::wstring drift_sub;
+        if (drift_cnt == 0) {
+            drift_sub = L"All tweaks in your applied baseline are intact. No Windows Update resets detected.";
+        } else {
+            drift_sub = std::to_wstring(drift_cnt) + L" baseline tweak(s) reverted by Windows: ";
+            for (size_t di = 0; di < drift_list.size() && di < 3; ++di) {
+                if (di > 0) drift_sub += L", ";
+                drift_sub += drift_list[di];
+            }
+            if (drift_list.size() > 3) drift_sub += L" ...";
+        }
+        draw_section_card(
+            L"Tweak Drift Detector (Post-Windows-Update Recovery)",
+            drift_sub.c_str(),
+            drift_cnt > 0 ? theme::kAmber : theme::kGreen,
+            [&](D2D1_RECT_F cr) {
+                draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 196, cr.bottom - 8},
+                         drift_cnt > 0 ? (L"Re-Apply Drifted (" + std::to_wstring(drift_cnt) + L")") : L"No Drift Detected",
+                         drift_cnt > 0 ? theme::kAmberBg : theme::kGreenBg,
+                         drift_cnt > 0 ? theme::kAmber : theme::kGreen, 46, 0, true);
+            }, 106.0f);
 
         draw_section_card(
             L"Custom Optimization Profiles (JSON)",
@@ -1754,7 +2126,7 @@ void MainWindow::render() {
         draw_rrect(pill_rc, 10.0f, theme::kBorderStrong);
 
         // Pulsing dot + busy label
-        float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(now_tick % 900ULL) * 0.00698f);
+        float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(std::fmod(now_ms, 900.0)) * 0.00698f);
         brush_->SetColor(D2D1::ColorF(theme::kText.r, theme::kText.g, theme::kText.b, 0.35f + 0.65f * pulse));
         rt_->FillEllipse(D2D1::Ellipse({pill_rc.left + 20.0f, pill_rc.top + 18.0f}, 5.5f, 5.5f), brush_.ptr);
         draw_text(foot, font_body_.ptr, {pill_rc.left + 34.0f, pill_rc.top + 8.0f, pill_rc.right - 14.0f, pill_rc.top + 30.0f}, theme::kText);
@@ -1764,14 +2136,14 @@ void MainWindow::render() {
         fill_rrect(trk, 2.5f, theme::kBg);
         float tw = trk.right - trk.left;
         float seg_w = tw * 0.32f;
-        float phase = static_cast<float>(now_tick % 1200ULL) / 1200.0f;
+        float phase = static_cast<float>(std::fmod(now_ms, 1200.0)) / 1200.0f;
         float seg_l = trk.left + (tw - seg_w) * (0.5f - 0.5f * std::cos(phase * 6.28318f));
         fill_rrect({seg_l, trk.top, seg_l + seg_w, trk.bottom}, 2.5f, theme::kText);
     }
 
     // Animated Slide-In Toast Notification (shows clearly when any tweak/repair finishes)
     if (!toast_text_.empty() && prog < 0.0f && !busy_.load()) {
-        auto ts = logic::compute_toast_state(now_tick >= toast_start_tick_ ? (now_tick - toast_start_tick_) : 0ULL, 4500ULL);
+        auto ts = logic::compute_toast_state(now_ms >= toast_start_ms_ ? static_cast<unsigned long long>(now_ms - toast_start_ms_) : 0ULL, 4500ULL);
         if (ts.visible) {
             float tw = std::min(460.0f, sz.width - kRailW - 44.0f);
             float th = 64.0f;
@@ -1810,8 +2182,7 @@ void MainWindow::render() {
 
     // Dedicated Animated Update Progress Bar Overlay (visible whenever downloading/installing update)
     if (prog >= 0.0f) {
-        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
-        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
+        begin_modal_frame(0.65f);
 
         float mw = std::min(520.0f, sz.width - 64.0f);
         float mh = 168.0f;
@@ -1837,7 +2208,7 @@ void MainWindow::render() {
             fill_rrect(bar_fg, 8.0f, clamped_p >= 0.95f ? theme::kText : theme::kText);
             // Animated shimmer highlight moving across the filled progress bar
             float shim_w = std::min(64.0f, fill_w * 0.4f);
-            float phase = static_cast<float>(now_tick % 1100ULL) / 1100.0f;
+            float phase = static_cast<float>(std::fmod(now_ms, 1100.0)) / 1100.0f;
             float shim_l = bar_fg.left + (fill_w - shim_w) * phase;
             fill_rrect({shim_l, bar_fg.top + 2.0f, shim_l + shim_w, bar_fg.bottom - 2.0f},
                        6.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.28f));
@@ -1847,12 +2218,19 @@ void MainWindow::render() {
                   font_small_.ptr, {m.left + 22, m.top + 128, m.right - 22, m.bottom - 14}, theme::kMuted);
     }
 
-    // Modals (Info, Advanced Restore Point Confirm, Log Viewer, About)
+    // Modals (Info, Advanced Restore Point Confirm, Log Viewer, What's New, About) with smooth fade + scale-in
     modal_rect_ = {};
+    const float ma = std::clamp(modal_anim_, 0.01f, 1.0f);
+    const float mscale = logic::lerp_float(0.95f, 1.0f, ma);
+    const D2D1_POINT_2F mcenter{sz.width * 0.5f, sz.height * 0.5f};
+    auto begin_modal_frame = [&](float backdrop_alpha) {
+        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, backdrop_alpha * ma));
+        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
+        rt_->SetTransform(D2D1::Matrix3x2F::Scale(mscale, mscale, mcenter));
+    };
     if (info_modal_idx_ >= 0 && static_cast<size_t>(info_modal_idx_) < items.size()) {
         const auto& tv = items[static_cast<size_t>(info_modal_idx_)];
-        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.72f));
-        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
+        begin_modal_frame(0.72f);
 
         float mw = std::min(780.0f, sz.width - 48.0f);
         float mh = std::min(580.0f, sz.height - 48.0f);
@@ -1979,8 +2357,7 @@ void MainWindow::render() {
         draw_mbtn({m.right - 104, m.bottom - 44, m.right - 20, m.bottom - 12}, L"Close", theme::kCard, theme::kText, 12);
     } else if (confirm_modal_idx_ >= 0 && static_cast<size_t>(confirm_modal_idx_) < items.size()) {
         const auto& tv = items[static_cast<size_t>(confirm_modal_idx_)];
-        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.68f));
-        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
+        begin_modal_frame(0.68f);
 
         D2D1_RECT_F m{sz.width * 0.5f - 310, sz.height * 0.5f - 155, sz.width * 0.5f + 310, sz.height * 0.5f + 155};
         modal_rect_ = m;
@@ -2008,8 +2385,7 @@ void MainWindow::render() {
         draw_mbtn({m.left + 268, m.bottom - 52, m.left + 448, m.bottom - 18}, L"Apply Without Restore Pt", theme::kBtnPrimary, theme::kText, 14);
         draw_mbtn({m.right - 120, m.bottom - 52, m.right - 22, m.bottom - 18}, L"Cancel", theme::kBg, theme::kMuted, 12);
     } else if (log_modal_open_) {
-        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.68f));
-        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
+        begin_modal_frame(0.68f);
 
         D2D1_RECT_F m{sz.width * 0.5f - 380, sz.height * 0.5f - 230, sz.width * 0.5f + 380, sz.height * 0.5f + 230};
         modal_rect_ = m;
@@ -2034,8 +2410,7 @@ void MainWindow::render() {
         if (joined.empty()) joined = L"No actions logged yet in this session.";
         draw_text(joined, font_small_.ptr, {m.left + 20, m.top + 68, m.right - 20, m.bottom - 16}, theme::kMuted);
     } else if (whats_new_modal_open_) {
-        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.70f));
-        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
+        begin_modal_frame(0.70f);
 
         D2D1_RECT_F m{sz.width * 0.5f - 375, sz.height * 0.5f - 265, sz.width * 0.5f + 375, sz.height * 0.5f + 265};
         modal_rect_ = m;
@@ -2094,8 +2469,7 @@ void MainWindow::render() {
         draw_text(L"Got it", font_badge_.ptr, ok_r, theme::kText);
         hits_.push_back({ok_r, 12, 0});
     } else if (about_modal_open_) {
-        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
-        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
+        begin_modal_frame(0.65f);
 
         D2D1_RECT_F m{sz.width * 0.5f - 300, sz.height * 0.5f - 175, sz.width * 0.5f + 300, sz.height * 0.5f + 175};
         modal_rect_ = m;
@@ -2121,6 +2495,8 @@ void MainWindow::render() {
             L"Logs: %ProgramData%\\FuckWindowsBai\\logs\\session.log";
         draw_text(about_txt, font_body_.ptr, {m.left + 22, m.top + 126, m.right - 22, m.bottom - 18}, theme::kMuted);
     }
+
+    rt_->SetTransform(D2D1::Matrix3x2F::Identity());
 
     // Floating hover tooltip for buttons, toggles, and navigation sections
     if (!modal_open && mouse_dip_.x >= 0.0f && mouse_dip_.y >= 0.0f) {
@@ -2163,8 +2539,16 @@ void MainWindow::render() {
     brush_->SetColor(theme::kBorder);
     rt_->DrawRectangle({0.5f, 0.5f, sz.width - 0.5f, sz.height - 0.5f}, brush_.ptr, 1.0f);
 
-    if (rt_->EndDraw() == D2DERR_RECREATE_TARGET) {
+    HRESULT end_hr = rt_->EndDraw();
+    if (end_hr == D2DERR_RECREATE_TARGET) {
         discard_device_resources();
+        return;
+    }
+    if (swap_chain_) {
+        HRESULT pres_hr = swap_chain_->Present(1, 0);
+        if (pres_hr == DXGI_ERROR_DEVICE_REMOVED || pres_hr == DXGI_ERROR_DEVICE_RESET) {
+            discard_device_resources();
+        }
     }
 }
 

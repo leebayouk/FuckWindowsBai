@@ -4,13 +4,16 @@
 #include "core/updater.hpp"
 #include "core/win_raii.hpp"
 
-#include <d2d1.h>
+#include <d2d1_1.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
 #include <dwrite.h>
 #include <shellapi.h>
 #include <atomic>
 #include <functional>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace maxopt {
@@ -39,7 +42,7 @@ private:
         // 33=reboot_now, 34=reboot_dismiss, 35=open_log_modal, 36=open_whats_new,
         // 37=modal_apply_tweak, 38=modal_revert_tweak,
         // 39=sub_tab, 40=apply_category, 41=revert_category, 42=quick_purge_ram,
-        // 43=troubleshoot_run, 44=open_rstrui, 45=dismiss_toast
+        // 43=troubleshoot_run, 44=open_rstrui, 45=dismiss_toast, 46=reapply_drifted, 47=refresh_health, 48=drift_pill
         int param = 0;
     };
 
@@ -49,6 +52,8 @@ private:
     bool init_d2d();
     void discard_device_resources();
     bool ensure_render_target();
+    bool create_swapchain_bitmap();
+    void resize_swapchain(UINT width, UINT height);
     void load_logo_bitmap();
     void draw_app_logo(D2D1_RECT_F r);
     void render();
@@ -65,8 +70,11 @@ private:
     void switch_main_nav(int nav_idx);
     void switch_sub_tab(int sub_idx);
     void show_toast(const std::wstring& msg, int kind);
-    void ensure_anim_timer();
-    void stop_anim_timer_if_idle();
+
+    double qpc_now_ms() const;
+    void request_anim_frame();
+    bool step_animations(float dt_sec);
+    void reset_scroll_immediate();
 
     float to_dip(int px) const { return static_cast<float>(px) * 96.0f / static_cast<float>(dpi_); }
     int to_px(float dip) const { return static_cast<int>(dip * static_cast<float>(dpi_) / 96.0f); }
@@ -88,8 +96,10 @@ private:
     bool search_focused_ = false;
 
     float scroll_y_ = 0.0f;
+    float target_scroll_y_ = 0.0f;
     float max_scroll_ = 0.0f;
     float modal_scroll_y_ = 0.0f;
+    float modal_target_scroll_y_ = 0.0f;
     float modal_max_scroll_ = 0.0f;
     D2D1_POINT_2F mouse_dip_{-1.0f, -1.0f};
     bool tracking_mouse_ = false;
@@ -102,14 +112,31 @@ private:
     std::atomic<bool> reboot_banner_visible_{false};
     D2D1_RECT_F modal_rect_{};
 
-    // Animation, busy pulse, card flash & toast feedback
-    bool anim_timer_active_ = false;
+    // High-resolution QPC timing & smooth UI animation state
+    LARGE_INTEGER qpc_freq_{};
+    LARGE_INTEGER last_qpc_{};
+    bool anim_running_ = false;
+    float nav_indicator_y_ = -1.0f;
+    float sub_underline_l_ = -1.0f;
+    float sub_underline_r_ = -1.0f;
+    float target_sub_l_ = -1.0f;
+    float target_sub_r_ = -1.0f;
+    float booster_thumb_ = 0.0f;
+    float autopurge_thumb_ = 0.0f;
+    float modal_anim_ = 0.0f;
+    int focused_tweak_idx_ = -1;
+    std::vector<int> visible_tweak_indices_;
+    uint64_t hovered_hit_key_ = 0;
+    int hovered_card_idx_ = -1;
+    std::unordered_map<uint64_t, float> hover_alphas_;
+    std::unordered_map<int, float> card_hover_alphas_;
+
     std::atomic<int> active_tweak_idx_{-1};
     int flash_tweak_idx_ = -1;
-    ULONGLONG flash_start_tick_ = 0;
+    double flash_start_ms_ = 0.0;
     std::wstring toast_text_;
     int toast_kind_ = 1; // 0=info, 1=success, 2=reboot/warn, 3=error
-    ULONGLONG toast_start_tick_ = 0;
+    double toast_start_ms_ = 0.0;
     bool pending_toast_on_done_ = false;
     int pending_flash_idx_ = -1;
 
@@ -123,8 +150,12 @@ private:
     std::thread worker_;
     std::vector<HitRect> hits_;
 
-    ComPtr<ID2D1Factory> d2d_factory_;
-    ComPtr<ID2D1HwndRenderTarget> rt_;
+    ComPtr<ID2D1Factory1> d2d_factory_;
+    ComPtr<ID3D11Device> d3d_device_;
+    ComPtr<ID2D1Device> d2d_device_;
+    ComPtr<ID2D1DeviceContext> rt_;
+    ComPtr<IDXGISwapChain1> swap_chain_;
+    ComPtr<ID2D1Bitmap1> backbuffer_bmp_;
     ComPtr<ID2D1SolidColorBrush> brush_;
     ComPtr<ID2D1Bitmap> logo_bmp_;
     ComPtr<IDWriteFactory> dw_factory_;

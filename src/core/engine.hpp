@@ -76,7 +76,13 @@ public:
     bool game_booster_enabled() const { return booster_.booster_enabled(); }
     bool auto_purge_enabled() const { return booster_.auto_purge_enabled(); }
     std::wstring active_boosted_game() const { return booster_.active_game(); }
+    std::wstring active_booster_profile() const { return booster_.active_profile_status(); }
     TweakResult quick_standby_purge();
+
+    void refresh_health();
+    size_t drifted_count() const;
+    std::vector<std::wstring> drifted_names() const;
+    TweakResult reapply_drifted();
 
     std::vector<std::wstring> log_lines() const { return log_.lines(); }
     std::wstring log_file_path() const { return log_.log_file_path(); }
@@ -95,8 +101,16 @@ private:
     std::vector<std::unique_ptr<ITweak>> tweaks_;
     std::vector<TweakView> views_;
     std::wstring last_log_ = L"Vanguard-Safe profile ready. Browse categories on the left or click '?' on any tweak.";
+    void load_baseline_ids();
+    void save_baseline_ids() const;
+    void record_baseline_applied(const std::string& id);
+    void record_baseline_reverted(const std::string& id);
+    void recompute_drift_locked();
+
     int proc_count_ = 0;
     SystemSummary sys_info_;
+    std::vector<std::string> baseline_ids_;
+    std::vector<std::string> drifted_ids_;
 };
 
 } // namespace maxopt

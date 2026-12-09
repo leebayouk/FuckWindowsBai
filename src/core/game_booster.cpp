@@ -23,15 +23,18 @@ GameBooster::GameBooster(std::function<void(const std::wstring&)> on_log)
 GameBooster::~GameBooster() {
     stop_.store(true);
     if (thread_.joinable()) thread_.join();
+    restore_game_priority();
     restore_background_apps();
 }
 
 void GameBooster::set_booster_enabled(bool enabled) {
     booster_enabled_.store(enabled);
     if (!enabled) {
+        restore_game_priority();
         restore_background_apps();
         std::lock_guard lock(mtx_);
         active_game_.clear();
+        active_profile_summary_.clear();
     }
 }
 
@@ -42,6 +45,16 @@ void GameBooster::set_auto_purge_enabled(bool enabled) {
 std::wstring GameBooster::active_game() const {
     std::lock_guard lock(mtx_);
     return active_game_;
+}
+
+std::wstring GameBooster::active_profile_status() const {
+    std::lock_guard lock(mtx_);
+    if (!active_game_.empty()) {
+        return L"Active: " + active_game_ + L" (" + active_profile_summary_ + L")";
+    }
+    return booster_enabled_.load()
+        ? L"Watching 10 per-game auto-profiles (VALORANT, CS2, GD, Apex, Fortnite...)"
+        : L"Per-game auto-profiles idle (enable Game Booster to watch)";
 }
 
 bool GameBooster::purge_standby_now(long long& freed_mb_out) {
@@ -63,6 +76,36 @@ bool GameBooster::purge_standby_now(long long& freed_mb_out) {
                       static_cast<long long>(before.ullAvailPhys / (1024ULL * 1024ULL));
     freed_mb_out = (delta > 0) ? delta : 0;
     return true;
+}
+
+void GameBooster::apply_game_priority(DWORD pid) {
+    if (pid == 0) return;
+    UniqueHandle proc(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, FALSE, pid));
+    if (!proc) return;
+    DWORD orig = GetPriorityClass(proc.h);
+    if (orig != 0 && orig != HIGH_PRIORITY_CLASS && orig != REALTIME_PRIORITY_CLASS) {
+        if (SetPriorityClass(proc.h, HIGH_PRIORITY_CLASS)) {
+            std::lock_guard lock(mtx_);
+            active_game_pid_ = pid;
+            saved_game_priority_ = orig;
+        }
+    }
+}
+
+void GameBooster::restore_game_priority() {
+    DWORD pid = 0;
+    DWORD orig = 0;
+    {
+        std::lock_guard lock(mtx_);
+        pid = active_game_pid_;
+        orig = saved_game_priority_;
+        active_game_pid_ = 0;
+        saved_game_priority_ = 0;
+    }
+    if (pid != 0 && orig != 0) {
+        UniqueHandle proc(OpenProcess(PROCESS_SET_INFORMATION, FALSE, pid));
+        if (proc) SetPriorityClass(proc.h, orig);
+    }
 }
 
 void GameBooster::throttle_background_apps() {
@@ -106,44 +149,52 @@ void GameBooster::loop() {
         if (stop_.load()) break;
 
         if (booster_enabled_.load()) {
-            std::wstring found_game;
+            std::optional<logic::GameAutoProfile> matched;
+            DWORD found_pid = 0;
             UniqueHandle snap(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
             if (snap) {
                 PROCESSENTRY32W pe{sizeof(pe)};
                 if (Process32FirstW(snap.h, &pe)) {
                     do {
-                        if (logic::is_competitive_game_exe(pe.szExeFile)) {
-                            found_game = pe.szExeFile;
+                        auto prof = logic::lookup_game_auto_profile(pe.szExeFile);
+                        if (prof.has_value()) {
+                            matched = prof;
+                            found_pid = pe.th32ProcessID;
                             break;
                         }
                     } while (Process32NextW(snap.h, &pe));
                 }
             }
 
-            if (!found_game.empty() && !was_boosting) {
+            if (matched.has_value() && !was_boosting) {
                 was_boosting = true;
                 {
                     std::lock_guard lock(mtx_);
-                    active_game_ = found_game;
+                    active_game_ = std::wstring(matched->display_name);
+                    active_profile_summary_ = std::wstring(matched->summary);
                 }
                 long long freed = 0;
-                purge_standby_now(freed);
-                throttle_background_apps();
+                if (matched->purge_standby) purge_standby_now(freed);
+                if (matched->throttle_bg) throttle_background_apps();
+                if (matched->high_priority) apply_game_priority(found_pid);
                 if (on_log_) {
-                    on_log_(L"Game Booster active for " + found_game + L" (standby purged +" +
-                            std::to_wstring(freed) + L" MB, background apps lowered)");
+                    on_log_(L"Auto-Profile active for " + std::wstring(matched->display_name) +
+                            L" (" + std::wstring(matched->summary) + L", +" + std::to_wstring(freed) + L" MB purged)");
                 }
-            } else if (found_game.empty() && was_boosting) {
+            } else if (!matched.has_value() && was_boosting) {
                 was_boosting = false;
+                restore_game_priority();
                 restore_background_apps();
                 {
                     std::lock_guard lock(mtx_);
                     active_game_.clear();
+                    active_profile_summary_.clear();
                 }
-                if (on_log_) on_log_(L"Game exited: restored background app priorities");
+                if (on_log_) on_log_(L"Game exited: restored game & background app priorities");
             }
         } else if (was_boosting) {
             was_boosting = false;
+            restore_game_priority();
             restore_background_apps();
         }
 

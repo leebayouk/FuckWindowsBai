@@ -2,6 +2,7 @@
 #include "core/pure_logic.hpp"
 #include "core/win_raii.hpp"
 
+#include <powrprof.h>
 #include <vector>
 
 namespace maxopt {
@@ -90,12 +91,53 @@ void detect_gpus(SystemSummary& out) {
     out.gpu_name = !discrete_name.empty() ? discrete_name
                  : (!fallback_name.empty() ? fallback_name : L"Unknown GPU");
 }
+using FnNtQueryTimerResolution = LONG(NTAPI*)(PULONG, PULONG, PULONG);
+
+void query_timer_resolution(unsigned long& cur_100ns, unsigned long& min_100ns) {
+    cur_100ns = 0;
+    min_100ns = 0;
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll) return;
+    auto fn = reinterpret_cast<FnNtQueryTimerResolution>(GetProcAddress(ntdll, "NtQueryTimerResolution"));
+    if (!fn) return;
+    ULONG min_res = 0, max_res = 0, cur_res = 0;
+    if (fn(&min_res, &max_res, &cur_res) == 0) {
+        cur_100ns = cur_res;
+        min_100ns = max_res;
+    }
+}
+
+std::wstring query_active_power_plan_name() {
+    GUID* active = nullptr;
+    if (PowerGetActiveScheme(nullptr, &active) != ERROR_SUCCESS || !active) {
+        return L"Unknown";
+    }
+    DWORD buf_sz = 0;
+    PowerReadFriendlyName(nullptr, active, nullptr, nullptr, nullptr, &buf_sz);
+    std::wstring name = L"Balanced";
+    if (buf_sz > 0) {
+        std::vector<BYTE> buf(buf_sz);
+        if (PowerReadFriendlyName(nullptr, active, nullptr, nullptr, buf.data(), &buf_sz) == ERROR_SUCCESS) {
+            name.assign(reinterpret_cast<const wchar_t*>(buf.data()), buf_sz / sizeof(wchar_t));
+            while (!name.empty() && name.back() == L'\0') name.pop_back();
+        }
+    }
+    LocalFree(active);
+    return name.empty() ? L"Custom Plan" : name;
+}
 } // namespace
 
 std::wstring SystemSummary::one_line() const {
     return cpu_name + L"  |  " + gpu_name + L"  |  RAM " +
            std::to_wstring(ram_used_mb) + L"/" + std::to_wstring(ram_total_mb) + L" MB (" +
            std::to_wstring(ram_load_pct) + L"%)  |  " + os_version;
+}
+
+std::wstring SystemSummary::health_line(int proc_count) const {
+    return L"Timer: " + logic::format_timer_ms(timer_cur_100ns) +
+           L"  |  Free RAM: " + std::to_wstring(ram_avail_mb) + L" MB" +
+           L"  |  Power: " + (power_plan_name.empty() ? L"Unknown" : power_plan_name) +
+           L"  |  Processes: " + std::to_wstring(proc_count);
 }
 
 SystemSummary query_system_summary() {
@@ -114,10 +156,12 @@ SystemSummary query_system_summary() {
     ms.dwLength = sizeof(ms);
     if (GlobalMemoryStatusEx(&ms)) {
         out.ram_total_mb = ms.ullTotalPhys / (1024ULL * 1024ULL);
-        unsigned long long avail_mb = ms.ullAvailPhys / (1024ULL * 1024ULL);
-        out.ram_used_mb = (out.ram_total_mb > avail_mb) ? (out.ram_total_mb - avail_mb) : 0;
+        out.ram_avail_mb = ms.ullAvailPhys / (1024ULL * 1024ULL);
+        out.ram_used_mb = (out.ram_total_mb > out.ram_avail_mb) ? (out.ram_total_mb - out.ram_avail_mb) : 0;
         out.ram_load_pct = ms.dwMemoryLoad;
     }
+    query_timer_resolution(out.timer_cur_100ns, out.timer_min_100ns);
+    out.power_plan_name = query_active_power_plan_name();
 
     constexpr wchar_t kCv[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
     auto disp = reg::read_string(HKEY_LOCAL_MACHINE, kCv, L"DisplayVersion").value_or(L"");

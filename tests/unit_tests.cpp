@@ -208,8 +208,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.5.5");
-    CHECK(notes[2].version == L"v2.5.3");
+    CHECK(notes[0].version == L"v2.6.0");
+    CHECK(notes[2].version == L"v2.5.4");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -338,8 +338,53 @@ int main() {
 
     CHECK(is_newer_version(L"2.5.4", L"v2.5.5"));
 
+    // Frame-rate-independent exponential smoothing & physical pixel snapping
+    float s1 = exp_smooth(0.0f, 100.0f, 20.0f, 0.016f, 0.25f);
+    CHECK(s1 > 20.0f && s1 < 35.0f);
+    CHECK(std::fabs(exp_smooth(99.8f, 100.0f, 20.0f, 0.016f, 0.25f) - 100.0f) < 0.001f);
+    CHECK(std::fabs(exp_smooth(0.0f, 100.0f, 20.0f, 0.0f, 0.25f) - 0.0f) < 0.001f);
+    CHECK(std::fabs(snap_px(10.3f, 96.0f) - 10.0f) < 0.001f);
+    CHECK(std::fabs(snap_px(10.3f, 192.0f) - 10.5f) < 0.001f);
+
+    // Smooth hover color interpolation
+    CHECK(std::fabs(lerp_float(0.0f, 1.0f, 0.5f) - 0.5f) < 0.001f);
+    CHECK(std::fabs(lerp_float(10.0f, 20.0f, -0.5f) - 10.0f) < 0.001f);
+    CHECK(std::fabs(lerp_float(10.0f, 20.0f, 1.5f) - 20.0f) < 0.001f);
+
+    // Upgrade #1: Tweak Drift Detector
+    std::vector<std::string> base_ids = {"power_plan", "msi_mode", "telemetry_services"};
+    std::vector<std::pair<std::string, bool>> live_st = {
+        {"power_plan", true}, {"msi_mode", false}, {"telemetry_services", false}
+    };
+    auto drifted = compute_drifted_tweak_ids(base_ids, live_st);
+    CHECK(drifted.size() == 2 && drifted[0] == "msi_mode" && drifted[1] == "telemetry_services");
+    CHECK(compute_drifted_tweak_ids({"power_plan"}, live_st).empty());
+
+    // Upgrade #2: Live Timer Resolution formatter
+    CHECK(format_timer_ms(5000UL) == L"0.50 ms");
+    CHECK(format_timer_ms(156250UL) == L"15.63 ms");
+    CHECK(format_timer_ms(0UL) == L"N/A");
+
+    // Upgrade #3: Per-Game Auto-Profiles (Vanguard-Safe vs High-Priority)
+    auto p_val = lookup_game_auto_profile(L"VALORANT-Win64-Shipping.exe");
+    CHECK(p_val.has_value() && !p_val->high_priority && p_val->purge_standby && p_val->throttle_bg);
+    auto p_gd = lookup_game_auto_profile(L"GeometryDash.exe");
+    CHECK(p_gd.has_value() && p_gd->high_priority && p_gd->display_name == L"Geometry Dash");
+    CHECK(!lookup_game_auto_profile(L"notepad.exe").has_value());
+
+    // Upgrade #5: Keyboard list navigation & tooltips 46/47
+    std::vector<int> vis = {10, 12, 15};
+    CHECK(step_list_selection(vis, -1, 1) == 10);
+    CHECK(step_list_selection(vis, 10, 1) == 12);
+    CHECK(step_list_selection(vis, 12, -1) == 10);
+    CHECK(!tooltip_for_hit(46, 0, 3).empty() && !tooltip_for_hit(47, 0, 2).empty());
+
+    CHECK(!tooltip_for_hit(48, 0, 0).empty());
+
+    CHECK(is_newer_version(L"2.5.5", L"v2.6.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 191 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 213 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";
