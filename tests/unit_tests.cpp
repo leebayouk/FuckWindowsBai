@@ -208,8 +208,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.5.1");
-    CHECK(notes[2].version == L"v2.4.0");
+    CHECK(notes[0].version == L"v2.5.2");
+    CHECK(notes[2].version == L"v2.5.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -223,21 +223,21 @@ int main() {
     CHECK(std::fabs(clamp_modal_scroll(180.0f, -1.0f, 40.0f, 600.0f, 400.0f) - 200.0f) < 0.01f);
     CHECK(std::fabs(clamp_modal_scroll(50.0f, -1.0f, 40.0f, 300.0f, 400.0f) - 0.0f) < 0.01f);
 
-    // 5-tab navigation sub-tab mapping & Ctrl+1..5 shortcut helpers
-    CHECK(map_nav_to_category(0, 0) == -1);
-    CHECK(map_nav_to_category(1, 0) == 0);
-    CHECK(map_nav_to_category(1, 3) == 3);
-    CHECK(map_nav_to_category(1, 4) == -1);
-    CHECK(map_nav_to_category(2, 0) == 4);
-    CHECK(map_nav_to_category(2, 2) == 6);
+    // 4-tab categorized navigation sub-tab mapping & Ctrl+1..4 shortcut helpers
+    CHECK(map_nav_to_category(0, 0) == 0);
+    CHECK(map_nav_to_category(0, 3) == 3);
+    CHECK(map_nav_to_category(0, 4) == -1);
+    CHECK(map_nav_to_category(1, 0) == 4);
+    CHECK(map_nav_to_category(1, 2) == 6);
+    CHECK(map_nav_to_category(2, 0) == -1);
     CHECK(map_nav_to_category(3, 0) == -1);
-    CHECK(map_ctrl_digit_to_nav('1', 5) == 0);
-    CHECK(map_ctrl_digit_to_nav('5', 5) == 4);
-    CHECK(map_ctrl_digit_to_nav('6', 5) == -1);
+    CHECK(map_ctrl_digit_to_nav('1', 4) == 0);
+    CHECK(map_ctrl_digit_to_nav('4', 4) == 3);
+    CHECK(map_ctrl_digit_to_nav('5', 4) == -1);
 
-    // Daily Apps sub-tab routing + Discord JSON, Spotify prefs, Riot YAML & Epic INI patchers
-    CHECK(map_nav_to_category(2, 3) == 7);
-    CHECK(map_nav_to_category(2, 4) == -1);
+    // Daily Apps sub-tab routing (under Debloat = nav 1) + Discord JSON, Spotify prefs, Riot YAML & Epic INI patchers
+    CHECK(map_nav_to_category(1, 3) == 7);
+    CHECK(map_nav_to_category(1, 4) == -1);
 
     std::string disc = R"({"IS_MAXIMIZED": true, "enableHardwareAcceleration": true})";
     CHECK(read_json_bool_field(disc, "enableHardwareAcceleration") == true);
@@ -273,7 +273,7 @@ int main() {
     CHECK(!tooltip_for_hit(30, 0, 0).empty()); // Game Booster
     CHECK(!tooltip_for_hit(31, 0, 0).empty()); // Auto-Purge RAM
     CHECK(!tooltip_for_hit(1, 2, 0).empty());  // Debloat nav tab
-    CHECK(!tooltip_for_hit(39, 3, 2).empty()); // Daily Apps sub-tab
+    CHECK(!tooltip_for_hit(39, 3, 1).empty()); // Daily Apps sub-tab
     CHECK(tooltip_for_hit(999, 0, 0).empty());
     auto tr_ok = compute_tooltip_rect(100.0f, 100.0f, 200.0f, 50.0f, 1280.0f, 800.0f);
     CHECK(tr_ok.left >= 10.0f && tr_ok.right <= 1270.0f);
@@ -287,14 +287,27 @@ int main() {
     CHECK(is_protected_service_name(L"cbdhsvc_4a9f2"));
 
     // Troubleshooter sub-tab & repair button tooltips
-    CHECK(!tooltip_for_hit(39, 3, 3).empty()); // Troubleshooter sub-tab
+    CHECK(!tooltip_for_hit(39, 3, 2).empty()); // Troubleshooter sub-tab
     CHECK(!tooltip_for_hit(43, 0, 3).empty()); // Run Fix button
     CHECK(!tooltip_for_hit(44, 0, 3).empty()); // Open System Restore button
 
     CHECK(is_newer_version(L"2.5.0", L"v2.5.1"));
 
+    CHECK(is_newer_version(L"2.5.1", L"v2.5.2"));
+
+    // Animated toast notification easing & lifecycle
+    auto t0 = compute_toast_state(0ULL, 4500ULL);
+    CHECK(t0.visible && t0.slide_offset > 20.0f && t0.remaining_ratio > 0.99f);
+    auto tmid = compute_toast_state(1000ULL, 4500ULL);
+    CHECK(tmid.visible && std::fabs(tmid.alpha - 1.0f) < 0.01f && std::fabs(tmid.slide_offset) < 0.01f);
+    auto tout = compute_toast_state(4400ULL, 4500ULL);
+    CHECK(tout.visible && tout.alpha < 0.5f && tout.remaining_ratio < 0.05f);
+    auto tdone = compute_toast_state(4500ULL, 4500ULL);
+    CHECK(!tdone.visible);
+    CHECK(!tooltip_for_hit(45, 0, 0).empty()); // Toast dismiss tooltip
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 164 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 170 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

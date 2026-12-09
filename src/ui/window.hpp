@@ -38,7 +38,8 @@ private:
         // 30=toggle_booster, 31=toggle_autopurge, 32=hide_to_tray,
         // 33=reboot_now, 34=reboot_dismiss, 35=open_log_modal, 36=open_whats_new,
         // 37=modal_apply_tweak, 38=modal_revert_tweak,
-        // 39=sub_tab, 40=apply_category, 41=revert_category, 42=quick_purge_ram, 43=troubleshoot_run, 44=open_rstrui
+        // 39=sub_tab, 40=apply_category, 41=revert_category, 42=quick_purge_ram,
+        // 43=troubleshoot_run, 44=open_rstrui, 45=dismiss_toast
         int param = 0;
     };
 
@@ -51,7 +52,7 @@ private:
     void load_logo_bitmap();
     void draw_app_logo(D2D1_RECT_F r);
     void render();
-    void run_async(std::wstring busy_label, std::function<void()> fn);
+    void run_async(std::wstring busy_label, std::function<void()> fn, bool show_toast_on_done = true, int target_tweak_idx = -1);
     void trigger_update_check(bool silent);
     void trigger_update_install();
 
@@ -63,6 +64,9 @@ private:
     void check_first_run_whats_new();
     void switch_main_nav(int nav_idx);
     void switch_sub_tab(int sub_idx);
+    void show_toast(const std::wstring& msg, int kind);
+    void ensure_anim_timer();
+    void stop_anim_timer_if_idle();
 
     float to_dip(int px) const { return static_cast<float>(px) * 96.0f / static_cast<float>(dpi_); }
     int to_px(float dip) const { return static_cast<int>(dip * static_cast<float>(dpi_) / 96.0f); }
@@ -75,11 +79,11 @@ private:
     bool tray_added_ = false;
 
     UINT dpi_ = 96;
-    int selected_nav_ = 0;    // 0=Dashboard, 1=Performance, 2=Debloat, 3=Live Tools, 4=Profiles & Backups
+    int selected_nav_ = 0;    // 0=Performance, 1=Debloat, 2=Live Tools, 3=Profiles & Backups
     int perf_sub_ = 0;        // 0=CPU & Kernel, 1=GPU & Input, 2=Network, 3=Memory & Storage
-    int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates
+    int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates, 3=Daily Apps
     int tools_sub_ = 0;       // 0=Startup Manager, 1=AppX Browser, 2=Task Manager, 3=Troubleshooter
-    int filter_mode_ = 0;     // 0=All, 1=Applied, 2=Default, 3=Reboot, 4=Optional
+    int filter_mode_ = 0;     // 0=All, 1=Changed, 2=Default, 3=Reboot, 4=Optional
     std::wstring search_query_;
     bool search_focused_ = false;
 
@@ -97,6 +101,17 @@ private:
     bool whats_new_modal_open_ = false;
     bool reboot_banner_visible_ = false;
     D2D1_RECT_F modal_rect_{};
+
+    // Animation, busy pulse, card flash & toast feedback
+    bool anim_timer_active_ = false;
+    std::atomic<int> active_tweak_idx_{-1};
+    int flash_tweak_idx_ = -1;
+    ULONGLONG flash_start_tick_ = 0;
+    std::wstring toast_text_;
+    int toast_kind_ = 1; // 0=info, 1=success, 2=reboot/warn, 3=error
+    ULONGLONG toast_start_tick_ = 0;
+    bool pending_toast_on_done_ = false;
+    int pending_flash_idx_ = -1;
 
     std::atomic<bool> busy_{false};
     std::atomic<bool> closing_{false};

@@ -198,10 +198,17 @@ bool AutoUpdater::download_and_launch_installer(
         }
         downloaded += read;
         if (on_progress) {
-            float pct = (total_bytes > 0) ? static_cast<float>(downloaded) / static_cast<float>(total_bytes) : 0.5f;
-            if (pct > 1.0f) pct = 1.0f;
+            float pct = (total_bytes > 0) ? (static_cast<float>(downloaded) / static_cast<float>(total_bytes)) * 0.92f : 0.5f;
+            if (pct > 0.92f) pct = 0.92f;
             int kb = static_cast<int>(downloaded / 1024ULL);
-            on_progress(pct, L"Downloading update... " + std::to_wstring(kb) + L" KB");
+            if (total_bytes > 0) {
+                int tot_kb = std::max(1, static_cast<int>(total_bytes / 1024ULL));
+                int disp_pct = std::min(99, static_cast<int>((downloaded * 100ULL) / total_bytes));
+                on_progress(pct, L"Downloading update... " + std::to_wstring(disp_pct) + L"% (" +
+                                 std::to_wstring(kb) + L" / " + std::to_wstring(tot_kb) + L" KB)");
+            } else {
+                on_progress(pct, L"Downloading update... " + std::to_wstring(kb) + L" KB");
+            }
         }
     }
     out.close();
@@ -220,20 +227,46 @@ bool AutoUpdater::download_and_launch_installer(
     std::filesystem::path script_path = std::filesystem::path(temp_dir) / L"fw_apply_update.ps1";
 
     std::wstring ps_body;
+    ps_body += L"$ErrorActionPreference = 'Stop'\r\n";
     ps_body += L"$pidToWait = " + std::to_wstring(GetCurrentProcessId()) + L"\r\n";
     ps_body += L"$zip = '" + logic::ps_escape_single_quoted(zip_path.wstring()) + L"'\r\n";
     ps_body += L"$target = '" + logic::ps_escape_single_quoted(exe_path) + L"'\r\n";
+    ps_body += L"$backup = $target + '.old'\r\n";
     ps_body += L"$stage = Join-Path $env:TEMP 'FuckWindowsBai_stage'\r\n";
-    ps_body += L"try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}\r\n";
-    ps_body += L"Start-Sleep -Milliseconds 300\r\n";
+    ps_body += L"$logDir = Join-Path $env:ProgramData 'FuckWindowsBai\\logs'\r\n";
+    ps_body += L"$logFile = Join-Path $logDir 'updater.log'\r\n";
+    ps_body += L"try { Wait-Process -Id $pidToWait -Timeout 20 -ErrorAction SilentlyContinue } catch {}\r\n";
+    ps_body += L"Start-Sleep -Milliseconds 400\r\n";
     ps_body += L"if (Test-Path $stage) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }\r\n";
     ps_body += L"Expand-Archive -Path $zip -DestinationPath $stage -Force\r\n";
     ps_body += L"$newExe = Get-ChildItem -Path $stage -Filter 'FuckWindowsBai.exe' -Recurse | Select-Object -First 1\r\n";
     ps_body += L"if ($newExe) {\r\n";
-    ps_body += L"  for ($i = 0; $i -lt 10; $i++) {\r\n";
-    ps_body += L"    try { Copy-Item -Path $newExe.FullName -Destination $target -Force; break } catch { Start-Sleep -Milliseconds 250 }\r\n";
+    ps_body += L"  $replaced = $false\r\n";
+    ps_body += L"  $lastErr = ''\r\n";
+    ps_body += L"  for ($i = 0; $i -lt 20; $i++) {\r\n";
+    ps_body += L"    try {\r\n";
+    ps_body += L"      if (Test-Path $backup) { Remove-Item $backup -Force -ErrorAction SilentlyContinue }\r\n";
+    ps_body += L"      if (Test-Path $target) { Move-Item -Path $target -Destination $backup -Force -ErrorAction Stop }\r\n";
+    ps_body += L"      Copy-Item -Path $newExe.FullName -Destination $target -Force -ErrorAction Stop\r\n";
+    ps_body += L"      $replaced = $true\r\n";
+    ps_body += L"      break\r\n";
+    ps_body += L"    } catch {\r\n";
+    ps_body += L"      $lastErr = $_.Exception.Message\r\n";
+    ps_body += L"      Start-Sleep -Milliseconds 300\r\n";
+    ps_body += L"    }\r\n";
     ps_body += L"  }\r\n";
-    ps_body += L"  Start-Process -FilePath $target\r\n";
+    ps_body += L"  if (-not $replaced) {\r\n";
+    ps_body += L"    if (-not (Test-Path $target) -and (Test-Path $backup)) {\r\n";
+    ps_body += L"      try { Move-Item -Path $backup -Destination $target -Force -ErrorAction Stop } catch {}\r\n";
+    ps_body += L"    }\r\n";
+    ps_body += L"    try {\r\n";
+    ps_body += L"      New-Item -ItemType Directory -Force -Path $logDir | Out-Null\r\n";
+    ps_body += L"      Add-Content -Path $logFile -Value \"$(Get-Date -Format o) Update replace failed: $lastErr\"\r\n";
+    ps_body += L"    } catch {}\r\n";
+    ps_body += L"  } else {\r\n";
+    ps_body += L"    Remove-Item $backup -Force -ErrorAction SilentlyContinue\r\n";
+    ps_body += L"  }\r\n";
+    ps_body += L"  if (Test-Path $target) { Start-Process -FilePath $target }\r\n";
     ps_body += L"}\r\n";
     ps_body += L"Remove-Item $zip -Force -ErrorAction SilentlyContinue\r\n";
     ps_body += L"Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue\r\n";
@@ -247,6 +280,7 @@ bool AutoUpdater::download_and_launch_installer(
     ps.write(utf8_script.data(), static_cast<std::streamsize>(utf8_script.size()));
     ps.close();
 
+    if (on_progress) on_progress(0.96f, L"Extracting update package...");
     if (on_progress) on_progress(1.0f, L"Installing update silently and relaunching...");
 
     std::wstring cmd = L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" +

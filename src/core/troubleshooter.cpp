@@ -6,6 +6,7 @@
 
 #include <shellapi.h>
 #include <shlobj.h>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -167,6 +168,41 @@ Troubleshooter::Troubleshooter() {
             L"Use this if Windows throws missing DLL errors, crashes, or broken built-in features.",
             L"Runs DISM /Online /Cleanup-Image /RestoreHealth followed by sfc /scannow in the background (may take 3-8 minutes).",
             true
+        },
+        {
+            9, L"fix_gpu_display",
+            L"Fix Game Crashes, Black Screen or Alt-Tab Flicker (GPU / MPO / HAGS)",
+            L"Use this if games crash on launch, black-screen on Alt-Tab, or flicker after GPU/display tweaks.",
+            L"Restores Windows MPO (deletes OverlayTestMode), sets HAGS back to default, and resets GPU P-State/ULPS overrides.",
+            true
+        },
+        {
+            10, L"fix_usb_input",
+            L"Fix USB Disconnects, Controller Dropouts or Mouse Stutter",
+            L"Use this if your mouse, keyboard, headset, or controller randomly disconnects or stutters.",
+            L"Restores default USB hub/HID power settings and re-enables standard USB selective suspend defaults.",
+            true
+        },
+        {
+            11, L"fix_visual_fonts",
+            L"Fix Blurry Text, Missing Thumbnails or Ugly Windows UI",
+            L"Use this if fonts look jagged, folder thumbnails vanished, or window dragging looks broken after visual tweaks.",
+            L"Restores ClearType font smoothing, file thumbnails, window animations, and default VisualFX settings.",
+            false
+        },
+        {
+            12, L"fix_defender_security",
+            L"Fix Windows Security / Defender Won't Open or Blank Screen",
+            L"Use this if Windows Security shows a blank page or refuses to turn Real-Time Protection back on.",
+            L"Clears Defender disable policies, restores SecurityHealth startup, and re-enables WinDefend, SecurityHealthService & wscsvc.",
+            true
+        },
+        {
+            13, L"fix_vanguard_anticheat",
+            L"Fix Riot Vanguard / Anti-Cheat Launch Error (vgc / BCD / Mitigations)",
+            L"Use this if VALORANT/Vanguard or another kernel anti-cheat throws a launch error after kernel/BCD tweaks.",
+            L"Sets vgc service to Manual and starts it, removes BCD disabledynamictick, and clears CPU mitigation overrides.",
+            true
         }
     };
 }
@@ -295,6 +331,68 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
             return {dism_ok || sfc_ok, true,
                     std::wstring(L"System file repair finished (DISM: ") + (dism_ok ? L"OK" : L"Check CBS.log") +
                     L", SFC: " + (sfc_ok ? L"OK" : L"Check CBS.log") + L"; reboot recommended)"};
+        }
+        case 9: { // GPU / MPO / HAGS / Display reset
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\Dwm", L"OverlayTestMode");
+            reg::write_dword(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"HwSchMode", 2);
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"TdrDelay");
+            constexpr wchar_t kDispClass[] = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+            for (int idx = 0; idx < 8; ++idx) {
+                wchar_t sub[16]{};
+                swprintf_s(sub, L"%04d", idx);
+                std::wstring key = std::wstring(kDispClass) + L"\\" + sub;
+                HKEY h = nullptr;
+                if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &h) != ERROR_SUCCESS) continue;
+                RegCloseKey(h);
+                reg::delete_value(HKEY_LOCAL_MACHINE, key.c_str(), L"DisableDynamicPstate");
+                reg::delete_value(HKEY_LOCAL_MACHINE, key.c_str(), L"RmGpsPsEnablePerCpuCoreDpc");
+                if (reg::read_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps").has_value()) {
+                    reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps", 1);
+                }
+            }
+            return {true, true, L"Restored MPO, HAGS, and GPU driver P-State/ULPS defaults (reboot required)"};
+        }
+        case 10: { // USB & Input power reset
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\USB", L"DisableSelectiveSuspend");
+            run_hidden_cmd(L"powercfg.exe /setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 1", 15000);
+            run_hidden_cmd(L"powercfg.exe /setactive SCHEME_CURRENT", 15000);
+            return {true, true, L"Restored default USB selective suspend and hub power settings (reboot recommended)"};
+        }
+        case 11: { // Visual effects, ClearType & thumbnails reset
+            reg::write_string(HKEY_CURRENT_USER, L"Control Panel\\Desktop", L"FontSmoothing", L"2");
+            reg::write_dword(HKEY_CURRENT_USER, L"Control Panel\\Desktop", L"FontSmoothingType", 2);
+            reg::write_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"IconsOnly", 0);
+            reg::write_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects", L"VisualFXSetting", 0);
+            reg::write_string(HKEY_CURRENT_USER, L"Control Panel\\Desktop\\WindowMetrics", L"MinAnimate", L"1");
+            SystemParametersInfoW(SPI_SETFONTSMOOTHING, TRUE, nullptr, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+            return {true, false, L"Restored ClearType font smoothing, thumbnails, and default Windows visual effects"};
+        }
+        case 12: { // Windows Security / Defender reset
+            constexpr wchar_t kDefPol[] = L"SOFTWARE\\Policies\\Microsoft\\Windows Defender";
+            constexpr wchar_t kRtPol[]  = L"SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection";
+            reg::delete_value(HKEY_LOCAL_MACHINE, kDefPol, L"DisableAntiSpyware");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kDefPol, L"DisableRealtimeMonitoring");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kRtPol, L"DisableRealtimeMonitoring");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kRtPol, L"DisableBehaviorMonitoring");
+            reg::write_string(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+                              L"SecurityHealth", L"%windir%\\system32\\SecurityHealthSystray.exe");
+            int ok = 0;
+            for (const wchar_t* s : {L"WinDefend", L"SecurityHealthService", L"wscsvc"}) {
+                if (service_util::set_service_start_type(s, SERVICE_AUTO_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+            return {true, true, L"Cleared Defender disable policies and re-enabled " + std::to_wstring(ok) + L"/3 security services (reboot required)"};
+        }
+        case 13: { // Riot Vanguard / Anti-Cheat recovery
+            service_util::set_service_start_type(L"vgc", SERVICE_DEMAND_START, false);
+            start_service_best_effort(L"vgc");
+            run_hidden_cmd(L"bcdedit.exe /deletevalue disabledynamictick", 15000);
+            constexpr wchar_t kMemMgr[] = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
+            reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"FeatureSettingsOverride");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"FeatureSettingsOverrideMask");
+            return {true, true, L"Restored vgc service, default BCD tick, and CPU mitigation defaults (reboot required for Vanguard)"};
         }
         default:
             return {false, false, L"Unknown troubleshooter action"};

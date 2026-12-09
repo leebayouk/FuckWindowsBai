@@ -507,11 +507,11 @@ inline float clamp_modal_scroll(float current, float delta_notches, float step, 
 }
 
 
-// Main nav: 0=Dashboard, 1=Performance, 2=Debloat, 3=Live Tools, 4=Profiles & Backups
-// Returns Category index (0..6) or -1 if not a category sub-tab
+// Main nav: 0=Performance, 1=Debloat, 2=Live Tools, 3=Profiles & Backups
+// Returns Category index (0..7) or -1 if not a category sub-tab
 inline int map_nav_to_category(int main_nav, int sub_tab) {
-    if (main_nav == 1 && sub_tab >= 0 && sub_tab <= 3) return sub_tab;         // CpuKernel..MemoryStorage (0..3)
-    if (main_nav == 2 && sub_tab >= 0 && sub_tab <= 3) return 4 + sub_tab;     // AppsDebloat..DailyApps (4..7)
+    if (main_nav == 0 && sub_tab >= 0 && sub_tab <= 3) return sub_tab;         // CpuKernel..MemoryStorage (0..3)
+    if (main_nav == 1 && sub_tab >= 0 && sub_tab <= 3) return 4 + sub_tab;     // AppsDebloat..DailyApps (4..7)
     return -1;
 }
 
@@ -680,13 +680,12 @@ inline TooltipRect compute_tooltip_rect(
 
 inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) {
     switch (kind) {
-        case 1: // Main nav tabs
+        case 1: // Main nav tabs (4-tab rail)
             switch (param) {
-                case 0: return L"Dashboard: Hardware overview, safe preset, global search (Ctrl+F), and quick toggles.";
-                case 1: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations.";
-                case 2: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Discord, Steam, Browsers).";
-                case 3: return L"Live Tools: Startup Manager, AppX Browser, Task Manager, and Troubleshooter & Repair.";
-                case 4: return L"Profiles & Backups: Export/Import JSON profiles, Restore Points, and Session Log.";
+                case 0: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations (Ctrl+1).";
+                case 1: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Ctrl+2).";
+                case 2: return L"Live Tools: Game Booster, Auto-Purge RAM, Startup Manager, AppX Browser, Task Manager & Troubleshooter (Ctrl+3).";
+                case 3: return L"Profiles & Backups: Safe Gaming Preset, Restore Points, JSON Profiles, Hardware Status & Session Log (Ctrl+4).";
                 default: return {};
             }
         case 4:  return L"Creates a Windows System Restore Point and saves a local JSON rollback snapshot.";
@@ -699,13 +698,14 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 18: return L"Re-enables all listed startup apps and services.";
         case 20: return L"Export your currently applied tweaks to a portable .json profile file.";
         case 21: return L"Import a saved .json profile and apply its tweaks in one click.";
+        case 23: return L"Search across all tweaks in every category (shortcut: Ctrl+F, press Esc to clear).";
         case 30: return L"Game Booster: Watches for competitive games, purges standby RAM on launch, and lowers background app priority.";
         case 31: return L"Auto-Purge RAM: Automatically flushes the standby memory list whenever free RAM drops below 2 GB.";
         case 32: return L"Minimize FuckWindowsBai to the Windows system tray (right-click tray icon for quick actions).";
         case 35: return L"Open the persistent timestamped session log (%ProgramData%\\FuckWindowsBai\\logs\\session.log).";
         case 36: return L"View the 3 most recent FuckWindowsBai updates and changelog highlights.";
         case 39: // Sub-tabs
-            if (selected_nav == 1) {
+            if (selected_nav == 0) {
                 switch (param) {
                     case 0: return L"Power plan, CPU boost ramp, MMCSS, kernel residency, timer resolution, and game IFEO priority.";
                     case 1: return L"PCIe MSI mode, IRQ core affinity, HAGS/MPO, vendor GPU tuning, input & audio latency.";
@@ -713,7 +713,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 3: return L"Svchost consolidation, standby RAM purge, SSD TRIM, NVMe sleep off, shader cache cleaner.";
                     default: return {};
                 }
-            } else if (selected_nav == 2) {
+            } else if (selected_nav == 1) {
                 switch (param) {
                     case 0: return L"Consumer AppX strip, Copilot/Game DVR policies, Edge/OneDrive, visual preset, and classic menu.";
                     case 1: return L"Telemetry services, deep 16-service strip, Ultra Custom-OS process strip, ETW loggers, and tasks.";
@@ -721,12 +721,12 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 3: return L"Optimize Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic clean exit, and app caches.";
                     default: return {};
                 }
-            } else if (selected_nav == 3) {
+            } else if (selected_nav == 2) {
                 switch (param) {
                     case 0: return L"Toggle Registry Run apps and Auto-Start services (synced with Windows Task Manager).";
                     case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
-                    case 3: return L"One-click repairs for Snip & Sketch, Discord/Spotify clips, Store, Explorer, Audio, Network, Updates & SFC.";
+                    case 3: return L"14 one-click repairs for Snip & Sketch, Discord clips, GPU/MPO, USB, Defender, Vanguard, Network, Audio & SFC.";
                     default: return {};
                 }
             }
@@ -736,8 +736,39 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 42: return L"Immediately flushes stale cached pages from the Windows Standby RAM list into Free RAM.";
         case 43: return L"Runs this targeted one-click repair command and refreshes system tweak states.";
         case 44: return L"Opens Windows System Restore (rstrui.exe) so you can roll back to any saved Restore Point.";
+        case 45: return L"Click to dismiss notification.";
         default: return {};
     }
+}
+
+struct ToastAnimState {
+    bool visible = false;
+    float alpha = 0.0f;
+    float slide_offset = 0.0f;  // DIPs to shift downward (0 = settled)
+    float remaining_ratio = 0.0f; // 1.0 -> 0.0 countdown bar
+};
+
+inline ToastAnimState compute_toast_state(unsigned long long elapsed_ms, unsigned long long duration_ms = 4500ULL) {
+    if (duration_ms < 600ULL) duration_ms = 600ULL;
+    if (elapsed_ms >= duration_ms) return {};
+    constexpr float kInMs = 200.0f;
+    constexpr float kOutMs = 350.0f;
+    float e = static_cast<float>(elapsed_ms);
+    float d = static_cast<float>(duration_ms);
+    float alpha = 1.0f;
+    float slide = 0.0f;
+    if (e < kInMs) {
+        float t = e / kInMs;
+        float ease = 1.0f - (1.0f - t) * (1.0f - t);
+        alpha = ease;
+        slide = (1.0f - ease) * 24.0f;
+    } else if (e > d - kOutMs) {
+        float t = (d - e) / kOutMs;
+        alpha = std::clamp(t, 0.0f, 1.0f);
+        slide = (1.0f - alpha) * 14.0f;
+    }
+    float rem = std::clamp(1.0f - (e / d), 0.0f, 1.0f);
+    return {true, alpha, slide, rem};
 }
 
 } // namespace maxopt::logic
