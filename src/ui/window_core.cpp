@@ -1,0 +1,1351 @@
+#include "ui/window.hpp"
+#include "ui/window_internal.hpp"
+#include "core/privilege.hpp"
+#include "core/pure_logic.hpp"
+#include "core/changelog.hpp"
+#include "core/version.hpp"
+
+#include <dwmapi.h>
+#include <objbase.h>
+#include <shobjidl.h>
+#include <wincodec.h>
+#include <windowsx.h>
+#include <algorithm>
+#include <cmath>
+#include <cwctype>
+
+namespace maxopt {
+using namespace ui_detail;
+
+MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {
+    QueryPerformanceFrequency(&qpc_freq_);
+    QueryPerformanceCounter(&last_qpc_);
+    booster_thumb_ = engine_.game_booster_enabled() ? 1.0f : 0.0f;
+    autopurge_thumb_ = engine_.auto_purge_enabled() ? 1.0f : 0.0f;
+}
+
+MainWindow::~MainWindow() {
+    closing_.store(true);
+    if (worker_.joinable()) worker_.join();
+    remove_tray_icon();
+    discard_device_resources();
+}
+
+bool MainWindow::init_d2d() {
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1),
+                                 nullptr, reinterpret_cast<void**>(d2d_factory_.put())))) return false;
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                   reinterpret_cast<IUnknown**>(dw_factory_.put())))) return false;
+
+    auto mk_font = [&](float size, DWRITE_FONT_WEIGHT w, ComPtr<IDWriteTextFormat>& out) {
+        return SUCCEEDED(dw_factory_->CreateTextFormat(
+            L"Segoe UI", nullptr, w, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+            size, L"en-us", out.put()));
+    };
+    if (!mk_font(15.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_title_)) return false;
+    if (!mk_font(13.5f, DWRITE_FONT_WEIGHT_NORMAL, font_body_)) return false;
+    if (!mk_font(12.4f, DWRITE_FONT_WEIGHT_NORMAL, font_small_)) return false;
+    if (!mk_font(11.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_badge_)) return false;
+    if (!mk_font(11.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_section_)) return false;
+    if (!mk_font(18.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_brand_)) return false;
+    if (!mk_font(10.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_group_)) return false;
+
+    font_title_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_badge_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    font_badge_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_section_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_brand_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    font_brand_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_group_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    return true;
+}
+
+void MainWindow::discard_device_resources() {
+    logo_bmp_.reset();
+    brush_.reset();
+    if (rt_) rt_->SetTarget(nullptr);
+    backbuffer_bmp_.reset();
+    swap_chain_.reset();
+    rt_.reset();
+    d2d_device_.reset();
+    d3d_device_.reset();
+}
+
+void MainWindow::load_logo_bitmap() {
+    if (!rt_ || !inst_) return;
+    HRSRC res = FindResourceW(inst_, MAKEINTRESOURCEW(IDR_APP_LOGO), RT_RCDATA);
+    if (!res) return;
+    DWORD sz = SizeofResource(inst_, res);
+    HGLOBAL mem = LoadResource(inst_, res);
+    if (!mem || sz == 0) return;
+    void* data = LockResource(mem);
+    if (!data) return;
+
+    ComPtr<IWICImagingFactory> wic;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(wic.put()))) || !wic) return;
+    ComPtr<IWICStream> stream;
+    if (FAILED(wic->CreateStream(stream.put())) || !stream) return;
+    if (FAILED(stream->InitializeFromMemory(reinterpret_cast<BYTE*>(data), sz))) return;
+    ComPtr<IWICBitmapDecoder> decoder;
+    if (FAILED(wic->CreateDecoderFromStream(stream.ptr, nullptr, WICDecodeMetadataCacheOnLoad,
+                                            decoder.put())) || !decoder) return;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    if (FAILED(decoder->GetFrame(0, frame.put())) || !frame) return;
+    ComPtr<IWICFormatConverter> conv;
+    if (FAILED(wic->CreateFormatConverter(conv.put())) || !conv) return;
+    if (FAILED(conv->Initialize(frame.ptr, GUID_WICPixelFormat32bppPBGRA,
+                                WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) return;
+    rt_->CreateBitmapFromWicBitmap(conv.ptr, nullptr, logo_bmp_.put());
+}
+
+bool MainWindow::create_swapchain_bitmap() {
+    if (!rt_ || !swap_chain_) return false;
+    rt_->SetTarget(nullptr);
+    backbuffer_bmp_.reset();
+
+    ComPtr<IDXGISurface> surface;
+    if (FAILED(swap_chain_->GetBuffer(0, __uuidof(IDXGISurface), reinterpret_cast<void**>(surface.put()))) || !surface) {
+        return false;
+    }
+
+    D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE),
+        static_cast<float>(dpi_), static_cast<float>(dpi_));
+    if (FAILED(rt_->CreateBitmapFromDxgiSurface(surface.ptr, &props, backbuffer_bmp_.put())) || !backbuffer_bmp_) {
+        return false;
+    }
+    rt_->SetTarget(backbuffer_bmp_.ptr);
+    rt_->SetDpi(static_cast<float>(dpi_), static_cast<float>(dpi_));
+    rt_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    return true;
+}
+
+void MainWindow::resize_swapchain(UINT width, UINT height) {
+    if (!rt_ || !swap_chain_ || width == 0 || height == 0) return;
+    rt_->SetTarget(nullptr);
+    backbuffer_bmp_.reset();
+    HRESULT hr = swap_chain_->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0);
+    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+        discard_device_resources();
+        return;
+    }
+    create_swapchain_bitmap();
+}
+
+bool MainWindow::ensure_render_target() {
+    if (rt_ && swap_chain_ && backbuffer_bmp_ && brush_) return true;
+    discard_device_resources();
+
+    constexpr UINT kFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    static constexpr D3D_FEATURE_LEVEL kLevels[] = {
+        D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
+        D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0
+    };
+    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, kFlags,
+                                   kLevels, static_cast<UINT>(std::size(kLevels)), D3D11_SDK_VERSION,
+                                   d3d_device_.put(), nullptr, nullptr);
+    if (FAILED(hr)) {
+        hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, kFlags,
+                               kLevels, static_cast<UINT>(std::size(kLevels)), D3D11_SDK_VERSION,
+                               d3d_device_.put(), nullptr, nullptr);
+    }
+    if (FAILED(hr) || !d3d_device_) return false;
+
+    ComPtr<IDXGIDevice1> dxgi_dev;
+    if (FAILED(d3d_device_->QueryInterface(__uuidof(IDXGIDevice1), reinterpret_cast<void**>(dxgi_dev.put()))) || !dxgi_dev) {
+        discard_device_resources();
+        return false;
+    }
+    dxgi_dev->SetMaximumFrameLatency(1);
+
+    if (FAILED(d2d_factory_->CreateDevice(dxgi_dev.ptr, d2d_device_.put())) || !d2d_device_) {
+        discard_device_resources();
+        return false;
+    }
+    if (FAILED(d2d_device_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, rt_.put())) || !rt_) {
+        discard_device_resources();
+        return false;
+    }
+
+    ComPtr<IDXGIAdapter> adapter;
+    ComPtr<IDXGIFactory2> dxgi_factory;
+    if (FAILED(dxgi_dev->GetAdapter(adapter.put())) || !adapter ||
+        FAILED(adapter->GetParent(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(dxgi_factory.put()))) || !dxgi_factory) {
+        discard_device_resources();
+        return false;
+    }
+
+    RECT rc{};
+    GetClientRect(hwnd_, &rc);
+    DXGI_SWAP_CHAIN_DESC1 scd{};
+    scd.Width = std::max<UINT>(1, static_cast<UINT>(rc.right - rc.left));
+    scd.Height = std::max<UINT>(1, static_cast<UINT>(rc.bottom - rc.top));
+    scd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    scd.SampleDesc.Count = 1;
+    scd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    scd.BufferCount = 2;
+    scd.Scaling = DXGI_SCALING_STRETCH;
+    scd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    scd.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+
+    if (FAILED(dxgi_factory->CreateSwapChainForHwnd(d3d_device_.ptr, hwnd_, &scd, nullptr, nullptr, swap_chain_.put())) || !swap_chain_) {
+        discard_device_resources();
+        return false;
+    }
+    dxgi_factory->MakeWindowAssociation(hwnd_, DXGI_MWA_NO_ALT_ENTER);
+
+    if (!create_swapchain_bitmap()) {
+        discard_device_resources();
+        return false;
+    }
+    if (FAILED(rt_->CreateSolidColorBrush(theme::kText, brush_.put())) || !brush_) {
+        discard_device_resources();
+        return false;
+    }
+    load_logo_bitmap();
+    return true;
+}
+
+void MainWindow::setup_tray_icon() {
+    if (tray_added_ || !hwnd_) return;
+    nid_ = {};
+    nid_.cbSize = sizeof(nid_);
+    nid_.hWnd = hwnd_;
+    nid_.uID = 1;
+    nid_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    nid_.uCallbackMessage = WM_APP_TRAY;
+    nid_.hIcon = tray_hicon_;
+    wcsncpy_s(nid_.szTip, L"FuckWindowsBai - Max Gaming Optimizer", _TRUNCATE);
+    if (Shell_NotifyIconW(NIM_ADD, &nid_)) {
+        tray_added_ = true;
+    }
+}
+
+void MainWindow::remove_tray_icon() {
+    if (tray_added_) {
+        Shell_NotifyIconW(NIM_DELETE, &nid_);
+        tray_added_ = false;
+    }
+}
+
+void MainWindow::show_tray_menu() {
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+    AppendMenuW(menu, MF_STRING, kTrayCmdOpen, L"Open FuckWindowsBai");
+    AppendMenuW(menu, MF_STRING, kTrayCmdPurge, L"Purge Standby RAM Now");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING | (engine_.game_booster_enabled() ? MF_CHECKED : 0),
+                kTrayCmdBooster, L"Live Game Booster");
+    AppendMenuW(menu, MF_STRING | (engine_.auto_purge_enabled() ? MF_CHECKED : 0),
+                kTrayCmdAutoPurge, L"Auto-Purge Standby (<2 GB)");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kTrayCmdExit, L"Exit");
+
+    POINT pt{};
+    GetCursorPos(&pt);
+    SetForegroundWindow(hwnd_);
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd_, nullptr);
+    DestroyMenu(menu);
+}
+
+std::wstring MainWindow::pick_profile_file(bool save_dialog) {
+    COMDLG_FILTERSPEC filters[1] = {{L"FuckWindowsBai Profile (*.json)", L"*.json"}};
+    if (save_dialog) {
+        ComPtr<IFileSaveDialog> dlg;
+        if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.put()))) || !dlg) {
+            return {};
+        }
+        dlg->SetFileTypes(1, filters);
+        dlg->SetDefaultExtension(L"json");
+        dlg->SetFileName(L"FuckWindowsBai-profile.json");
+        if (FAILED(dlg->Show(hwnd_))) return {};
+        ComPtr<IShellItem> item;
+        if (FAILED(dlg->GetResult(item.put())) || !item) return {};
+        PWSTR p = nullptr;
+        if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)) || !p) return {};
+        std::wstring out(p);
+        CoTaskMemFree(p);
+        return out;
+    } else {
+        ComPtr<IFileOpenDialog> dlg;
+        if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.put()))) || !dlg) {
+            return {};
+        }
+        dlg->SetFileTypes(1, filters);
+        if (FAILED(dlg->Show(hwnd_))) return {};
+        ComPtr<IShellItem> item;
+        if (FAILED(dlg->GetResult(item.put())) || !item) return {};
+        PWSTR p = nullptr;
+        if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)) || !p) return {};
+        std::wstring out(p);
+        CoTaskMemFree(p);
+        return out;
+    }
+}
+
+std::wstring MainWindow::pick_game_exe_file() {
+    std::wstring chosen;
+    ComPtr<IFileOpenDialog> dlg;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.put()))) && dlg) {
+        COMDLG_FILTERSPEC spec[] = {{L"Game Executables (*.exe)", L"*.exe"}, {L"All Files (*.*)", L"*.*"}};
+        dlg->SetFileTypes(2, spec);
+        dlg->SetTitle(L"Select Game Executable for Auto-Profile");
+        if (SUCCEEDED(dlg->Show(hwnd_))) {
+            ComPtr<IShellItem> item;
+            if (SUCCEEDED(dlg->GetResult(item.put())) && item) {
+                PWSTR path = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+                    chosen = path;
+                    CoTaskMemFree(path);
+                }
+            }
+        }
+    }
+    return chosen;
+}
+
+void MainWindow::restart_pc_now() {
+    enable_privilege(SE_SHUTDOWN_NAME);
+    if (!InitiateSystemShutdownExW(nullptr, const_cast<LPWSTR>(L"FuckWindowsBai applying reboot-required optimizations"),
+                                   3, FALSE, TRUE, SHTDN_REASON_MAJOR_APPLICATION | SHTDN_REASON_MINOR_RECONFIG)) {
+        std::wstring cmd = L"shutdown.exe /r /t 3";
+        STARTUPINFOW si{sizeof(si)};
+        si.dwFlags = STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_HIDE;
+        PROCESS_INFORMATION pi{};
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    }
+}
+
+void MainWindow::check_first_run_whats_new() {
+    constexpr wchar_t kPrefKey[] = L"Software\\FuckWindowsBai";
+    constexpr wchar_t kPrefVal[] = L"LastSeenWhatsNewVersion";
+    auto seen = reg::read_string(HKEY_CURRENT_USER, kPrefKey, kPrefVal);
+    if (!seen.has_value() || *seen != kAppVersion) {
+        whats_new_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame();
+        reg::write_string(HKEY_CURRENT_USER, kPrefKey, kPrefVal, kAppVersion);
+    }
+}
+
+bool MainWindow::create(HINSTANCE inst) {
+    inst_ = inst;
+    if (!init_d2d()) return false;
+
+    int cx_big = GetSystemMetrics(SM_CXICON);
+    int cy_big = GetSystemMetrics(SM_CYICON);
+    int cx_sm  = GetSystemMetrics(SM_CXSMICON);
+    int cy_sm  = GetSystemMetrics(SM_CYSMICON);
+    HICON icon_big = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_big, cy_big, LR_DEFAULTCOLOR));
+    HICON icon_sm  = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_sm, cy_sm, LR_DEFAULTCOLOR));
+    tray_hicon_ = icon_sm ? icon_sm : icon_big;
+
+    WNDCLASSEXW wc{sizeof(wc)};
+    wc.lpfnWndProc = wnd_proc;
+    wc.hInstance = inst;
+    wc.hIcon = icon_big;
+    wc.hIconSm = icon_sm;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = L"FuckWindowsBaiMainWindow";
+    RegisterClassExW(&wc);
+
+    RECT work{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    int w = std::min<int>(1280, static_cast<int>((work.right - work.left) * 0.94));
+    int h = std::min<int>(800, static_cast<int>((work.bottom - work.top) * 0.92));
+    int x = work.left + ((work.right - work.left) - w) / 2;
+    int y = work.top + ((work.bottom - work.top) - h) / 2;
+
+    hwnd_ = CreateWindowExW(
+        0, wc.lpszClassName, L"FuckWindowsBai - Max Windows Gaming Optimizer",
+        WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX,
+        x, y, w, h, nullptr, nullptr, inst, this);
+    if (!hwnd_) return false;
+
+    if (icon_big) SendMessageW(hwnd_, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon_big));
+    if (icon_sm)  SendMessageW(hwnd_, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon_sm));
+
+    dpi_ = GetDpiForWindow(hwnd_);
+    int scaled_w = std::min<int>(to_px(1280.0f), static_cast<int>((work.right - work.left) * 0.95));
+    int scaled_h = std::min<int>(to_px(800.0f), static_cast<int>((work.bottom - work.top) * 0.93));
+    int sx = work.left + ((work.right - work.left) - scaled_w) / 2;
+    int sy = work.top + ((work.bottom - work.top) - scaled_h) / 2;
+    SetWindowPos(hwnd_, nullptr, sx, sy, scaled_w, scaled_h, SWP_NOZORDER | SWP_NOACTIVATE);
+
+    BOOL dark = TRUE;
+    DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
+    DWORD corner = kDwmCornerRound;
+    DwmSetWindowAttribute(hwnd_, kDwmWindowCornerPreference, &corner, sizeof(corner));
+
+    setup_tray_icon();
+    SetTimer(hwnd_, kHealthTimerId, kHealthIntervalMs, nullptr);
+    check_first_run_whats_new();
+    ShowWindow(hwnd_, SW_SHOW);
+    UpdateWindow(hwnd_);
+
+    run_async(L"Inspecting system state & checking updates...", [this] {
+        engine_.inspect_all();
+        auto info = AutoUpdater::check_latest();
+        {
+            std::lock_guard lock(ui_mtx_);
+            update_info_ = info;
+        }
+        if (info.available) {
+            engine_.set_log(info.status + L" - Click the Update button in the top bar to install.");
+        }
+    }, false, -1);
+    return true;
+}
+
+double MainWindow::qpc_now_ms() const {
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    if (qpc_freq_.QuadPart <= 0) return 0.0;
+    return static_cast<double>(now.QuadPart) * 1000.0 / static_cast<double>(qpc_freq_.QuadPart);
+}
+
+void MainWindow::request_anim_frame() {
+    if (!anim_running_) {
+        QueryPerformanceCounter(&last_qpc_);
+        anim_running_ = true;
+    }
+}
+
+void MainWindow::reset_scroll_immediate() {
+    scroll_y_ = 0.0f;
+    target_scroll_y_ = 0.0f;
+}
+
+bool MainWindow::step_animations(float dt_sec) {
+    bool active = false;
+
+    // Smooth main & modal scrolling
+    target_scroll_y_ = std::clamp(target_scroll_y_, 0.0f, std::max(0.0f, max_scroll_));
+    scroll_y_ = logic::exp_smooth(scroll_y_, target_scroll_y_, 22.0f, dt_sec, 0.25f);
+    if (std::fabs(scroll_y_ - target_scroll_y_) > 0.25f) active = true;
+
+    modal_target_scroll_y_ = std::clamp(modal_target_scroll_y_, 0.0f, std::max(0.0f, modal_max_scroll_));
+    modal_scroll_y_ = logic::exp_smooth(modal_scroll_y_, modal_target_scroll_y_, 22.0f, dt_sec, 0.25f);
+    if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.25f) active = true;
+
+    // Smooth active left-rail bar slide
+    float target_nav_y = 190.0f + static_cast<float>(selected_nav_) * 48.0f + 8.0f;
+    if (nav_indicator_y_ < 0.0f) {
+        nav_indicator_y_ = target_nav_y;
+    } else {
+        nav_indicator_y_ = logic::exp_smooth(nav_indicator_y_, target_nav_y, 24.0f, dt_sec, 0.2f);
+        if (std::fabs(nav_indicator_y_ - target_nav_y) > 0.2f) active = true;
+    }
+
+    // Smooth sub-tab underline slide
+    if (target_sub_l_ >= 0.0f && target_sub_r_ > target_sub_l_) {
+        if (sub_underline_l_ < 0.0f) {
+            sub_underline_l_ = target_sub_l_;
+            sub_underline_r_ = target_sub_r_;
+        } else {
+            sub_underline_l_ = logic::exp_smooth(sub_underline_l_, target_sub_l_, 24.0f, dt_sec, 0.25f);
+            sub_underline_r_ = logic::exp_smooth(sub_underline_r_, target_sub_r_, 24.0f, dt_sec, 0.25f);
+            if (std::fabs(sub_underline_l_ - target_sub_l_) > 0.25f ||
+                std::fabs(sub_underline_r_ - target_sub_r_) > 0.25f) {
+                active = true;
+            }
+        }
+    }
+
+    // Smooth modal fade & scale-in
+    bool any_modal_now = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
+    if (any_modal_now) {
+        modal_anim_ = logic::exp_smooth(modal_anim_, 1.0f, 24.0f, dt_sec, 0.01f);
+        if (std::fabs(modal_anim_ - 1.0f) > 0.01f) active = true;
+    } else {
+        modal_anim_ = 0.0f;
+    }
+
+    // Smooth Safe Gaming Optimization progress bar interpolation
+    if (smooth_safe_ratio_ < 0.0f) {
+        smooth_safe_ratio_ = target_safe_ratio_;
+    } else {
+        smooth_safe_ratio_ = logic::exp_smooth(smooth_safe_ratio_, target_safe_ratio_, 12.0f, dt_sec, 0.001f);
+        if (std::fabs(smooth_safe_ratio_ - target_safe_ratio_) > 0.001f) active = true;
+    }
+
+    // Slim auto-fading scrollbar alpha (main viewport & info modal)
+    double now_sb_ms = qpc_now_ms();
+    D2D1_SIZE_F cur_sz = rt_ ? rt_->GetSize() : D2D1::SizeF(0.0f, 0.0f);
+    bool main_sb_hover = (!any_modal_now && max_scroll_ > 1.0f && cur_sz.width > 0.0f &&
+                          mouse_dip_.x >= cur_sz.width - 18.0f && mouse_dip_.y >= kTitleH);
+    bool main_sb_recent = (max_scroll_ > 1.0f && (now_sb_ms - main_sb_active_ms_) < 1100.0);
+    float main_sb_target = (main_sb_dragging_ || main_sb_hover || main_sb_recent) ? 1.0f : 0.0f;
+    main_sb_alpha_ = logic::exp_smooth(main_sb_alpha_, main_sb_target, 14.0f, dt_sec, 0.01f);
+    if (main_sb_recent || std::fabs(main_sb_alpha_ - main_sb_target) > 0.01f) active = true;
+
+    bool modal_sb_hover = (info_modal_idx_ >= 0 && modal_max_scroll_ > 1.0f &&
+                           modal_sb_thumb_rc_.right > modal_sb_thumb_rc_.left &&
+                           mouse_dip_.x >= modal_sb_thumb_rc_.left - 12.0f &&
+                           mouse_dip_.x <= modal_sb_thumb_rc_.right + 8.0f &&
+                           mouse_dip_.y >= modal_sb_track_top_ &&
+                           mouse_dip_.y <= modal_sb_track_top_ + modal_sb_track_h_);
+    bool modal_sb_recent = (info_modal_idx_ >= 0 && modal_max_scroll_ > 1.0f && (now_sb_ms - modal_sb_active_ms_) < 1100.0);
+    float modal_sb_target = (modal_sb_dragging_ || modal_sb_hover || modal_sb_recent) ? 1.0f : 0.0f;
+    modal_sb_alpha_ = logic::exp_smooth(modal_sb_alpha_, modal_sb_target, 14.0f, dt_sec, 0.01f);
+    if (modal_sb_recent || std::fabs(modal_sb_alpha_ - modal_sb_target) > 0.01f) active = true;
+
+    // Smooth sidebar toggle switch thumbs
+    float target_b = engine_.game_booster_enabled() ? 1.0f : 0.0f;
+    float target_ap = engine_.auto_purge_enabled() ? 1.0f : 0.0f;
+    booster_thumb_ = logic::exp_smooth(booster_thumb_, target_b, 26.0f, dt_sec, 0.01f);
+    autopurge_thumb_ = logic::exp_smooth(autopurge_thumb_, target_ap, 26.0f, dt_sec, 0.01f);
+    if (std::fabs(booster_thumb_ - target_b) > 0.01f || std::fabs(autopurge_thumb_ - target_ap) > 0.01f) {
+        active = true;
+    }
+
+    // Timed effects (toast, card flash, busy spinner, update progress)
+    double now_ms = qpc_now_ms();
+    bool toast_live = (!toast_text_.empty() && now_ms >= toast_start_ms_ && (now_ms - toast_start_ms_) < 4500.0);
+    if (!toast_live && !toast_text_.empty()) toast_text_.clear();
+    bool flash_live = (flash_tweak_idx_ >= 0 && now_ms >= flash_start_ms_ && (now_ms - flash_start_ms_) < 1200.0);
+    if (!flash_live && flash_tweak_idx_ >= 0) flash_tweak_idx_ = -1;
+
+    // Smooth hover color fades for buttons and tweak cards
+    if (hovered_hit_key_ != 0 && hover_alphas_.find(hovered_hit_key_) == hover_alphas_.end()) {
+        hover_alphas_[hovered_hit_key_] = 0.0f;
+    }
+    for (auto it = hover_alphas_.begin(); it != hover_alphas_.end(); ) {
+        float target = (it->first == hovered_hit_key_) ? 1.0f : 0.0f;
+        it->second = logic::exp_smooth(it->second, target, 18.0f, dt_sec, 0.01f);
+        if (std::fabs(it->second - target) > 0.01f) {
+            active = true;
+            ++it;
+        } else if (target == 0.0f) {
+            it = hover_alphas_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    if (hovered_card_idx_ >= 0 && card_hover_alphas_.find(hovered_card_idx_) == card_hover_alphas_.end()) {
+        card_hover_alphas_[hovered_card_idx_] = 0.0f;
+    }
+    for (auto it = card_hover_alphas_.begin(); it != card_hover_alphas_.end(); ) {
+        float target = (it->first == hovered_card_idx_) ? 1.0f : 0.0f;
+        it->second = logic::exp_smooth(it->second, target, 16.0f, dt_sec, 0.01f);
+        if (std::fabs(it->second - target) > 0.01f) {
+            active = true;
+            ++it;
+        } else if (target == 0.0f) {
+            it = card_hover_alphas_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    if (busy_.load() || update_progress_.load() >= 0.0f || toast_live || flash_live) {
+        active = true;
+    }
+    return active;
+}
+
+int MainWindow::run() {
+    MSG msg{};
+    while (true) {
+        if (anim_running_ && hwnd_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_)) {
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                if (msg.message == WM_QUIT) return static_cast<int>(msg.wParam);
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if (closing_.load()) break;
+            LARGE_INTEGER now{};
+            QueryPerformanceCounter(&now);
+            float dt = (qpc_freq_.QuadPart > 0)
+                ? static_cast<float>(now.QuadPart - last_qpc_.QuadPart) / static_cast<float>(qpc_freq_.QuadPart)
+                : 0.016f;
+            last_qpc_ = now;
+            anim_running_ = step_animations(dt);
+            render(); // Presents with DXGI VSync (Present(1, 0))
+        } else {
+            BOOL ret = GetMessageW(&msg, nullptr, 0, 0);
+            if (ret <= 0) break;
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    return static_cast<int>(msg.wParam);
+}
+
+void MainWindow::show_toast(const std::wstring& msg, int kind) {
+    if (msg.empty()) return;
+    toast_text_ = msg;
+    toast_kind_ = kind;
+    toast_start_ms_ = qpc_now_ms();
+    request_anim_frame();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn, bool show_toast_on_done, int target_tweak_idx) {
+    if (closing_.load() || busy_.exchange(true)) return;
+    if (worker_.joinable()) worker_.join();
+    {
+        std::lock_guard lock(ui_mtx_);
+        busy_text_ = std::move(busy_label);
+    }
+    pending_toast_on_done_ = show_toast_on_done;
+    pending_flash_idx_ = target_tweak_idx;
+    active_tweak_idx_.store(target_tweak_idx);
+    request_anim_frame();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+
+    worker_ = std::thread([this, task = std::move(fn)] {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        task();
+        CoUninitialize();
+        active_tweak_idx_.store(-1);
+        busy_.store(false);
+        if (!closing_.load() && hwnd_) {
+            PostMessageW(hwnd_, WM_APP_REFRESH, 1, 0);
+        }
+    });
+}
+
+void MainWindow::trigger_update_check(bool silent) {
+    run_async(L"Checking GitHub releases...", [this, silent] {
+        auto info = AutoUpdater::check_latest();
+        {
+            std::lock_guard lock(ui_mtx_);
+            update_info_ = info;
+        }
+        if (!silent || info.available) {
+            engine_.set_log(info.status);
+        }
+    }, !silent, -1);
+}
+
+void MainWindow::trigger_update_install() {
+    std::wstring url;
+    {
+        std::lock_guard lock(ui_mtx_);
+        url = update_info_.download_url;
+    }
+    if (url.empty()) {
+        trigger_update_check(false);
+        return;
+    }
+    run_async(L"Starting update download...", [this, url] {
+        update_progress_.store(0.01f);
+        std::wstring err;
+        bool ok = AutoUpdater::download_and_launch_installer(
+            url,
+            [this](float pct, const std::wstring& msg) {
+                update_progress_.store(pct);
+                {
+                    std::lock_guard lock(ui_mtx_);
+                    busy_text_ = msg;
+                }
+                if (!closing_.load() && hwnd_) {
+                    PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+                }
+            },
+            err);
+        if (ok) {
+            if (!closing_.load() && hwnd_) {
+                PostMessageW(hwnd_, WM_APP_EXIT_FOR_UPDATE, 0, 0);
+            }
+        } else {
+            update_progress_.store(-1.0f);
+            engine_.set_log(L"Update failed: " + err);
+        }
+    });
+}
+
+void MainWindow::switch_main_nav(int nav_idx) {
+    if (nav_idx < 0 || nav_idx >= kNavCount) return;
+    selected_nav_ = nav_idx;
+    focused_tweak_idx_ = -1;
+    reset_scroll_immediate();
+    sub_underline_l_ = -1.0f;
+    sub_underline_r_ = -1.0f;
+    search_focused_ = false;
+    custom_exe_focused_ = false;
+    search_query_.clear();
+    filter_mode_ = 0;
+    request_anim_frame();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    if (selected_nav_ == kNavTools) {
+        if (tools_sub_ == 1 && engine_.snapshot_appx().empty() && !busy_.load()) {
+            run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
+        } else if (tools_sub_ == 2 && engine_.snapshot_tasks().empty() && !busy_.load()) {
+            run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
+        }
+    }
+}
+
+void MainWindow::switch_sub_tab(int sub_idx) {
+    focused_tweak_idx_ = -1;
+    reset_scroll_immediate();
+    request_anim_frame();
+    if (selected_nav_ == kNavPerf && sub_idx >= 0 && sub_idx < 4) {
+        perf_sub_ = sub_idx;
+    } else if (selected_nav_ == kNavDebloat && sub_idx >= 0 && sub_idx < 4) {
+        debloat_sub_ = sub_idx;
+    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 5) {
+        custom_exe_focused_ = false;
+        tools_sub_ = sub_idx;
+        if (tools_sub_ == 1 && engine_.snapshot_appx().empty() && !busy_.load()) {
+            run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
+        } else if (tools_sub_ == 2 && engine_.snapshot_tasks().empty() && !busy_.load()) {
+            run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
+        }
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    MainWindow* self = nullptr;
+    if (msg == WM_NCCREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+        self = static_cast<MainWindow*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        self->hwnd_ = hwnd;
+    } else {
+        self = reinterpret_cast<MainWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    }
+    if (self) return self->handle_msg(msg, wp, lp);
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_NCCALCSIZE:
+            return 0;
+
+        case WM_ERASEBKGND:
+            return 1;
+
+        case WM_GETMINMAXINFO: {
+            auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
+            mmi->ptMinTrackSize.x = to_px(kMinWinW);
+            mmi->ptMinTrackSize.y = to_px(kMinWinH);
+            return 0;
+        }
+
+        case WM_APP_TRAY:
+            if (lp == WM_LBUTTONUP || lp == WM_LBUTTONDBLCLK) {
+                ShowWindow(hwnd_, SW_SHOW);
+                ShowWindow(hwnd_, SW_RESTORE);
+                SetForegroundWindow(hwnd_);
+            } else if (lp == WM_RBUTTONUP) {
+                show_tray_menu();
+            }
+            return 0;
+
+        case WM_COMMAND:
+            switch (LOWORD(wp)) {
+                case kTrayCmdOpen:
+                    ShowWindow(hwnd_, SW_SHOW);
+                    ShowWindow(hwnd_, SW_RESTORE);
+                    SetForegroundWindow(hwnd_);
+                    return 0;
+                case kTrayCmdPurge:
+                    run_async(L"Purging standby RAM...", [this] { engine_.quick_standby_purge(); });
+                    return 0;
+                case kTrayCmdBooster:
+                    engine_.set_game_booster(!engine_.game_booster_enabled());
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                case kTrayCmdAutoPurge:
+                    engine_.set_auto_purge(!engine_.auto_purge_enabled());
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                case kTrayCmdExit:
+                    DestroyWindow(hwnd_);
+                    return 0;
+            }
+            return 0;
+
+        case WM_NCHITTEST: {
+            POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            RECT wr{};
+            GetWindowRect(hwnd_, &wr);
+            const int b = 6;
+            bool left = pt.x < wr.left + b;
+            bool right = pt.x >= wr.right - b;
+            bool top = pt.y < wr.top + b;
+            bool bottom = pt.y >= wr.bottom - b;
+            if (top && left) return HTTOPLEFT;
+            if (top && right) return HTTOPRIGHT;
+            if (bottom && left) return HTBOTTOMLEFT;
+            if (bottom && right) return HTBOTTOMRIGHT;
+            if (left) return HTLEFT;
+            if (right) return HTRIGHT;
+            if (top) return HTTOP;
+            if (bottom) return HTBOTTOM;
+
+            POINT cli = pt;
+            ScreenToClient(hwnd_, &cli);
+            D2D1_POINT_2F dip{to_dip(cli.x), to_dip(cli.y)};
+            if (dip.y < kTitleH && dip.x >= kRailW) {
+                for (const auto& h : hits_) {
+                    if (pt_in_rect(dip, h.rect)) return HTCLIENT;
+                }
+                return HTCAPTION;
+            }
+            return HTCLIENT;
+        }
+
+        case WM_DPICHANGED: {
+            dpi_ = HIWORD(wp);
+            if (rt_) {
+                rt_->SetDpi(static_cast<float>(dpi_), static_cast<float>(dpi_));
+                create_swapchain_bitmap();
+            }
+            auto* nr = reinterpret_cast<RECT*>(lp);
+            SetWindowPos(hwnd_, nullptr, nr->left, nr->top, nr->right - nr->left, nr->bottom - nr->top,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+        }
+
+        case WM_SIZE:
+            if (LOWORD(lp) > 0 && HIWORD(lp) > 0) {
+                resize_swapchain(LOWORD(lp), HIWORD(lp));
+            }
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+
+        case WM_KEYDOWN: {
+            if (update_progress_.load() >= 0.0f) return 0;
+            const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+            const bool any_modal = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
+            if (wp == VK_ESCAPE) {
+                if (any_modal) {
+                    info_modal_idx_ = -1;
+                    confirm_modal_idx_ = -1;
+                    about_modal_open_ = false;
+                    log_modal_open_ = false;
+                    whats_new_modal_open_ = false;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (custom_exe_focused_) {
+                    custom_exe_focused_ = false;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (search_focused_ || !search_query_.empty() || filter_mode_ != 0) {
+                    search_focused_ = false;
+            custom_exe_focused_ = false;
+                    search_query_.clear();
+                    filter_mode_ = 0;
+                    reset_scroll_immediate();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+            }
+            if (ctrl && !any_modal) {
+                if (wp == 'F') {
+                    search_focused_ = true;
+                    reset_scroll_immediate();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                int nav_idx = logic::map_ctrl_digit_to_nav(static_cast<unsigned int>(wp), kNavCount);
+                if (nav_idx >= 0) {
+                    switch_main_nav(nav_idx);
+                    return 0;
+                }
+            }
+            if (!ctrl && !any_modal && !visible_tweak_indices_.empty()) {
+                if (wp == VK_DOWN || wp == VK_UP) {
+                    int delta = (wp == VK_DOWN) ? 1 : -1;
+                    focused_tweak_idx_ = logic::step_list_selection(visible_tweak_indices_, focused_tweak_idx_, delta);
+                    for (size_t pos = 0; pos < visible_tweak_indices_.size(); ++pos) {
+                        if (visible_tweak_indices_[pos] == focused_tweak_idx_) {
+                            float desired_y = static_cast<float>(pos) * 122.0f;
+                            if (desired_y < target_scroll_y_) target_scroll_y_ = desired_y;
+                            else if (desired_y > target_scroll_y_ + 360.0f) target_scroll_y_ = std::min(max_scroll_, desired_y - 240.0f);
+                            break;
+                        }
+                    }
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp == VK_RETURN && focused_tweak_idx_ >= 0 && !busy_.load()) {
+                    int idx = focused_tweak_idx_;
+                    auto views = engine_.snapshot_views();
+                    if (static_cast<size_t>(idx) < views.size() && views[static_cast<size_t>(idx)].is_optional) {
+                        confirm_modal_idx_ = idx;
+                        modal_anim_ = 0.0f;
+                        request_anim_frame();
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        return 0;
+                    }
+                    run_async(L"Applying tweak...", [this, idx] {
+                        auto r = engine_.apply_one(static_cast<size_t>(idx));
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true, idx);
+                    return 0;
+                }
+                if (wp == VK_SPACE && !search_focused_ && focused_tweak_idx_ >= 0) {
+                    info_modal_idx_ = focused_tweak_idx_;
+                    modal_scroll_y_ = 0.0f;
+                    modal_target_scroll_y_ = 0.0f;
+                    modal_max_scroll_ = 0.0f;
+                    modal_anim_ = 0.0f;
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+            }
+            return 0;
+        }
+
+        case WM_CHAR:
+            if (update_progress_.load() >= 0.0f) return 0;
+            if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_) {
+                wchar_t ch = static_cast<wchar_t>(wp);
+                if (custom_exe_focused_) {
+                    if (ch == L'\r') {
+                        logic::CustomGameProfile cp{custom_exe_input_, custom_new_high_prio_, custom_new_purge_, custom_new_throttle_};
+                        auto r = engine_.add_custom_game_profile(cp);
+                        if (r.ok) { custom_exe_input_.clear(); custom_exe_focused_ = false; }
+                        show_toast(r.message, r.ok ? 1 : 3);
+                    } else if (ch == L'\b') {
+                        if (!custom_exe_input_.empty()) custom_exe_input_.pop_back();
+                    } else if (ch >= 32 && ch < 127 && custom_exe_input_.size() < 48) {
+                        custom_exe_input_.push_back(ch);
+                    }
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (search_focused_) {
+                    if (ch == L'\b') {
+                        if (!search_query_.empty()) search_query_.pop_back();
+                    } else if (ch >= 32 && ch < 127 && search_query_.size() < 40) {
+                        search_query_.push_back(ch);
+                    }
+                    reset_scroll_immediate();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
+            }
+            return 0;
+
+        case WM_LBUTTONDOWN: {
+            if (update_progress_.load() >= 0.0f) return 0;
+            D2D1_POINT_2F p{to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
+            if (info_modal_idx_ >= 0 && modal_max_scroll_ > 1.0f && modal_sb_track_h_ > 0.0f) {
+                D2D1_RECT_F grab{modal_sb_thumb_rc_.left - 8.0f, modal_sb_track_top_, modal_sb_thumb_rc_.right + 6.0f, modal_sb_track_top_ + modal_sb_track_h_};
+                if (pt_in_rect(p, grab)) {
+                    modal_sb_dragging_ = true;
+                    modal_sb_active_ms_ = qpc_now_ms();
+                    if (p.y >= modal_sb_thumb_rc_.top && p.y <= modal_sb_thumb_rc_.bottom) {
+                        modal_sb_drag_offset_y_ = p.y - modal_sb_thumb_rc_.top;
+                    } else {
+                        modal_sb_drag_offset_y_ = modal_sb_thumb_h_ * 0.5f;
+                        float ns = logic::compute_scroll_from_thumb_y(p.y, modal_sb_drag_offset_y_, modal_sb_track_top_, modal_sb_track_h_, modal_sb_thumb_h_, modal_max_scroll_);
+                        modal_scroll_y_ = ns;
+                        modal_target_scroll_y_ = ns;
+                    }
+                    SetCapture(hwnd_);
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+            } else if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_ &&
+                       max_scroll_ > 1.0f && main_sb_track_h_ > 0.0f) {
+                D2D1_RECT_F grab{main_sb_thumb_rc_.left - 10.0f, main_sb_track_top_, main_sb_thumb_rc_.right + 8.0f, main_sb_track_top_ + main_sb_track_h_};
+                if (pt_in_rect(p, grab)) {
+                    main_sb_dragging_ = true;
+                    main_sb_active_ms_ = qpc_now_ms();
+                    if (p.y >= main_sb_thumb_rc_.top && p.y <= main_sb_thumb_rc_.bottom) {
+                        main_sb_drag_offset_y_ = p.y - main_sb_thumb_rc_.top;
+                    } else {
+                        main_sb_drag_offset_y_ = main_sb_thumb_h_ * 0.5f;
+                        float ns = logic::compute_scroll_from_thumb_y(p.y, main_sb_drag_offset_y_, main_sb_track_top_, main_sb_track_h_, main_sb_thumb_h_, max_scroll_);
+                        scroll_y_ = ns;
+                        target_scroll_y_ = ns;
+                    }
+                    SetCapture(hwnd_);
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+            }
+            return 0;
+        }
+
+        case WM_CAPTURECHANGED:
+            main_sb_dragging_ = false;
+            modal_sb_dragging_ = false;
+            return 0;
+
+        case WM_MOUSEMOVE:
+            if (!tracking_mouse_) {
+                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd_, 0};
+                TrackMouseEvent(&tme);
+                tracking_mouse_ = true;
+            }
+            mouse_dip_ = {to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
+            if (main_sb_dragging_) {
+                float ns = logic::compute_scroll_from_thumb_y(mouse_dip_.y, main_sb_drag_offset_y_, main_sb_track_top_, main_sb_track_h_, main_sb_thumb_h_, max_scroll_);
+                scroll_y_ = ns;
+                target_scroll_y_ = ns;
+                main_sb_active_ms_ = qpc_now_ms();
+                request_anim_frame();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return 0;
+            }
+            if (modal_sb_dragging_) {
+                float ns = logic::compute_scroll_from_thumb_y(mouse_dip_.y, modal_sb_drag_offset_y_, modal_sb_track_top_, modal_sb_track_h_, modal_sb_thumb_h_, modal_max_scroll_);
+                modal_scroll_y_ = ns;
+                modal_target_scroll_y_ = ns;
+                modal_sb_active_ms_ = qpc_now_ms();
+                request_anim_frame();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return 0;
+            }
+            request_anim_frame();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+
+        case WM_MOUSELEAVE:
+            tracking_mouse_ = false;
+            mouse_dip_ = {-1.0f, -1.0f};
+            hovered_hit_key_ = 0;
+            hovered_card_idx_ = -1;
+            request_anim_frame();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+
+        case WM_MOUSEWHEEL: {
+            if (update_progress_.load() >= 0.0f) return 0;
+            int delta = GET_WHEEL_DELTA_WPARAM(wp);
+            if (info_modal_idx_ >= 0) {
+                modal_target_scroll_y_ = logic::clamp_modal_scroll(modal_target_scroll_y_, static_cast<float>(delta) / 120.0f, 52.0f, modal_max_scroll_, 0.0f);
+                modal_sb_active_ms_ = qpc_now_ms();
+                request_anim_frame();
+                return 0;
+            }
+            if (confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) return 0;
+            target_scroll_y_ = logic::clamp_scroll(target_scroll_y_, static_cast<float>(delta) / 120.0f, 64.0f, max_scroll_);
+            main_sb_active_ms_ = qpc_now_ms();
+            request_anim_frame();
+            return 0;
+        }
+
+        case WM_LBUTTONUP: {
+            if (main_sb_dragging_ || modal_sb_dragging_) {
+                main_sb_dragging_ = false;
+                modal_sb_dragging_ = false;
+                ReleaseCapture();
+                request_anim_frame();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return 0;
+            }
+            if (update_progress_.load() >= 0.0f) return 0;
+            D2D1_POINT_2F p{to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
+            if (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) {
+                for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+                    const auto& h = *it;
+                    if (!pt_in_rect(p, h.rect)) continue;
+                    if (h.kind == 12) {
+                        info_modal_idx_ = -1;
+                        confirm_modal_idx_ = -1;
+                        about_modal_open_ = false;
+                        log_modal_open_ = false;
+                        whats_new_modal_open_ = false;
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        return 0;
+                    }
+                    if (h.kind == 13 && !busy_.load()) {
+                        int idx = confirm_modal_idx_;
+                        confirm_modal_idx_ = -1;
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        run_async(L"Creating restore point & applying advanced tweak...", [this, idx] {
+                            engine_.create_snapshot();
+                            auto r = engine_.apply_one(static_cast<size_t>(idx));
+                            if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                        }, true, idx);
+                        return 0;
+                    }
+                    if (h.kind == 14 && !busy_.load()) {
+                        int idx = confirm_modal_idx_;
+                        confirm_modal_idx_ = -1;
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        run_async(L"Applying advanced tweak...", [this, idx] {
+                            auto r = engine_.apply_one(static_cast<size_t>(idx));
+                            if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                        }, true, idx);
+                        return 0;
+                    }
+                    if (h.kind == 37 && !busy_.load() && info_modal_idx_ >= 0) {
+                        int idx = info_modal_idx_;
+                        info_modal_idx_ = -1;
+                        modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f;
+                        auto views = engine_.snapshot_views();
+                        if (static_cast<size_t>(idx) < views.size() && views[static_cast<size_t>(idx)].is_optional) {
+                            confirm_modal_idx_ = idx; modal_anim_ = 0.0f; request_anim_frame();
+                            InvalidateRect(hwnd_, nullptr, FALSE);
+                            return 0;
+                        }
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        run_async(L"Applying tweak...", [this, idx] {
+                            auto r = engine_.apply_one(static_cast<size_t>(idx));
+                            if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                        }, true, idx);
+                        return 0;
+                    }
+                    if (h.kind == 38 && !busy_.load() && info_modal_idx_ >= 0) {
+                        int idx = info_modal_idx_;
+                        info_modal_idx_ = -1;
+                        modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f;
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        run_async(L"Reverting tweak...", [this, idx] {
+                            auto r = engine_.revert_one(static_cast<size_t>(idx));
+                            if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                        }, true, idx);
+                        return 0;
+                    }
+                }
+                if (!pt_in_rect(p, modal_rect_)) {
+                    info_modal_idx_ = -1;
+                    confirm_modal_idx_ = -1;
+                    about_modal_open_ = false;
+                    log_modal_open_ = false;
+                    whats_new_modal_open_ = false;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
+                return 0;
+            }
+
+            search_focused_ = false;
+            for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+                const auto& h = *it;
+                if (!pt_in_rect(p, h.rect)) continue;
+                if (h.kind == 23) { search_focused_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 24) { search_query_.clear(); filter_mode_ = 0; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 22) { filter_mode_ = h.param; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 7)  { ShowWindow(hwnd_, SW_MINIMIZE); return 0; }
+                if (h.kind == 32) { ShowWindow(hwnd_, SW_HIDE); return 0; }
+                if (h.kind == 8)  { DestroyWindow(hwnd_); return 0; }
+                if (h.kind == 11) { about_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 35) { log_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 36) { whats_new_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 9)  { info_modal_idx_ = h.param; modal_anim_ = 0.0f; request_anim_frame(); modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 34) { reboot_banner_visible_.store(false); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 33) { restart_pc_now(); return 0; }
+                if (h.kind == 45) { toast_text_.clear(); request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 30) {
+                    bool nv = !engine_.game_booster_enabled();
+                    engine_.set_game_booster(nv);
+                    show_toast(nv ? L"Game Booster enabled (watches competitive games)" : L"Game Booster disabled", nv ? 1 : 0);
+                    return 0;
+                }
+                if (h.kind == 31) {
+                    bool nv = !engine_.auto_purge_enabled();
+                    engine_.set_auto_purge(nv);
+                    show_toast(nv ? L"Auto-Purge Standby RAM enabled (<2 GB free)" : L"Auto-Purge Standby RAM disabled", nv ? 1 : 0);
+                    return 0;
+                }
+                if (h.kind == 1)  { switch_main_nav(h.param); return 0; }
+                if (h.kind == 48) { switch_main_nav(kNavProfiles); return 0; }
+                if (h.kind == 39) { switch_sub_tab(h.param); return 0; }
+                if (busy_.load()) return 0;
+
+                if (h.kind == 2) {
+                    int idx = h.param;
+                    auto views = engine_.snapshot_views();
+                    if (idx >= 0 && static_cast<size_t>(idx) < views.size() && views[static_cast<size_t>(idx)].is_optional) {
+                        confirm_modal_idx_ = idx; modal_anim_ = 0.0f; request_anim_frame();
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        return 0;
+                    }
+                    run_async(L"Applying tweak...", [this, idx] {
+                        auto r = engine_.apply_one(static_cast<size_t>(idx));
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true, idx);
+                } else if (h.kind == 3) {
+                    int idx = h.param;
+                    run_async(L"Reverting tweak...", [this, idx] {
+                        auto r = engine_.revert_one(static_cast<size_t>(idx));
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true, idx);
+                } else if (h.kind == 4) {
+                    run_async(L"Creating restore point & snapshot...", [this] { engine_.create_snapshot(); });
+                } else if (h.kind == 5) {
+                    run_async(L"Applying Vanguard-Safe Gaming preset...", [this] {
+                        auto r = engine_.apply_all();
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    });
+                } else if (h.kind == 6) {
+                    run_async(L"Reverting all tweaks from snapshot...", [this] {
+                        auto r = engine_.revert_all();
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    });
+                } else if (h.kind == 40) {
+                    Category cat = static_cast<Category>(h.param);
+                    run_async(std::wstring(L"Applying ") + category_label(cat) + L"...", [this, cat] {
+                        auto r = engine_.apply_category(cat);
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    });
+                } else if (h.kind == 41) {
+                    Category cat = static_cast<Category>(h.param);
+                    run_async(std::wstring(L"Reverting ") + category_label(cat) + L"...", [this, cat] {
+                        auto r = engine_.revert_category(cat);
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    });
+                } else if (h.kind == 42) {
+                    run_async(L"Purging standby RAM...", [this] { engine_.quick_standby_purge(); });
+                } else if (h.kind == 10) {
+                    bool avail = false;
+                    {
+                        std::lock_guard lock(ui_mtx_);
+                        avail = update_info_.available;
+                    }
+                    if (avail) trigger_update_install();
+                    else trigger_update_check(false);
+                } else if (h.kind == 15) {
+                    int idx = h.param;
+                    run_async(L"Disabling startup item...", [this, idx] { engine_.toggle_startup(static_cast<size_t>(idx), false); });
+                } else if (h.kind == 16) {
+                    int idx = h.param;
+                    run_async(L"Enabling startup item...", [this, idx] { engine_.toggle_startup(static_cast<size_t>(idx), true); });
+                } else if (h.kind == 17) {
+                    run_async(L"Disabling all safe startup items...", [this] { engine_.set_all_safe_startup(false); });
+                } else if (h.kind == 18) {
+                    run_async(L"Re-enabling all safe startup items...", [this] { engine_.set_all_safe_startup(true); });
+                } else if (h.kind == 19) {
+                    run_async(L"Scanning startup apps & services...", [this] { engine_.scan_startup(); });
+                } else if (h.kind == 20) {
+                    std::wstring chosen = pick_profile_file(true);
+                    if (!chosen.empty()) {
+                        run_async(L"Exporting profile...", [this, chosen] { engine_.export_profile_to(chosen); });
+                    }
+                } else if (h.kind == 21) {
+                    std::wstring chosen = pick_profile_file(false);
+                    if (!chosen.empty()) {
+                        run_async(L"Importing & applying profile...", [this, chosen] {
+                            auto r = engine_.import_profile_from(chosen);
+                            if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                        });
+                    }
+                } else if (h.kind == 25) {
+                    int idx = h.param;
+                    run_async(L"Removing AppX package...", [this, idx] { engine_.remove_appx_item(static_cast<size_t>(idx)); });
+                } else if (h.kind == 26) {
+                    run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
+                } else if (h.kind == 27) {
+                    int idx = h.param;
+                    run_async(L"Disabling scheduled task...", [this, idx] { engine_.toggle_task(static_cast<size_t>(idx), false); });
+                } else if (h.kind == 28) {
+                    int idx = h.param;
+                    run_async(L"Enabling scheduled task...", [this, idx] { engine_.toggle_task(static_cast<size_t>(idx), true); });
+                } else if (h.kind == 29) {
+                    run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
+                } else if (h.kind == 43) {
+                    int idx = h.param;
+                    run_async(L"Running troubleshooter repair...", [this, idx] {
+                        auto r = engine_.run_troubleshooter(static_cast<size_t>(idx));
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    });
+                } else if (h.kind == 44) {
+                    engine_.open_windows_restore_ui();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (h.kind == 46) {
+                    run_async(L"Re-applying drifted tweaks...", [this] {
+                        auto r = engine_.reapply_drifted();
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    });
+                } else if (h.kind == 47) {
+                    run_async(L"Refreshing live system health...", [this] {
+                        engine_.refresh_health();
+                    }, false, -1);
+                } else if (h.kind == 49) {
+                    custom_exe_focused_ = true;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (h.kind == 50) {
+                    std::wstring chosen = pick_game_exe_file();
+                    if (!chosen.empty()) {
+                        custom_exe_input_ = logic::normalize_game_exe_name(chosen);
+                        custom_exe_focused_ = true;
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                    }
+                } else if (h.kind == 51) {
+                    if (h.param == 0) custom_new_high_prio_ = !custom_new_high_prio_;
+                    else if (h.param == 1) custom_new_purge_ = !custom_new_purge_;
+                    else if (h.param == 2) custom_new_throttle_ = !custom_new_throttle_;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (h.kind == 52) {
+                    logic::CustomGameProfile cp{custom_exe_input_, custom_new_high_prio_, custom_new_purge_, custom_new_throttle_};
+                    auto r = engine_.add_custom_game_profile(cp);
+                    if (r.ok) { custom_exe_input_.clear(); custom_exe_focused_ = false; }
+                    show_toast(r.message, r.ok ? 1 : 3);
+                } else if (h.kind == 53) {
+                    auto r = engine_.remove_custom_game_profile(static_cast<size_t>(h.param));
+                    show_toast(r.message, r.ok ? 1 : 3);
+                } else if (h.kind == 54) {
+                    size_t pidx = static_cast<size_t>(h.param / 4);
+                    int flag = h.param % 4;
+                    auto r = engine_.toggle_custom_game_profile_flag(pidx, flag);
+                    show_toast(r.message, r.ok ? 1 : 3);
+                }
+                return 0;
+            }
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+        }
+
+        case WM_TIMER:
+            if (wp == kHealthTimerId) {
+                if (!closing_.load() && !busy_.load() && update_progress_.load() < 0.0f &&
+                    hwnd_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_)) {
+                    engine_.refresh_live_metrics_fast();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
+            }
+            return 0;
+
+        case WM_APP_REFRESH:
+            if (wp == 1) {
+                if (pending_flash_idx_ >= 0) {
+                    flash_tweak_idx_ = pending_flash_idx_;
+                    flash_start_ms_ = qpc_now_ms();
+                    pending_flash_idx_ = -1;
+                    request_anim_frame();
+                }
+                if (pending_toast_on_done_) {
+                    pending_toast_on_done_ = false;
+                    std::wstring toast_msg = engine_.last_log();
+                    show_toast(toast_msg, logic::classify_toast_kind(toast_msg));
+                }
+            }
+            request_anim_frame();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+
+        case WM_APP_EXIT_FOR_UPDATE:
+            DestroyWindow(hwnd_);
+            return 0;
+
+        case WM_PAINT: {
+            PAINTSTRUCT ps{};
+            BeginPaint(hwnd_, &ps);
+            render();
+            EndPaint(hwnd_, &ps);
+            return 0;
+        }
+
+        case WM_DESTROY:
+            closing_.store(true);
+            anim_running_ = false;
+            KillTimer(hwnd_, kHealthTimerId);
+            remove_tray_icon();
+            PostQuitMessage(0);
+            return 0;
+    }
+    return DefWindowProcW(hwnd_, msg, wp, lp);
+}
+
+} // namespace maxopt

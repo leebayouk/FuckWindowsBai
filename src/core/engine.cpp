@@ -783,6 +783,46 @@ void OptimizerEngine::refresh_health() {
     set_log(L"Live system health refreshed");
 }
 
+void OptimizerEngine::refresh_live_metrics_fast() {
+    int pc = query_process_count();
+    SystemSummary cur;
+    {
+        std::lock_guard lock(mtx_);
+        cur = sys_info_;
+    }
+    refresh_live_system_metrics(cur);
+    std::lock_guard lock(mtx_);
+    proc_count_ = pc;
+    sys_info_.ram_total_mb = cur.ram_total_mb;
+    sys_info_.ram_avail_mb = cur.ram_avail_mb;
+    sys_info_.ram_used_mb = cur.ram_used_mb;
+    sys_info_.ram_load_pct = cur.ram_load_pct;
+    sys_info_.timer_cur_100ns = cur.timer_cur_100ns;
+    sys_info_.timer_min_100ns = cur.timer_min_100ns;
+    sys_info_.power_plan_name = std::move(cur.power_plan_name);
+}
+
+TweakResult OptimizerEngine::add_custom_game_profile(const logic::CustomGameProfile& prof) {
+    std::wstring msg;
+    bool ok = booster_.add_custom_profile(prof, msg);
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::remove_custom_game_profile(size_t index) {
+    std::wstring msg;
+    bool ok = booster_.remove_custom_profile(index, msg);
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::toggle_custom_game_profile_flag(size_t index, int flag_kind) {
+    std::wstring msg;
+    bool ok = booster_.toggle_custom_profile_flag(index, flag_kind, msg);
+    set_log(msg);
+    return {ok, false, msg};
+}
+
 size_t OptimizerEngine::drifted_count() const {
     std::lock_guard lock(mtx_);
     return drifted_ids_.size();

@@ -1,10 +1,13 @@
 #include "core/game_booster.hpp"
 #include "core/privilege.hpp"
-#include "core/pure_logic.hpp"
 #include "core/win_raii.hpp"
 
+#include <shlobj.h>
 #include <tlhelp32.h>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 namespace maxopt {
 
@@ -13,10 +16,34 @@ using FnNtSetSystemInformation = LONG(NTAPI*)(ULONG, PVOID, ULONG);
 constexpr ULONG kSystemMemoryListInformation = 80;
 constexpr ULONG kMemoryPurgeStandbyList = 4;
 constexpr unsigned long long kAutoPurgeThresholdMb = 2048ULL;
+
+std::filesystem::path custom_profiles_path() {
+    wchar_t* prog_data = nullptr;
+    std::filesystem::path base;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        base = std::filesystem::path(prog_data) / L"FuckWindowsBai";
+        CoTaskMemFree(prog_data);
+    } else {
+        base = std::filesystem::current_path();
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    return base / L"game_profiles.json";
+}
+
+struct ActiveMatch {
+    std::wstring display_name;
+    std::wstring summary;
+    bool high_priority = false;
+    bool purge_standby = true;
+    bool throttle_bg = true;
+    DWORD pid = 0;
+};
 } // namespace
 
 GameBooster::GameBooster(std::function<void(const std::wstring&)> on_log)
     : on_log_(std::move(on_log)) {
+    load_custom_profiles();
     thread_ = std::thread([this] { loop(); });
 }
 
@@ -25,6 +52,81 @@ GameBooster::~GameBooster() {
     if (thread_.joinable()) thread_.join();
     restore_game_priority();
     restore_background_apps();
+}
+
+void GameBooster::load_custom_profiles() {
+    std::ifstream in(custom_profiles_path(), std::ios::binary);
+    if (!in) return;
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    auto parsed = logic::parse_custom_game_profiles_json(ss.str());
+    std::lock_guard lock(mtx_);
+    custom_profiles_ = std::move(parsed);
+}
+
+void GameBooster::save_custom_profiles_locked() const {
+    std::ofstream out(custom_profiles_path(), std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    out << logic::serialize_custom_game_profiles_json(custom_profiles_);
+}
+
+std::vector<logic::CustomGameProfile> GameBooster::custom_profiles() const {
+    std::lock_guard lock(mtx_);
+    return custom_profiles_;
+}
+
+bool GameBooster::add_custom_profile(const logic::CustomGameProfile& prof, std::wstring& msg_out) {
+    std::wstring norm = logic::normalize_game_exe_name(prof.exe_name);
+    if (norm.empty()) {
+        msg_out = L"Invalid executable name (enter e.g. eldenring.exe)";
+        return false;
+    }
+    logic::CustomGameProfile entry = prof;
+    entry.exe_name = norm;
+
+    std::lock_guard lock(mtx_);
+    for (auto& existing : custom_profiles_) {
+        if (logic::iequals_wide(existing.exe_name, norm)) {
+            existing = entry;
+            save_custom_profiles_locked();
+            msg_out = L"Updated custom profile for " + norm;
+            return true;
+        }
+    }
+    custom_profiles_.push_back(entry);
+    save_custom_profiles_locked();
+    msg_out = L"Added custom profile for " + norm;
+    return true;
+}
+
+bool GameBooster::remove_custom_profile(size_t index, std::wstring& msg_out) {
+    std::lock_guard lock(mtx_);
+    if (index >= custom_profiles_.size()) {
+        msg_out = L"Custom profile index out of range";
+        return false;
+    }
+    std::wstring name = custom_profiles_[index].exe_name;
+    custom_profiles_.erase(custom_profiles_.begin() + static_cast<ptrdiff_t>(index));
+    save_custom_profiles_locked();
+    msg_out = L"Removed custom profile for " + name;
+    return true;
+}
+
+bool GameBooster::toggle_custom_profile_flag(size_t index, int flag_kind, std::wstring& msg_out) {
+    std::lock_guard lock(mtx_);
+    if (index >= custom_profiles_.size()) {
+        msg_out = L"Custom profile index out of range";
+        return false;
+    }
+    auto& p = custom_profiles_[index];
+    if (flag_kind == 0) p.high_priority = !p.high_priority;
+    else if (flag_kind == 1) p.purge_standby = !p.purge_standby;
+    else if (flag_kind == 2) p.throttle_bg = !p.throttle_bg;
+    else return false;
+    save_custom_profiles_locked();
+    msg_out = L"Updated " + p.exe_name + L": " +
+              logic::format_custom_profile_summary(p.high_priority, p.purge_standby, p.throttle_bg);
+    return true;
 }
 
 void GameBooster::set_booster_enabled(bool enabled) {
@@ -52,9 +154,11 @@ std::wstring GameBooster::active_profile_status() const {
     if (!active_game_.empty()) {
         return L"Active: " + active_game_ + L" (" + active_profile_summary_ + L")";
     }
+    size_t total = 10 + custom_profiles_.size();
     return booster_enabled_.load()
-        ? L"Watching 10 per-game auto-profiles (VALORANT, CS2, GD, Apex, Fortnite...)"
-        : L"Per-game auto-profiles idle (enable Game Booster to watch)";
+        ? (L"Watching " + std::to_wstring(total) + L" game profiles (" +
+           std::to_wstring(custom_profiles_.size()) + L" custom + 10 built-in)")
+        : (L"Per-game auto-profiles idle (" + std::to_wstring(custom_profiles_.size()) + L" custom + 10 built-in)");
 }
 
 bool GameBooster::purge_standby_now(long long& freed_mb_out) {
@@ -149,17 +253,37 @@ void GameBooster::loop() {
         if (stop_.load()) break;
 
         if (booster_enabled_.load()) {
-            std::optional<logic::GameAutoProfile> matched;
-            DWORD found_pid = 0;
+            std::vector<logic::CustomGameProfile> customs = custom_profiles();
+            std::optional<ActiveMatch> matched;
             UniqueHandle snap(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
             if (snap) {
                 PROCESSENTRY32W pe{sizeof(pe)};
                 if (Process32FirstW(snap.h, &pe)) {
                     do {
+                        for (const auto& cp : customs) {
+                            if (logic::iequals_wide(pe.szExeFile, cp.exe_name)) {
+                                ActiveMatch m;
+                                m.display_name = cp.exe_name;
+                                m.summary = logic::format_custom_profile_summary(cp.high_priority, cp.purge_standby, cp.throttle_bg);
+                                m.high_priority = cp.high_priority;
+                                m.purge_standby = cp.purge_standby;
+                                m.throttle_bg = cp.throttle_bg;
+                                m.pid = pe.th32ProcessID;
+                                matched = std::move(m);
+                                break;
+                            }
+                        }
+                        if (matched.has_value()) break;
                         auto prof = logic::lookup_game_auto_profile(pe.szExeFile);
                         if (prof.has_value()) {
-                            matched = prof;
-                            found_pid = pe.th32ProcessID;
+                            ActiveMatch m;
+                            m.display_name = std::wstring(prof->display_name);
+                            m.summary = std::wstring(prof->summary);
+                            m.high_priority = prof->high_priority;
+                            m.purge_standby = prof->purge_standby;
+                            m.throttle_bg = prof->throttle_bg;
+                            m.pid = pe.th32ProcessID;
+                            matched = std::move(m);
                             break;
                         }
                     } while (Process32NextW(snap.h, &pe));
@@ -170,16 +294,16 @@ void GameBooster::loop() {
                 was_boosting = true;
                 {
                     std::lock_guard lock(mtx_);
-                    active_game_ = std::wstring(matched->display_name);
-                    active_profile_summary_ = std::wstring(matched->summary);
+                    active_game_ = matched->display_name;
+                    active_profile_summary_ = matched->summary;
                 }
                 long long freed = 0;
                 if (matched->purge_standby) purge_standby_now(freed);
                 if (matched->throttle_bg) throttle_background_apps();
-                if (matched->high_priority) apply_game_priority(found_pid);
+                if (matched->high_priority) apply_game_priority(matched->pid);
                 if (on_log_) {
-                    on_log_(L"Auto-Profile active for " + std::wstring(matched->display_name) +
-                            L" (" + std::wstring(matched->summary) + L", +" + std::to_wstring(freed) + L" MB purged)");
+                    on_log_(L"Auto-Profile active for " + matched->display_name +
+                            L" (" + matched->summary + L", +" + std::to_wstring(freed) + L" MB purged)");
                 }
             } else if (!matched.has_value() && was_boosting) {
                 was_boosting = false;

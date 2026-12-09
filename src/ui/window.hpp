@@ -42,7 +42,10 @@ private:
         // 33=reboot_now, 34=reboot_dismiss, 35=open_log_modal, 36=open_whats_new,
         // 37=modal_apply_tweak, 38=modal_revert_tweak,
         // 39=sub_tab, 40=apply_category, 41=revert_category, 42=quick_purge_ram,
-        // 43=troubleshoot_run, 44=open_rstrui, 45=dismiss_toast, 46=reapply_drifted, 47=refresh_health, 48=drift_pill
+        // 43=troubleshoot_run, 44=open_rstrui, 45=dismiss_toast, 46=reapply_drifted,
+        // 47=refresh_health, 48=drift_pill,
+        // 49=custom_exe_input, 50=custom_exe_browse, 51=custom_new_flag,
+        // 52=custom_profile_add, 53=custom_profile_remove, 54=custom_profile_toggle_flag
         int param = 0;
     };
 
@@ -55,8 +58,20 @@ private:
     bool create_swapchain_bitmap();
     void resize_swapchain(UINT width, UINT height);
     void load_logo_bitmap();
+
+    // Shared rendering helpers (window_render.cpp & window_modals.cpp)
+    void fill_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col);
+    void draw_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col);
+    void draw_text(const std::wstring& txt, IDWriteTextFormat* fmt, D2D1_RECT_F r, D2D1_COLOR_F col);
+    void draw_btn(D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg,
+                  int kind, int param, bool modal_open, float bottom_bar_h, D2D1_SIZE_F sz, bool clip_to_view = false);
     void draw_app_logo(D2D1_RECT_F r);
     void render();
+    void render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& items);
+    void render_tooltip(D2D1_SIZE_F sz, const std::vector<TweakView>& items,
+                        const std::vector<StartupEntry>& startup_items,
+                        const std::vector<TroubleshootItem>& repair_items, bool modal_open);
+
     void run_async(std::wstring busy_label, std::function<void()> fn, bool show_toast_on_done = true, int target_tweak_idx = -1);
     void trigger_update_check(bool silent);
     void trigger_update_install();
@@ -65,6 +80,7 @@ private:
     void remove_tray_icon();
     void show_tray_menu();
     std::wstring pick_profile_file(bool save_dialog);
+    std::wstring pick_game_exe_file();
     void restart_pc_now();
     void check_first_run_whats_new();
     void switch_main_nav(int nav_idx);
@@ -90,10 +106,17 @@ private:
     int selected_nav_ = 0;    // 0=Performance, 1=Debloat, 2=Live Tools, 3=Profiles & Backups
     int perf_sub_ = 0;        // 0=CPU & Kernel, 1=GPU & Input, 2=Network, 3=Memory & Storage
     int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates, 3=Daily Apps
-    int tools_sub_ = 0;       // 0=Startup Manager, 1=AppX Browser, 2=Task Manager, 3=Troubleshooter
+    int tools_sub_ = 0;       // 0=Startup, 1=AppX, 2=Tasks, 3=Troubleshooter, 4=Game Profiles
     int filter_mode_ = 0;     // 0=All, 1=Changed, 2=Default, 3=Reboot, 4=Optional
     std::wstring search_query_;
     bool search_focused_ = false;
+
+    // Custom Per-Game Auto-Profile inline form state
+    std::wstring custom_exe_input_;
+    bool custom_exe_focused_ = false;
+    bool custom_new_high_prio_ = false;
+    bool custom_new_purge_ = true;
+    bool custom_new_throttle_ = true;
 
     float scroll_y_ = 0.0f;
     float target_scroll_y_ = 0.0f;
@@ -103,6 +126,25 @@ private:
     float modal_max_scroll_ = 0.0f;
     D2D1_POINT_2F mouse_dip_{-1.0f, -1.0f};
     bool tracking_mouse_ = false;
+
+    // Slim auto-fading draggable scrollbars (main viewport & info modal)
+    float main_sb_alpha_ = 0.0f;
+    double main_sb_active_ms_ = -10000.0;
+    D2D1_RECT_F main_sb_thumb_rc_{};
+    float main_sb_track_top_ = 0.0f;
+    float main_sb_track_h_ = 0.0f;
+    float main_sb_thumb_h_ = 0.0f;
+    bool main_sb_dragging_ = false;
+    float main_sb_drag_offset_y_ = 0.0f;
+
+    float modal_sb_alpha_ = 0.0f;
+    double modal_sb_active_ms_ = -10000.0;
+    D2D1_RECT_F modal_sb_thumb_rc_{};
+    float modal_sb_track_top_ = 0.0f;
+    float modal_sb_track_h_ = 0.0f;
+    float modal_sb_thumb_h_ = 0.0f;
+    bool modal_sb_dragging_ = false;
+    float modal_sb_drag_offset_y_ = 0.0f;
 
     int info_modal_idx_ = -1;
     int confirm_modal_idx_ = -1;
@@ -123,6 +165,8 @@ private:
     float target_sub_r_ = -1.0f;
     float booster_thumb_ = 0.0f;
     float autopurge_thumb_ = 0.0f;
+    float smooth_safe_ratio_ = -1.0f;
+    float target_safe_ratio_ = 0.0f;
     float modal_anim_ = 0.0f;
     int focused_tweak_idx_ = -1;
     std::vector<int> visible_tweak_indices_;

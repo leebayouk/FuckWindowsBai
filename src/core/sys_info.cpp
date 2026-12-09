@@ -173,4 +173,18 @@ SystemSummary query_system_summary() {
     return out;
 }
 
+void refresh_live_system_metrics(SystemSummary& summary) {
+    MEMORYSTATUSEX ms{};
+    ms.dwLength = sizeof(ms);
+    if (GlobalMemoryStatusEx(&ms)) {
+        summary.ram_total_mb = ms.ullTotalPhys / (1024ULL * 1024ULL);
+        summary.ram_avail_mb = ms.ullAvailPhys / (1024ULL * 1024ULL);
+        summary.ram_used_mb = (summary.ram_total_mb > summary.ram_avail_mb)
+            ? (summary.ram_total_mb - summary.ram_avail_mb) : 0;
+        summary.ram_load_pct = ms.dwMemoryLoad;
+    }
+    query_timer_resolution(summary.timer_cur_100ns, summary.timer_min_100ns);
+    summary.power_plan_name = query_active_power_plan_name();
+}
+
 } // namespace maxopt

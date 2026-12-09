@@ -729,6 +729,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
                     case 3: return L"14 one-click repairs for VALORANT VAN-81, Snip & Sketch, Discord clips, GPU/MPO, USB, Defender, Network, Audio & SFC.";
+                    case 4: return L"Add custom game executables with per-game priority, standby purge, and background throttle rules.";
                     default: return {};
                 }
             }
@@ -742,6 +743,12 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 46: return L"Re-applies tweaks that Windows Update or system resets silently reverted from your baseline.";
         case 47: return L"Refreshes live timer resolution, free RAM, active power plan, and process count.";
         case 48: return L"Windows Update or system reset reverted applied tweak(s). Click to review and re-apply in Profiles & Backups.";
+        case 49: return L"Type a game executable name (for example: eldenring.exe) or use Browse.";
+        case 50: return L"Pick a game .exe file from your PC to add a custom auto-profile.";
+        case 51: return L"Toggle this rule for the new custom game profile.";
+        case 52: return L"Save this custom per-game auto-profile to disk.";
+        case 53: return L"Remove this custom per-game auto-profile.";
+        case 54: return L"Toggle this rule on the saved custom game profile.";
         default: return {};
     }
 }
@@ -943,6 +950,139 @@ inline int step_list_selection(const std::vector<int>& visible_ids, int current_
     }
     int next = std::clamp(pos + delta, 0, static_cast<int>(visible_ids.size()) - 1);
     return visible_ids[static_cast<size_t>(next)];
+}
+
+
+// 5. Draggable slim scrollbar helper: maps pointer Y inside track to target scroll offset
+inline float compute_scroll_from_thumb_y(float pointer_y, float drag_offset_y, float track_top,
+                                         float track_h, float thumb_h, float max_scroll) {
+    if (max_scroll <= 0.0f) return 0.0f;
+    float usable = track_h - thumb_h;
+    if (usable <= 1.0f) return 0.0f;
+    float ratio = std::clamp((pointer_y - drag_offset_y - track_top) / usable, 0.0f, 1.0f);
+    return ratio * max_scroll;
+}
+
+// 6. Custom Per-Game Auto-Profiles (persisted JSON + normalization)
+struct CustomGameProfile {
+    std::wstring exe_name;
+    bool high_priority = false;
+    bool purge_standby = true;
+    bool throttle_bg = true;
+};
+
+inline std::wstring normalize_game_exe_name(std::wstring_view raw) {
+    size_t b = 0;
+    size_t e = raw.size();
+    while (b < e && (raw[b] == L' ' || raw[b] == L'\t' || raw[b] == L'"')) ++b;
+    while (e > b && (raw[e - 1] == L' ' || raw[e - 1] == L'\t' || raw[e - 1] == L'"')) --e;
+    if (b >= e) return {};
+    std::wstring_view trimmed = raw.substr(b, e - b);
+    size_t slash = trimmed.find_last_of(L"\\/");
+    if (slash != std::wstring_view::npos) {
+        trimmed = trimmed.substr(slash + 1);
+    }
+    if (trimmed.empty()) return {};
+    std::wstring out;
+    out.reserve(trimmed.size() + 4);
+    for (wchar_t ch : trimmed) {
+        if (ch < 32 || ch == L'<' || ch == L'>' || ch == L':' || ch == L'"' ||
+            ch == L'/' || ch == L'\\' || ch == L'|' || ch == L'?' || ch == L'*') {
+            return {};
+        }
+        out.push_back(ch);
+    }
+    if (out.size() < 4 || !iequals_wide(std::wstring_view(out).substr(out.size() - 4), L".exe")) {
+        out += L".exe";
+    }
+    return out;
+}
+
+inline std::wstring format_custom_profile_summary(bool high_prio, bool purge_standby, bool throttle_bg) {
+    std::wstring s;
+    auto add = [&](const wchar_t* part) {
+        if (!s.empty()) s += L" + ";
+        s += part;
+    };
+    if (high_prio) add(L"High Priority");
+    if (purge_standby) add(L"Standby Purge");
+    if (throttle_bg) add(L"BG Throttle");
+    return s.empty() ? L"Monitor Only" : s;
+}
+
+inline std::string serialize_custom_game_profiles_json(const std::vector<CustomGameProfile>& profiles) {
+    std::string out = "{\n  \"game_profiles\": [\n";
+    for (size_t i = 0; i < profiles.size(); ++i) {
+        const auto& p = profiles[i];
+        std::string exe_ascii;
+        exe_ascii.reserve(p.exe_name.size());
+        for (wchar_t ch : p.exe_name) {
+            if (ch >= 32 && ch < 127 && ch != L'"' && ch != L'\\') {
+                exe_ascii.push_back(static_cast<char>(ch));
+            }
+        }
+        out += "    {\"exe\": \"" + exe_ascii +
+               "\", \"high_priority\": " + (p.high_priority ? "true" : "false") +
+               ", \"purge_standby\": " + (p.purge_standby ? "true" : "false") +
+               ", \"throttle_bg\": " + (p.throttle_bg ? "true" : "false") + "}";
+        if (i + 1 < profiles.size()) out += ",";
+        out += "\n";
+    }
+    out += "  ]\n}\n";
+    return out;
+}
+
+inline std::vector<CustomGameProfile> parse_custom_game_profiles_json(std::string_view json) {
+    std::vector<CustomGameProfile> out;
+    size_t pos = json.find("\"game_profiles\"");
+    if (pos == std::string_view::npos) return out;
+    pos = json.find('[', pos);
+    if (pos == std::string_view::npos) return out;
+
+    while (pos < json.size()) {
+        size_t obj_start = json.find('{', pos);
+        if (obj_start == std::string_view::npos) break;
+        size_t obj_end = json.find('}', obj_start);
+        if (obj_end == std::string_view::npos) break;
+        std::string_view obj = json.substr(obj_start, obj_end - obj_start + 1);
+
+        auto read_str = [&](std::string_view key) -> std::string {
+            size_t k = obj.find(key);
+            if (k == std::string_view::npos) return {};
+            size_t colon = obj.find(':', k + key.size());
+            if (colon == std::string_view::npos) return {};
+            size_t q1 = obj.find('"', colon + 1);
+            if (q1 == std::string_view::npos) return {};
+            size_t q2 = obj.find('"', q1 + 1);
+            if (q2 == std::string_view::npos) return {};
+            return std::string(obj.substr(q1 + 1, q2 - q1 - 1));
+        };
+        auto read_bool = [&](std::string_view key, bool def_val) -> bool {
+            size_t k = obj.find(key);
+            if (k == std::string_view::npos) return def_val;
+            size_t colon = obj.find(':', k + key.size());
+            if (colon == std::string_view::npos) return def_val;
+            size_t v = colon + 1;
+            while (v < obj.size() && (obj[v] == ' ' || obj[v] == '\t')) ++v;
+            if (obj.substr(v, 4) == "true") return true;
+            if (obj.substr(v, 5) == "false") return false;
+            return def_val;
+        };
+
+        std::string exe_s = read_str("\"exe\"");
+        std::wstring exe_w(exe_s.begin(), exe_s.end());
+        exe_w = normalize_game_exe_name(exe_w);
+        if (!exe_w.empty()) {
+            CustomGameProfile cp;
+            cp.exe_name = std::move(exe_w);
+            cp.high_priority = read_bool("\"high_priority\"", false);
+            cp.purge_standby = read_bool("\"purge_standby\"", true);
+            cp.throttle_bg = read_bool("\"throttle_bg\"", true);
+            out.push_back(std::move(cp));
+        }
+        pos = obj_end + 1;
+    }
+    return out;
 }
 
 } // namespace maxopt::logic

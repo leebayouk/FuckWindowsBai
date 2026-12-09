@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.7.0",
+            L"Custom Per-Game Profiles, Live Health Auto-Refresh, Slim Scrollbars & UI Split",
+            {
+                L"Added Custom Per-Game Auto-Profiles tab under Live Tools with inline .exe entry, Browse picker, per-game rule toggles, and JSON persistence.",
+                L"Added 2-second live auto-refresh for System Health (timer resolution, free RAM, active power plan, process count) when visible, plus smooth progress bar interpolation.",
+                L"Added slim auto-fading draggable scrollbars (main view & info modal) and split window.cpp into window_core.cpp, window_render.cpp, and window_modals.cpp."
+            }
+        },
+        {
             L"v2.6.0",
             L"D3D11 DXGI Flip-Model, Smooth Animations, Drift Detector & Live Metrics",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Redesigned UI into Dark Slate layout: emerald Vanguard-Safe badge, sidebar toggle switches & profile buttons, underline sub-tabs, live hardware telemetry strip, and horizontal card action rows.",
                 L"Upgraded Troubleshooter #14 to full VALORANT VAN -81 recovery (vgc=Automatic, vgk=System, Firewall/Defender rules, Windows Time resync, DNS flush, BCD/mitigations reset).",
                 L"Protected W32Time & Winmgmt services, added Riot Vanguard folder to Defender exclusions, and bundled assets/preview.png for the GitHub README."
-            }
-        },
-        {
-            L"v2.5.4",
-            L"Green Applied Indicators, Polished README & Preview Showcase",
-            {
-                L"Updated all applied states (tweak cards, badges, buttons, category apply, Safe Preset bar, and live toggles) to clear green indicators.",
-                L"Refreshed GitHub README presentation with feature tables, quick-start guide, keyboard shortcuts, and UI preview.",
-                L"Retains all v2.5.3 rate-limit-free updater, grayscale text smoothing, z-order, thread-safety, and Win32 fixes."
             }
         }
     }};

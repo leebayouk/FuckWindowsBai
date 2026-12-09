@@ -80,6 +80,11 @@ public:
     TweakResult quick_standby_purge();
 
     void refresh_health();
+    void refresh_live_metrics_fast();
+    std::vector<logic::CustomGameProfile> snapshot_custom_game_profiles() const { return booster_.custom_profiles(); }
+    TweakResult add_custom_game_profile(const logic::CustomGameProfile& prof);
+    TweakResult remove_custom_game_profile(size_t index);
+    TweakResult toggle_custom_game_profile_flag(size_t index, int flag_kind);
     size_t drifted_count() const;
     std::vector<std::wstring> drifted_names() const;
     TweakResult reapply_drifted();

@@ -208,8 +208,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.6.0");
-    CHECK(notes[2].version == L"v2.5.4");
+    CHECK(notes[0].version == L"v2.7.0");
+    CHECK(notes[2].version == L"v2.5.5");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -383,8 +383,35 @@ int main() {
 
     CHECK(is_newer_version(L"2.5.5", L"v2.6.0"));
 
+    // Slim draggable scrollbar math
+    CHECK(std::fabs(compute_scroll_from_thumb_y(10.0f, 0.0f, 10.0f, 200.0f, 40.0f, 800.0f) - 0.0f) < 0.01f);
+    CHECK(std::fabs(compute_scroll_from_thumb_y(90.0f, 0.0f, 10.0f, 200.0f, 40.0f, 800.0f) - 400.0f) < 0.01f);
+    CHECK(std::fabs(compute_scroll_from_thumb_y(170.0f, 0.0f, 10.0f, 200.0f, 40.0f, 800.0f) - 800.0f) < 0.01f);
+    CHECK(std::fabs(compute_scroll_from_thumb_y(999.0f, 0.0f, 10.0f, 200.0f, 40.0f, 800.0f) - 800.0f) < 0.01f);
+
+    // Custom Per-Game Auto-Profiles: normalization, summary & JSON round-trip
+    CHECK(normalize_game_exe_name(L"  eldenring  ") == L"eldenring.exe");
+    CHECK(normalize_game_exe_name(L"C:\\Games\\HollowKnight\\hollow_knight.exe") == L"hollow_knight.exe");
+    CHECK(normalize_game_exe_name(L"bad<name>.exe").empty());
+    CHECK(format_custom_profile_summary(true, true, false) == L"High Priority + Standby Purge");
+    CHECK(format_custom_profile_summary(false, false, false) == L"Monitor Only");
+    std::vector<CustomGameProfile> cg = {
+        {L"eldenring.exe", true, true, true},
+        {L"custom_ac.exe", false, true, false}
+    };
+    auto cg_parsed = parse_custom_game_profiles_json(serialize_custom_game_profiles_json(cg));
+    CHECK(cg_parsed.size() == 2);
+    CHECK(cg_parsed[0].exe_name == L"eldenring.exe" && cg_parsed[0].high_priority && cg_parsed[0].purge_standby && cg_parsed[0].throttle_bg);
+    CHECK(cg_parsed[1].exe_name == L"custom_ac.exe" && !cg_parsed[1].high_priority && cg_parsed[1].purge_standby && !cg_parsed[1].throttle_bg);
+
+    // New tooltips for custom game profiles (49..54 & tools sub-tab 4)
+    CHECK(!tooltip_for_hit(39, 4, 2).empty());
+    CHECK(!tooltip_for_hit(49, 0, 2).empty() && !tooltip_for_hit(52, 0, 2).empty() && !tooltip_for_hit(54, 0, 2).empty());
+
+    CHECK(is_newer_version(L"2.6.0", L"v2.7.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 213 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 228 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

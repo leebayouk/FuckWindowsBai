@@ -26,5 +26,6 @@ struct SystemSummary {
 };
 
 SystemSummary query_system_summary();
+void refresh_live_system_metrics(SystemSummary& summary);
 
 } // namespace maxopt
