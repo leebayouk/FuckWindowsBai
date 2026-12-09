@@ -1039,8 +1039,9 @@ void MainWindow::render() {
             hit_r = {clipped->left, clipped->top, clipped->right, clipped->bottom};
         }
         bool hot = !modal_open && pt_in_rect(mouse_dip_, hit_r);
+        bool is_green = (fg.r == theme::kGreen.r && fg.g == theme::kGreen.g && fg.b == theme::kGreen.b);
         fill_rrect(r, 6.0f, hot ? theme::kCardHover : bg);
-        draw_rrect(r, 6.0f, hot ? theme::kBorderStrong : theme::kBorder);
+        draw_rrect(r, 6.0f, is_green ? theme::kGreen : (hot ? theme::kBorderStrong : theme::kBorder));
         draw_text(label, font_badge_.ptr, r, fg);
         hits_.push_back({hit_r, kind, param});
     };
@@ -1092,6 +1093,8 @@ void MainWindow::render() {
 
     int cat_total[8]{};
     int cat_applied[8]{};
+    int cat_rec_total[8]{};
+    int cat_rec_applied[8]{};
     int total_all = 0, applied_all = 0, perf_tot = 0, perf_app = 0, deb_tot = 0, deb_app = 0;
     int reboot_cnt = 0;
     for (const auto& tv : items) {
@@ -1103,6 +1106,10 @@ void MainWindow::render() {
         if (c >= 0 && c < 8) {
             cat_total[c]++;
             if (done) cat_applied[c]++;
+            if (!tv.is_optional) {
+                cat_rec_total[c]++;
+                if (done) cat_rec_applied[c]++;
+            }
             if (c <= 3) { perf_tot++; if (done) perf_app++; }
             else        { deb_tot++;  if (done) deb_app++; }
         }
@@ -1140,7 +1147,7 @@ void MainWindow::render() {
             cnt = std::to_wstring(applied_all) + L"/" + std::to_wstring(total_all);
             all_done = (total_all > 0 && applied_all == total_all);
         }
-        draw_text(cnt, font_badge_.ptr, {nr.right - 56, nr.top + 11, nr.right - 6, nr.bottom - 10}, all_done ? theme::kText : theme::kMuted);
+        draw_text(cnt, font_badge_.ptr, {nr.right - 56, nr.top + 11, nr.right - 6, nr.bottom - 10}, all_done ? theme::kGreen : theme::kMuted);
         hits_.push_back({nr, 1, i});
         nav_y += 50.0f;
     }
@@ -1172,7 +1179,7 @@ void MainWindow::render() {
             const wchar_t* st_lbl = L"Default";
             D2D1_COLOR_F st_col = theme::kMuted;
             switch (tv.state) {
-                case TweakState::Applied:      st_lbl = L"Applied";       st_col = theme::kText;  break;
+                case TweakState::Applied:      st_lbl = L"Applied";       st_col = theme::kGreen; break;
                 case TweakState::Partial:      st_lbl = L"Partial";       st_col = theme::kAmber; break;
                 case TweakState::RebootNeeded: st_lbl = L"Reboot Needed"; st_col = theme::kAmber; break;
                 case TweakState::Error:        st_lbl = L"Error";         st_col = theme::kRed;   break;
@@ -1191,7 +1198,7 @@ void MainWindow::render() {
             } else if (is_flashing) {
                 float t = 1.0f - static_cast<float>(now_tick - flash_start_tick_) / 1200.0f;
                 D2D1_COLOR_F glow = (tv.state == TweakState::Error) ? theme::kRed :
-                                    (tv.state == TweakState::RebootNeeded ? theme::kAmber : theme::kText);
+                                    (tv.state == TweakState::RebootNeeded ? theme::kAmber : theme::kGreen);
                 card_bg = theme::kCardHover;
                 card_border = D2D1::ColorF(glow.r, glow.g, glow.b, 0.35f + 0.65f * t);
             }
@@ -1208,6 +1215,9 @@ void MainWindow::render() {
                       {cr.left + 16, cr.top + 76, cr.right - 262, cr.top + 98}, is_running ? theme::kText : theme::kSubtleText);
 
             D2D1_RECT_F badge{cr.right - 248, cr.top + 16, cr.right - 144, cr.top + 40};
+            if (!is_running && tv.state == TweakState::Applied) {
+                fill_rrect(badge, 6.0f, theme::kGreenBg);
+            }
             draw_rrect(badge, 6.0f, is_running ? theme::kText : st_col);
             draw_text(is_running ? L"Working..." : st_lbl, font_badge_.ptr, badge, is_running ? theme::kText : st_col);
 
@@ -1219,7 +1229,10 @@ void MainWindow::render() {
             }
 
             draw_btn({cr.right - 134, cr.top + 16, cr.right - 102, cr.top + 46}, L"?", theme::kBg, theme::kText, 9, static_cast<int>(tv.index), true);
-            draw_btn({cr.right - 94, cr.top + 16, cr.right - 14, cr.top + 46}, L"Apply", theme::kBtnPrimary, theme::kText, 2, static_cast<int>(tv.index), true);
+            bool card_applied = (tv.state == TweakState::Applied);
+            draw_btn({cr.right - 94, cr.top + 16, cr.right - 14, cr.top + 46}, L"Apply",
+                     card_applied ? theme::kGreenBg : theme::kBtnPrimary,
+                     card_applied ? theme::kGreen : theme::kText, 2, static_cast<int>(tv.index), true);
             draw_btn({cr.right - 94, cr.top + 54, cr.right - 14, cr.top + 84}, L"Revert", theme::kBg, theme::kMuted, 3, static_cast<int>(tv.index), true);
         }
         content_y += card_h + 10.0f;
@@ -1289,10 +1302,15 @@ void MainWindow::render() {
                 bool sel = (active_sub == s);
                 draw_btn({tx, ty, tx + sw, ty + 34.0f}, slbl,
                          sel ? theme::kCardHover : theme::kCard,
-                         sel ? (is_perf ? theme::kText : theme::kAmber) : theme::kMuted, 39, s, true);
+                         sel ? theme::kText : theme::kMuted, 39, s, true);
                 tx += sw + 6.0f;
             }
-            draw_btn({card_r - 226, ty, card_r - 116, ty + 34.0f}, L"Apply Category", theme::kBtnPrimary, theme::kText, 40, active_cat, true);
+            bool cat_all_applied = (active_cat >= 0 && active_cat < 8 &&
+                                    cat_rec_total[active_cat] > 0 &&
+                                    cat_rec_applied[active_cat] == cat_rec_total[active_cat]);
+            draw_btn({card_r - 226, ty, card_r - 116, ty + 34.0f}, L"Apply Category",
+                     cat_all_applied ? theme::kGreenBg : theme::kBtnPrimary,
+                     cat_all_applied ? theme::kGreen : theme::kText, 40, active_cat, true);
             draw_btn({card_r - 108, ty, card_r, ty + 34.0f}, L"Revert Category", theme::kCard, theme::kMuted, 41, active_cat, true);
         }
         content_y += 46.0f;
@@ -1316,11 +1334,11 @@ void MainWindow::render() {
             float bx = guard_rc.right - 486.0f;
             draw_btn({bx, guard_rc.top + 9, bx + 150, guard_rc.bottom - 9},
                      b_on ? L"Game Booster: ON" : L"Game Booster: OFF",
-                     b_on ? theme::kBtnPrimary : theme::kBg, b_on ? theme::kText : theme::kMuted, 30, 0, true);
+                     b_on ? theme::kGreenBg : theme::kBg, b_on ? theme::kGreen : theme::kMuted, 30, 0, true);
             bx += 158.0f;
             draw_btn({bx, guard_rc.top + 9, bx + 156, guard_rc.bottom - 9},
                      ap_on ? L"Auto-Purge RAM: ON" : L"Auto-Purge RAM: OFF",
-                     ap_on ? theme::kBtnPrimary : theme::kBg, ap_on ? theme::kText : theme::kMuted, 31, 0, true);
+                     ap_on ? theme::kGreenBg : theme::kBg, ap_on ? theme::kGreen : theme::kMuted, 31, 0, true);
             bx += 164.0f;
             draw_btn({bx, guard_rc.top + 9, guard_rc.right - 12, guard_rc.bottom - 9},
                      L"Purge Standby Now", theme::kCard, theme::kText, 42, 0, true);
@@ -1565,10 +1583,13 @@ void MainWindow::render() {
                 fill_rrect(pbg, 6.0f, theme::kBg);
                 draw_rrect(pbg, 6.0f, theme::kBorder);
                 float fw = (pbg.right - pbg.left) * ratio;
+                bool safe_all_applied = (rec_total > 0 && rec_done == rec_total);
                 if (fw > 3.0f) {
-                    fill_rrect({pbg.left, pbg.top, pbg.left + fw, pbg.bottom}, 6.0f, ratio >= 0.99f ? theme::kText : theme::kText);
+                    fill_rrect({pbg.left, pbg.top, pbg.left + fw, pbg.bottom}, 6.0f, safe_all_applied ? theme::kGreen : theme::kText);
                 }
-                draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 178, cr.bottom - 8}, L"Apply Safe Preset", theme::kBtnPrimary, theme::kText, 5, 0, true);
+                draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 178, cr.bottom - 8}, L"Apply Safe Preset",
+                         safe_all_applied ? theme::kGreenBg : theme::kBtnPrimary,
+                         safe_all_applied ? theme::kGreen : theme::kText, 5, 0, true);
                 draw_btn({cr.left + 188, cr.bottom - 38, cr.left + 328, cr.bottom - 8}, L"Revert All Tweaks", theme::kBg, theme::kMuted, 6, 0, true);
                 draw_btn({cr.left + 338, cr.bottom - 38, cr.left + 498, cr.bottom - 8}, L"Audit Changed (" + std::to_wstring(applied_all) + L")", theme::kCard, theme::kText, 22, 1, true);
             }, 132.0f);
@@ -1795,13 +1816,13 @@ void MainWindow::render() {
         const wchar_t* st_lbl = L"Status: Default";
         D2D1_COLOR_F st_col = theme::kMuted;
         switch (tv.state) {
-            case TweakState::Applied:      st_lbl = L"Status: Applied";       st_col = theme::kText;  break;
+            case TweakState::Applied:      st_lbl = L"Status: Applied";       st_col = theme::kGreen; break;
             case TweakState::Partial:      st_lbl = L"Status: Partial";       st_col = theme::kAmber; break;
             case TweakState::RebootNeeded: st_lbl = L"Status: Reboot Needed"; st_col = theme::kAmber; break;
             case TweakState::Error:        st_lbl = L"Status: Error";         st_col = theme::kRed;   break;
             default: break;
         }
-        draw_pill(st_lbl, 146.0f, theme::kBg, st_col);
+        draw_pill(st_lbl, 146.0f, tv.state == TweakState::Applied ? theme::kGreenBg : theme::kBg, st_col);
 
         // Scrollable 4-section detail viewport with exact DirectWrite layout heights (zero clipping)
         D2D1_RECT_F sv{m.left + 18.0f, m.top + 82.0f, m.right - 18.0f, m.bottom - 58.0f};

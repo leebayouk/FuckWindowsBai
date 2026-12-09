@@ -1,27 +1,88 @@
+<div align="center">
+
 # FuckWindowsBai
 
-Native C++20 Windows 10/11 debloater and max gaming optimizer with Vanguard-Safe defaults, live PCI GPU vendor auto-filtering (NVIDIA-only / AMD-only), deep Custom-OS process reduction, Daily Apps optimization, 14 one-click Troubleshooter repairs, full JSON + Restore Point rollback, animated action feedback, and a GitHub auto-updater with progress overlay.
+**Native C++20 Windows 10/11 Gaming Optimizer, Debloater & Live System Troubleshooter**
 
-## Navigation & Feature Overview (57 Modules + Live Tools)
+*Zero bloatware. Zero Electron overhead. Vanguard-Safe by default. 100% reversible.*
 
-1. **Performance (`Ctrl+1`):**
-   - **CPU & Kernel:** High-Performance Power Plan, CPU Aggressive Boost Ramp & P-Core Scheduling, MMCSS Gaming Priority, Kernel RAM Resident / Power Throttling Off / Fast Startup Off, Global Timer Resolution, BCD Dynamic Tick Off, Competitive Game IFEO Priority, optional Spectre/Meltdown & C-State controls.
-   - **GPU & Input (Auto-Filtered by Installed GPU):** PCIe MSI Mode, Per-Device IRQ CPU Core Affinity, HAGS + MPO-Off + DXGI Fullscreen, **NVIDIA** (P-State Lock + DPC + Telemetry, PowerMizer Max Perf + VRAM Refresh + Mid-Preemption Off, optional Deep Preemption/HDCP/VBlank) **OR AMD** (ULPS Off + FlipQueue=1 + ShaderCache + Anti-Lag, Deep Sleep Off + PCIe ASPM Off + Large Pages + Polaris Tessellation, optional Deep DMA/GFXOFF/Clock-Gating), Raw Input & HID Queue, StickyKeys/FilterKeys Traps Off & Fast Shutdown, USB Power-Save Off, Audio Subsystem Latency.
-   - **Network:** Active NIC Low-Latency Tuning, TCP/IP & QoS Reserve Removal, NIC RSC/LSO & NetBIOS Off, Multi-Core RSS & TCP Retransmit, NDU Driver Leak Off & AFD Fast UDP Gaming Path, Live ICMP DNS Benchmark, One-Click Network Stack Reset.
-   - **Memory & Storage:** Svchost Process Consolidation, Standby RAM Purge, SSD TRIM / 8.3 Off / Hibernation Off, NVMe/SATA Link Sleep Off & NTFS Pool / Prefetch Off, Temp + NVIDIA/AMD/DirectX Shader Cache Cleaner, optional Memory Compression Off (16 GB+ guarded).
-2. **Debloat (`Ctrl+2`):**
-   - **MS Apps & Shell:** Consumer AppX Strip, Game DVR/Copilot/Recall Policies (Snip & Sketch `Win+Shift+S` preserved), Edge/OneDrive Strip, Visual Effects Gaming Preset (ClearType preserved), Privacy/Ads/Spotlight Strip, Classic Context Menu & Explorer Snappiness, optional Xbox Overlay & Microsoft Store/Gaming Services removers.
-   - **Services & Tasks:** Telemetry Services, Deep 16-Service Strip, **Ultra Custom-OS Process Strip** (11 per-user svchost templates + active `_xxxxx` instances + 22 discovery/sensor/VM daemons + prelaunch locks; `CaptureService` and `cbdhsvc` protected), ETW AutoLoggers & WER Off, SysMain, WSearch, 15 Telemetry Tasks, optional Xbox Services, Print Spooler, Bluetooth/Biometrics. Uses 3-stage SCM + elevated registry ownership fallback.
-   - **Defender & Updates:** Defender Low-CPU Gaming Mode & Exclusions, optional Defender Disabler/Remover, optional Windows Update Disabler.
-   - **Daily Apps:** Discord Gaming Optimizer (Clean Exit & Startup Off, Hardware Acceleration preserved for smooth clips), Steam Low-RAM & WebHelper Strip, Chromium Browsers Debloat (Chrome, Brave, Edge), Spotify Lightweight Mode, Riot Client & Epic Games Launcher Clean Exit, and Daily App Cache Cleaner.
-3. **Live Tools (`Ctrl+3`):**
-   - **Live Background Guard:** Quick toggles for `Game Booster`, `Auto-Purge RAM`, and `Purge Standby Now`.
-   - **Startup Manager (Autoruns)**, **AppX Package Browser**, **Scheduled Task Manager**, and **Troubleshooter & Repair** (14 one-click repairs for Snip & Sketch, Discord/Spotify/Steam clips, Store/Xbox, Explorer/Search, Audio, Network, Windows Update, Printer/BT/Hello, DISM+SFC, GPU/MPO/HAGS, USB/Controller power, ClearType/Visuals, Defender Security, and Riot Vanguard/BCD).
-4. **Profiles & Backups (`Ctrl+4`):** Hardware telemetry & Safe Gaming Optimization progress bar, `Apply Safe Preset`, `Revert All Tweaks`, `Audit Changed`, Portable JSON Profile Export/Import, System Restore Points, and Persistent Session Action Log.
+[![Latest Release](https://img.shields.io/github/v/release/leebayouk/FuckWindowsBai?style=flat-square&color=22c55e)](https://github.com/leebayouk/FuckWindowsBai/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f2937?style=flat-square)](https://github.com/leebayouk/FuckWindowsBai/releases)
+[![Language](https://img.shields.io/badge/C%2B%2B-20%20%7C%20Direct2D-1f2937?style=flat-square)](CMakeLists.txt)
+[![Anti-Cheat](https://img.shields.io/badge/Anti--Cheat-Vanguard%20%26%20EAC%20Safe-22c55e?style=flat-square)](#safety--reversibility)
 
-Use **`Ctrl+F`** from anywhere to search globally across all categories or filter by `Changed`, `Reboot`, and `Optional`.
+<br />
 
-## Building on GitHub Actions
-Push this repository to `https://github.com/leebayouk/FuckWindowsBai`:
-- Every push to `main` compiles `FuckWindowsBai.exe`, runs all CTest unit tests, and uploads a downloadable `.zip` in the **Actions** tab.
-- Pushing a version tag (for example `v2.5.3`) automatically builds, tests, and publishes a **GitHub Release** with `FuckWindowsBai-v2.5.3-win64.zip` and `SHA256SUMS.txt`.
+<img src="assets/preview.png" alt="FuckWindowsBai UI Preview" width="900" />
+
+</div>
+
+---
+
+## Why FuckWindowsBai?
+
+Most Windows "optimizers" are either opaque batch scripts with no undo button or heavy web-wrapped apps that hog RAM themselves. **FuckWindowsBai** is a single, standalone native C++20 Direct2D executable built for competitive gamers who want lower latency, higher 1% lows, fewer background processes, and instant recovery if anything ever needs to be rolled back.
+
+- **Lightweight Native UI:** Hardware-accelerated Direct2D + DirectWrite interface with smooth grayscale text, green applied indicators, and amber/red reserved strictly for warnings and errors.
+- **57 Targeted Modules + Live Tools:** Covers CPU scheduling, GPU vendor-specific latency (auto-filtered via live PCI detection for NVIDIA or AMD), NIC/TCP tuning, RAM/storage I/O, Windows debloating, and Daily Apps (Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic).
+- **14 One-Click Troubleshooter Repairs:** Instantly restore Snip & Sketch (`Win+Shift+S`), Discord/Steam/Spotify video playback, Microsoft Store/Xbox, audio, network/Winsock, Windows Update, GPU/MPO/HAGS, USB power, Defender, or Riot Vanguard (`vgc`).
+- **Full Snapshot & Rollback:** Every registry value, service start type, and app config is snapshotted before modification, with Windows System Restore Point creation and JSON profile export/import.
+- **Built-In Auto-Updater:** Checks GitHub Releases with an automatic rate-limit-free fallback, animated download progress overlay, and safe `.old` binary swap.
+
+---
+
+## Feature Overview
+
+| Section | Shortcut | What's Included |
+| :--- | :---: | :--- |
+| **Performance** | `Ctrl+1` | **CPU & Kernel** (Power Plan, Boost Ramp, MMCSS, Timer Resolution, BCD, IFEO) · **GPU & Input** (Live PCI NVIDIA/AMD tuning, MSI Mode, Input Latency, Audio/USB) · **Network** (NIC Offloads, TCP/QoS, AFD/NDU, DNS Benchmark) · **Memory & Storage** (Standby Purge, Compression, NVMe Sleep Off, Temp Cleanup) |
+| **Debloat** | `Ctrl+2` | **MS Apps & Shell** (Telemetry, Copilot, Ads, Visuals, Explorer) · **Services & Tasks** (Ultra Process Strip, Scheduled Tasks, WER/ETW, 3-stage Access-Denied service fallback) · **Defender & Updates** (Optional manual controls) · **Daily Apps** (Discord Clean Exit, Steam WebHelper, Chromium Policies, Spotify, Riot/Epic, App Cache Cleaner) |
+| **Live Tools** | `Ctrl+3` | **Live Background Guard** (Game Booster & Auto-Purge RAM) · **Startup Manager** · **AppX Browser** · **Task Manager** · **Troubleshooter** (14 one-click repairs + System Restore) |
+| **Profiles & Backups** | `Ctrl+4` | Hardware telemetry strip, **Safe Gaming Optimization** progress bar, **Apply Safe Preset**, **Revert All**, **Audit Changed**, JSON Profile Export/Import, System Restore Point, and Session Log |
+
+### Keyboard Shortcuts
+
+| Shortcut | Action |
+| :---: | :--- |
+| `Ctrl+1` – `Ctrl+4` | Switch between **Performance**, **Debloat**, **Live Tools**, and **Profiles & Backups** |
+| `Ctrl+F` | Focus global top-bar search across all 57 modules |
+| `Esc` | Clear search/filter view or close any open modal |
+
+---
+
+## Quick Start
+
+1. Download **`FuckWindowsBai-v2.5.4-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
+2. Extract `FuckWindowsBai.exe` to any folder and run it (Administrator elevation is requested automatically).
+3. *(Recommended)* Open **Profiles & Backups (`Ctrl+4`)** and click **Create Restore Point**.
+4. Click **Apply Safe Preset** or tune individual categories under **Performance** and **Debloat**. Click **`?`** on any card for a full 4-section guide (What It Does, When Enabled, When Disabled, Safety & Vanguard).
+
+---
+
+## Safety & Reversibility
+
+- **Vanguard, EAC & BattlEye Safe:** Default recommended tweaks never disable `vgc`/`vgk`, kernel integrity, or required anti-cheat services. Optional aggressive tweaks are clearly flagged in amber (`Caution`) and excluded from **Apply Safe Preset**.
+- **Snip & Sketch & Daily Apps Protected:** `CaptureService` (`Win+Shift+S`), `cbdhsvc` (Clipboard History), and Discord Hardware Acceleration (for smooth clip playback) are preserved automatically.
+- **One-Click Undo:** Every tweak has an individual **Revert** button, every sub-tab has **Revert Category**, and **Profiles & Backups** includes **Revert All Tweaks** from your saved snapshot.
+
+---
+
+## Building from Source
+
+Requires **Windows 10/11**, **CMake 3.22+**, and **Visual Studio 2022 (MSVC C++20)**.
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Output binary: `build\Release\FuckWindowsBai.exe`
+
+---
+
+<div align="center">
+
+*Built with C++20, Win32, Direct2D & DirectWrite · Automated builds & unit tests via GitHub Actions*
+
+</div>

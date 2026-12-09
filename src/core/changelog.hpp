@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.5.4",
+            L"Green Applied Indicators, Polished README & Preview Showcase",
+            {
+                L"Updated all applied states (tweak cards, badges, buttons, category apply, Safe Preset bar, and live toggles) to clear green indicators.",
+                L"Refreshed GitHub README presentation with feature tables, quick-start guide, keyboard shortcuts, and UI preview.",
+                L"Retains all v2.5.3 rate-limit-free updater, grayscale text smoothing, z-order, thread-safety, and Win32 fixes."
+            }
+        },
+        {
             L"v2.5.3",
             L"Rate-Limit-Free Updater, Calm Monochrome UI & Stability Fixes",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Removed Dashboard and categorized all features into 4 sections (Performance, Debloat, Live Tools, Profiles & Backups) with top-bar Ctrl+F Global Search.",
                 L"Added animated Update Progress overlay bar, animated Working pill + slide-in Toast notifications + card flash feedback when applying tweaks, and reliable .old auto-updater swap.",
                 L"Expanded Troubleshooter from 9 to 14 one-click repairs (GPU/MPO/HAGS, USB power, ClearType/Visuals, Defender Security, and Vanguard/BCD recovery)."
-            }
-        },
-        {
-            L"v2.5.1",
-            L"Troubleshooter, Snip & Sketch / Discord Fixes & Hover Tooltips",
-            {
-                L"Added Live Tools -> Troubleshooter with 9 one-click repairs and Windows System Restore shortcut.",
-                L"Protected Snip & Sketch (Win+Shift+S / CaptureService) and Clipboard History (cbdhsvc), and kept Discord Hardware Acceleration ON so clips play smoothly.",
-                L"Added floating hover tooltips across controls/tabs, renamed Procs pill to Processes, and updated GitHub Actions to Node 24."
             }
         }
     }};

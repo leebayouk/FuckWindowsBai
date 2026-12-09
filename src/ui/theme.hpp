@@ -23,7 +23,9 @@ inline const D2D1_COLOR_F kText         = hex(0xEEF2F6);
 inline const D2D1_COLOR_F kMuted        = hex(0x9BA6B5);
 inline const D2D1_COLOR_F kSubtleText   = hex(0xC7D0DC);
 
-// Semantic colors reserved for warnings & errors only
+// Semantic status colors (applied/active, warning, error)
+inline const D2D1_COLOR_F kGreen        = hex(0x22C55E);
+inline const D2D1_COLOR_F kGreenBg      = hex(0x132A1E);
 inline const D2D1_COLOR_F kAmber        = hex(0xF59E0B);
 inline const D2D1_COLOR_F kAmberBg      = hex(0x241C10);
 inline const D2D1_COLOR_F kRed          = hex(0xEF4444);
