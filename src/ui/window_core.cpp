@@ -7,6 +7,7 @@
 
 #include <dwmapi.h>
 #include <objbase.h>
+#include <shlobj.h>
 #include <shobjidl.h>
 #include <wincodec.h>
 #include <windowsx.h>
@@ -880,8 +881,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 if (search_focused_ || !search_query_.empty() || filter_mode_ != 0) {
                     search_focused_ = false;
-            custom_exe_focused_ = false;
-            ping_host_focused_ = false;
+                    custom_exe_focused_ = false;
+                    ping_host_focused_ = false;
                     search_query_.clear();
                     filter_mode_ = 0;
                     reset_scroll_immediate();
@@ -902,7 +903,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
             }
-            if (!ctrl && !any_modal && !visible_tweak_indices_.empty()) {
+            if (!ctrl && !any_modal && !custom_exe_focused_ && !ping_host_focused_ && !visible_tweak_indices_.empty()) {
                 if (wp == VK_DOWN || wp == VK_UP) {
                     int delta = (wp == VK_DOWN) ? 1 : -1;
                     focused_tweak_idx_ = logic::step_list_selection(visible_tweak_indices_, focused_tweak_idx_, delta);
@@ -1211,6 +1212,30 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 1)  { switch_main_nav(h.param); return 0; }
                 if (h.kind == 48) { switch_main_nav(kNavProfiles); return 0; }
                 if (h.kind == 39) { switch_sub_tab(h.param); return 0; }
+                if (h.kind == 49) { custom_exe_focused_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 51) {
+                    if (h.param == 0) custom_new_high_prio_ = !custom_new_high_prio_;
+                    else if (h.param == 1) custom_new_purge_ = !custom_new_purge_;
+                    else if (h.param == 2) custom_new_throttle_ = !custom_new_throttle_;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 55) {
+                    accent_preset_ = std::clamp(h.param, 0, 3);
+                    theme::apply_accent_preset(accent_preset_);
+                    save_ui_settings();
+                    show_toast(std::wstring(L"Accent color set to ") + theme::accent_preset_name(accent_preset_), 1);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 56) {
+                    bool nv = !engine_.idle_maint_enabled();
+                    engine_.set_idle_maint(nv);
+                    show_toast(nv ? L"Idle Maintenance enabled (5m+ idle standby & temp cleanup)" : L"Idle Maintenance disabled", nv ? 1 : 0);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 59) { ping_host_focused_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (busy_.load()) return 0;
 
                 if (h.kind == 2) {
@@ -1321,9 +1346,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Refreshing live system health...", [this] {
                         engine_.refresh_health();
                     }, false, -1);
-                } else if (h.kind == 49) {
-                    custom_exe_focused_ = true;
-                    InvalidateRect(hwnd_, nullptr, FALSE);
+
                 } else if (h.kind == 50) {
                     std::wstring chosen = pick_game_exe_file();
                     if (!chosen.empty()) {
@@ -1331,11 +1354,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         custom_exe_focused_ = true;
                         InvalidateRect(hwnd_, nullptr, FALSE);
                     }
-                } else if (h.kind == 51) {
-                    if (h.param == 0) custom_new_high_prio_ = !custom_new_high_prio_;
-                    else if (h.param == 1) custom_new_purge_ = !custom_new_purge_;
-                    else if (h.param == 2) custom_new_throttle_ = !custom_new_throttle_;
-                    InvalidateRect(hwnd_, nullptr, FALSE);
+
                 } else if (h.kind == 52) {
                     logic::CustomGameProfile cp{custom_exe_input_, custom_new_high_prio_, custom_new_purge_, custom_new_throttle_};
                     auto r = engine_.add_custom_game_profile(cp);
@@ -1349,17 +1368,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     int flag = h.param % 4;
                     auto r = engine_.toggle_custom_game_profile_flag(pidx, flag);
                     show_toast(r.message, r.ok ? 1 : 3);
-                } else if (h.kind == 55) {
-                    accent_preset_ = std::clamp(h.param, 0, 3);
-                    theme::apply_accent_preset(accent_preset_);
-                    save_ui_settings();
-                    show_toast(std::wstring(L"Accent color set to ") + theme::accent_preset_name(accent_preset_), 1);
-                    InvalidateRect(hwnd_, nullptr, FALSE);
-                } else if (h.kind == 56) {
-                    bool nv = !engine_.idle_maint_enabled();
-                    engine_.set_idle_maint(nv);
-                    show_toast(nv ? L"Idle Maintenance enabled (5m+ idle standby & temp cleanup)" : L"Idle Maintenance disabled", nv ? 1 : 0);
-                    InvalidateRect(hwnd_, nullptr, FALSE);
+
+
                 } else if (h.kind == 57) {
                     run_async(L"Cleaning GPU shader caches & crash dumps...", [this] {
                         engine_.run_shader_cache_clean();
@@ -1372,9 +1382,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Pinging " + lbl + L" (" + host + L")...", [this, lbl, host] {
                         engine_.run_ping_monitor(lbl, host);
                     });
-                } else if (h.kind == 59) {
-                    ping_host_focused_ = true;
-                    InvalidateRect(hwnd_, nullptr, FALSE);
+
                 } else if (h.kind == 60) {
                     std::wstring host = ping_host_input_;
                     if (host.empty()) {

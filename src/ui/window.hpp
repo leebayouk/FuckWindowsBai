@@ -71,9 +71,7 @@ private:
     void draw_app_logo(D2D1_RECT_F r);
     void render();
     void render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& items);
-    void render_tooltip(D2D1_SIZE_F sz, const std::vector<TweakView>& items,
-                        const std::vector<StartupEntry>& startup_items,
-                        const std::vector<TroubleshootItem>& repair_items, bool modal_open);
+    void render_tooltip(D2D1_SIZE_F sz, bool modal_open);
 
     void run_async(std::wstring busy_label, std::function<void()> fn, bool show_toast_on_done = true, int target_tweak_idx = -1);
     void trigger_update_check(bool silent);

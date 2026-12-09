@@ -305,9 +305,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
 }
 
-void MainWindow::render_tooltip(D2D1_SIZE_F sz, const std::vector<TweakView>& items,
-                                const std::vector<StartupEntry>& startup_items,
-                                const std::vector<TroubleshootItem>& repair_items, bool modal_open) {
+void MainWindow::render_tooltip(D2D1_SIZE_F sz, bool modal_open) {
     // Floating hover tooltip for buttons, toggles, and navigation sections
     if (!modal_open && mouse_dip_.x >= 0.0f && mouse_dip_.y >= 0.0f) {
         std::wstring_view tip;

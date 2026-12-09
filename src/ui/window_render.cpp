@@ -385,7 +385,7 @@ void MainWindow::render() {
 
     // ==================== GLOBAL SEARCH / AUDIT FILTER RESULTS ====================
     if (in_search_mode) {
-        float fy = kTitleH + content_y - scroll_y_;
+        float fy = kTitleH + content_y - snapped_scroll_y;
         if (fy + 38.0f >= kTitleH && fy <= sz.height - bottom_bar_h) {
             float px = card_l;
             for (int f = 0; f < 5; ++f) {
@@ -413,7 +413,7 @@ void MainWindow::render() {
             if (static_cast<int>(tv.category) != last_cat) {
                 last_cat = static_cast<int>(tv.category);
                 if (shown > 0) content_y += 6.0f;
-                float hy = kTitleH + content_y - scroll_y_;
+                float hy = kTitleH + content_y - snapped_scroll_y;
                 if (hy + 26.0f >= kTitleH && hy <= sz.height - bottom_bar_h) {
                     draw_text(category_label(tv.category), font_title_.ptr, {card_l + 2, hy, card_r, hy + 24.0f}, theme::kText);
                 }
@@ -423,7 +423,7 @@ void MainWindow::render() {
             ++shown;
         }
         if (shown == 0) {
-            float ey = kTitleH + content_y - scroll_y_;
+            float ey = kTitleH + content_y - snapped_scroll_y;
             draw_text(L"No tweaks match the current search or filter.", font_body_.ptr, {card_l + 4, ey, card_r, ey + 30.0f}, theme::kMuted);
             content_y += 40.0f;
         }
@@ -436,7 +436,7 @@ void MainWindow::render() {
         const int active_cat = logic::map_nav_to_category(selected_nav_, active_sub);
 
         // Clean underline-style horizontal sub-tabs + Apply/Revert Category buttons
-        float ty = kTitleH + content_y - scroll_y_;
+        float ty = kTitleH + content_y - snapped_scroll_y;
         if (ty + 40.0f >= kTitleH && ty <= sz.height - bottom_bar_h) {
             brush_->SetColor(theme::kBorder);
             rt_->DrawLine({card_l, ty + 35.0f}, {card_r, ty + 35.0f}, brush_.ptr, 1.0f);
@@ -590,7 +590,7 @@ void MainWindow::render() {
         content_y += 46.0f;
 
         if (tools_sub_ == 0) {
-            float by = kTitleH + content_y - scroll_y_;
+            float by = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F banner{card_l, by, card_r, by + 62.0f};
             if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
                 fill_rrect(banner, 8.0f, theme::kCard);
@@ -612,7 +612,7 @@ void MainWindow::render() {
                 if (kind_grp != last_kind) {
                     last_kind = kind_grp;
                     if (content_y > 190.0f) content_y += 6.0f;
-                    float hy = kTitleH + content_y - scroll_y_;
+                    float hy = kTitleH + content_y - snapped_scroll_y;
                     if (hy + 26.0f >= kTitleH && hy <= sz.height - bottom_bar_h) {
                         draw_text(se.is_service ? L"Auto-Start Services" : L"Startup Apps (Registry Run)",
                                   font_title_.ptr, {card_l + 2, hy, card_r, hy + 24.0f}, theme::kText);
@@ -653,7 +653,7 @@ void MainWindow::render() {
                 content_y += scard_h + 8.0f;
             }
         } else if (tools_sub_ == 1) {
-            float by = kTitleH + content_y - scroll_y_;
+            float by = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F banner{card_l, by, card_r, by + 58.0f};
             if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
                 fill_rrect(banner, 8.0f, theme::kCard);
@@ -688,7 +688,7 @@ void MainWindow::render() {
                 content_y += acard_h + 7.0f;
             }
         } else if (tools_sub_ == 2) {
-            float by = kTitleH + content_y - scroll_y_;
+            float by = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F banner{card_l, by, card_r, by + 58.0f};
             if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
                 fill_rrect(banner, 8.0f, theme::kCard);
@@ -725,7 +725,7 @@ void MainWindow::render() {
                 content_y += tcard_h + 7.0f;
             }
         } else if (tools_sub_ == 3) {
-            float by = kTitleH + content_y - scroll_y_;
+            float by = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F banner{card_l, by, card_r, by + 64.0f};
             if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
                 fill_rrect(banner, 8.0f, theme::kAmberBg);
@@ -768,14 +768,15 @@ void MainWindow::render() {
             }
         } else if (tools_sub_ == 4) {
             float by = kTitleH + content_y - snapped_scroll_y;
-            D2D1_RECT_F banner{card_l, by, card_r, by + 98.0f};
+            D2D1_RECT_F banner{card_l, by, card_r, by + 130.0f};
             if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
                 fill_rrect(banner, 10.0f, theme::kCard);
                 draw_rrect(banner, 10.0f, theme::kBorder);
                 draw_text(L"Add Custom Per-Game Auto-Profile", font_title_.ptr,
                           {banner.left + 16, banner.top + 8, banner.right - 16, banner.top + 32}, theme::kText);
 
-                D2D1_RECT_F ibox{banner.left + 16, banner.top + 38, banner.left + 260, banner.top + 68};
+                // Row 1: executable input box + Browse + Add Profile
+                D2D1_RECT_F ibox{banner.left + 16, banner.top + 36, banner.right - 228, banner.top + 66};
                 fill_rrect(ibox, 6.0f, theme::kBg);
                 draw_rrect(ibox, 6.0f, custom_exe_focused_ ? theme::kGreen : theme::kBorderStrong);
                 std::wstring itxt = custom_exe_input_.empty()
@@ -789,32 +790,32 @@ void MainWindow::render() {
                     hits_.push_back({ib_hit, 49, 0});
                 }
 
-                draw_btn({banner.left + 268, banner.top + 38, banner.left + 362, banner.top + 68},
+                draw_btn({banner.right - 220, banner.top + 36, banner.right - 126, banner.top + 66},
                          L"Browse...", theme::kBtnPrimary, theme::kText, 50, 0, true);
+                draw_btn({banner.right - 118, banner.top + 36, banner.right - 14, banner.top + 66},
+                         L"+ Add Profile", theme::kGreenBg, theme::kGreen, 52, 0, true);
 
-                float fx = banner.left + 372;
-                draw_btn({fx, banner.top + 38, fx + 92, banner.top + 68},
+                // Row 2: rule toggles cleanly separated from row 1
+                float fx = banner.left + 16;
+                draw_btn({fx, banner.top + 74, fx + 104, banner.top + 100},
                          custom_new_high_prio_ ? L"High Prio: ON" : L"High Prio: OFF",
                          custom_new_high_prio_ ? theme::kGreenBg : theme::kBg,
                          custom_new_high_prio_ ? theme::kGreen : theme::kMuted, 51, 0, true);
-                fx += 98;
-                draw_btn({fx, banner.top + 38, fx + 96, banner.top + 68},
+                fx += 112;
+                draw_btn({fx, banner.top + 74, fx + 108, banner.top + 100},
                          custom_new_purge_ ? L"Purge RAM: ON" : L"Purge RAM: OFF",
                          custom_new_purge_ ? theme::kGreenBg : theme::kBg,
                          custom_new_purge_ ? theme::kGreen : theme::kMuted, 51, 1, true);
-                fx += 102;
-                draw_btn({fx, banner.top + 38, fx + 98, banner.top + 68},
+                fx += 116;
+                draw_btn({fx, banner.top + 74, fx + 114, banner.top + 100},
                          custom_new_throttle_ ? L"BG Throttle: ON" : L"BG Throttle: OFF",
                          custom_new_throttle_ ? theme::kGreenBg : theme::kBg,
                          custom_new_throttle_ ? theme::kGreen : theme::kMuted, 51, 2, true);
 
-                draw_btn({banner.right - 110, banner.top + 38, banner.right - 14, banner.top + 68},
-                         L"+ Add Profile", theme::kGreenBg, theme::kGreen, 52, 0, true);
-
                 draw_text(L"Saved to %ProgramData%\\FuckWindowsBai\\game_profiles.json. Avoid High Priority on kernel anti-cheat games (Vanguard/EAC).",
-                          font_small_.ptr, {banner.left + 16, banner.top + 73, banner.right - 16, banner.bottom - 4}, theme::kMuted);
+                          font_small_.ptr, {banner.left + 16, banner.top + 105, banner.right - 16, banner.bottom - 4}, theme::kMuted);
             }
-            content_y += 108.0f;
+            content_y += 140.0f;
 
             if (custom_profiles.empty()) {
                 float ey = kTitleH + content_y - snapped_scroll_y;
@@ -1234,7 +1235,7 @@ void MainWindow::render() {
         float fill_w = (bar_bg.right - bar_bg.left) * clamped_p;
         if (fill_w > 4.0f) {
             D2D1_RECT_F bar_fg{bar_bg.left, bar_bg.top, bar_bg.left + fill_w, bar_bg.bottom};
-            fill_rrect(bar_fg, 8.0f, clamped_p >= 0.95f ? theme::kText : theme::kText);
+            fill_rrect(bar_fg, 8.0f, clamped_p >= 0.95f ? theme::kGreen : theme::kText);
             // Animated shimmer highlight moving across the filled progress bar
             float shim_w = std::min(64.0f, fill_w * 0.4f);
             float phase = static_cast<float>(std::fmod(now_ms, 1100.0)) / 1100.0f;
@@ -1248,7 +1249,7 @@ void MainWindow::render() {
     }
 
     render_modals(sz, items);
-    render_tooltip(sz, items, startup_items, repair_items, modal_open);
+    render_tooltip(sz, modal_open);
 
     brush_->SetColor(theme::kBorder);
     rt_->DrawRectangle({0.5f, 0.5f, sz.width - 0.5f, sz.height - 0.5f}, brush_.ptr, 1.0f);

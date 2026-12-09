@@ -911,13 +911,14 @@ std::wstring OptimizerEngine::last_shader_clean_summary() const {
 
 void OptimizerEngine::scan_top_processes() {
     auto scanned = scan_top_background_processes(15);
+    const size_t cnt = scanned.size();
     int pc = query_process_count();
     {
         std::lock_guard lock(mtx_);
         top_procs_ = std::move(scanned);
         proc_count_ = pc;
     }
-    set_log(L"Scanned top " + std::to_wstring(snapshot_top_processes().size()) + L" background processes by RAM");
+    set_log(L"Scanned top " + std::to_wstring(cnt) + L" background processes by RAM");
 }
 
 std::vector<ProcessInspectItem> OptimizerEngine::snapshot_top_processes() const {
