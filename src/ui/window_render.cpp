@@ -86,8 +86,6 @@ void MainWindow::render() {
     const bool modal_open = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
     const float bottom_bar_h = kFooterH + (reboot_banner_visible_.load() ? kRebootH : 0.0f);
 
-
-
     brush_->SetColor(theme::kRail);
     rt_->FillRectangle(D2D1::RectF(0, 0, kRailW, sz.height - kFooterH), brush_.ptr);
 
@@ -208,8 +206,8 @@ void MainWindow::render() {
 
     std::wstring upd_label = uinfo.available ? (L"Update " + uinfo.latest_version) : L"Check Update";
     draw_btn({right_x - 112, 12, right_x, 42}, upd_label,
-             uinfo.available ? theme::kBtnPrimary : theme::kCard,
-             uinfo.available ? theme::kText : theme::kText, 10, 0);
+             uinfo.available ? theme::kGreenBg : theme::kCard,
+             uinfo.available ? theme::kGreen : theme::kText, 10, 0);
     right_x -= 122.0f;
 
     // Amber Drift count pill in Top Bar when Windows resets any applied baseline tweaks
@@ -557,7 +555,7 @@ void MainWindow::render() {
             draw_tweak_card(tv);
         }
     }
-    // ==================== 2. LIVE TOOLS (Background Guard + Startup, AppX, Tasks, Troubleshooter) ====================
+    // ==================== 2. SYSTEM TOOLS (Health + Startup, AppX, Tasks, 30-Fix Troubleshooter, Monitor) ====================
     else if (selected_nav_ == kNavTools) {
         // Live System Health & Latency Readout strip
         float ly = kTitleH + content_y - snapped_scroll_y;
@@ -984,7 +982,7 @@ void MainWindow::render() {
         draw_section_card(
             L"Custom Optimization Profiles (JSON)",
             L"Save your exact applied tweaks to a portable .json file or import a saved profile after a fresh Windows install.",
-            theme::kBtnPrimary,
+            theme::kBorderStrong,
             [&](D2D1_RECT_F cr) {
                 draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 168, cr.bottom - 8}, L"Export Profile...", theme::kBtnPrimary, theme::kText, 20, 0, true);
                 draw_btn({cr.left + 178, cr.bottom - 38, cr.left + 328, cr.bottom - 8}, L"Import Profile...", theme::kBg, theme::kText, 21, 0, true);
@@ -1017,6 +1015,7 @@ void MainWindow::render() {
     float view_h = sz.height - kTitleH - bottom_bar_h;
     max_scroll_ = std::max(0.0f, content_y + 12.0f - view_h);
     if (scroll_y_ > max_scroll_) scroll_y_ = max_scroll_;
+    if (target_scroll_y_ > max_scroll_) target_scroll_y_ = max_scroll_;
 
     main_sb_track_top_ = kTitleH + 8.0f;
     main_sb_track_h_ = std::max(0.0f, view_h - 16.0f);
@@ -1047,7 +1046,7 @@ void MainWindow::render() {
         rt_->DrawLine({rb.left, rb.top}, {rb.right, rb.top}, brush_.ptr, 1.0f);
         draw_text(L"Reboot required for kernel, MSI, GPU, or service changes to take full effect.",
                   font_small_.ptr, {rb.left + 14, rb.top + 8, rb.right - 180, rb.bottom - 4}, theme::kAmber);
-        draw_btn({rb.right - 166, rb.top + 4, rb.right - 44, rb.bottom - 4}, L"Restart PC Now", theme::kAmber, theme::kBg, 33, 0);
+        draw_btn({rb.right - 166, rb.top + 4, rb.right - 44, rb.bottom - 4}, L"Restart PC Now", theme::kBg, theme::kAmber, 33, 0);
         draw_btn({rb.right - 36, rb.top + 4, rb.right - 10, rb.bottom - 4}, L"X", theme::kCard, theme::kMuted, 34, 0);
     }
 

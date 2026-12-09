@@ -33,7 +33,7 @@ inline constexpr int kNavProfiles = 3;
 inline constexpr const wchar_t* kNavLabels[kNavCount] = {
     L"Performance",
     L"Debloat",
-    L"Live Tools",
+    L"System Tools",
     L"Profiles & Backups"
 };
 

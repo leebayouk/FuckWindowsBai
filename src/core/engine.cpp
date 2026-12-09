@@ -330,6 +330,31 @@ TweakResult OptimizerEngine::create_snapshot() {
 }
 
 namespace {
+std::filesystem::path app_data_root() {
+    wchar_t* prog_data = nullptr;
+    std::filesystem::path base;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        base = std::filesystem::path(prog_data) / L"FuckWindowsBai";
+        CoTaskMemFree(prog_data);
+    } else {
+        base = std::filesystem::current_path();
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    return base;
+}
+
+std::filesystem::path default_profile_path() {
+    std::filesystem::path dir = app_data_root() / L"profiles";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    return dir / L"custom_profile.json";
+}
+
+std::filesystem::path baseline_file_path() {
+    return app_data_root() / L"applied_baseline.json";
+}
+
 std::string wide_id_to_utf8(const std::wstring& w) {
     if (w.empty()) return {};
     int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
@@ -410,9 +435,10 @@ TweakResult OptimizerEngine::apply_all() {
         }
         ++total_rec;
         auto r = tweaks_[i]->apply(snap_);
-        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id())); }
+        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id()), false); }
         if (r.reboot_needed) reboot = true;
     }
+    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     std::wstring path;
     snap_.save_to_disk(path);
     inspect_all();
@@ -428,7 +454,7 @@ TweakResult OptimizerEngine::apply_all() {
 TweakResult OptimizerEngine::revert_all() {
     size_t ok = 0;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
-        if (tweaks_[i]->revert(snap_).ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id())); }
+        if (tweaks_[i]->revert(snap_).ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id()), false); }
     }
     inspect_all();
     std::wstring msg = L"Reverted " + std::to_wstring(ok) + L" tweak module(s) from snapshot";
@@ -449,9 +475,10 @@ TweakResult OptimizerEngine::apply_category(Category cat) {
         }
         ++total_rec;
         auto r = tweaks_[i]->apply(snap_);
-        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id())); }
+        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id()), false); }
         if (r.reboot_needed) reboot = true;
     }
+    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     std::wstring path;
     snap_.save_to_disk(path);
     inspect_all();
@@ -470,7 +497,7 @@ TweakResult OptimizerEngine::revert_category(Category cat) {
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->category() != cat) continue;
         auto r = tweaks_[i]->revert(snap_);
-        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id())); }
+        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id()), false); }
         if (r.reboot_needed) reboot = true;
     }
     inspect_all();
@@ -478,7 +505,6 @@ TweakResult OptimizerEngine::revert_category(Category cat) {
     set_log(msg);
     return {ok > 0, reboot, msg};
 }
-
 
 void OptimizerEngine::scan_startup() {
     StartupManager scanned;
@@ -531,32 +557,6 @@ TweakResult OptimizerEngine::set_all_safe_startup(bool enable) {
     return {true, false, msg};
 }
 
-
-namespace {
-std::filesystem::path default_profile_path() {
-    wchar_t* prog_data = nullptr;
-    std::filesystem::path base;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        base = std::filesystem::path(prog_data) / L"FuckWindowsBai" / L"profiles";
-        CoTaskMemFree(prog_data);
-    } else {
-        base = std::filesystem::current_path() / L"profiles";
-    }
-    std::error_code ec;
-    std::filesystem::create_directories(base, ec);
-    return base / L"custom_profile.json";
-}
-
-std::string to_utf8_id(const std::wstring& w) {
-    if (w.empty()) return {};
-    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (sz <= 0) return {};
-    std::string out(static_cast<size_t>(sz), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
-    return out;
-}
-} // namespace
-
 SystemSummary OptimizerEngine::system_summary() const {
     std::lock_guard lock(mtx_);
     return sys_info_;
@@ -568,7 +568,7 @@ TweakResult OptimizerEngine::export_profile_to(const std::wstring& path_opt) {
         std::lock_guard lock(mtx_);
         for (const auto& tv : views_) {
             if (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) {
-                applied_ids.push_back(to_utf8_id(tv.id));
+                applied_ids.push_back(wide_id_to_utf8(tv.id));
             }
         }
     }
@@ -611,7 +611,7 @@ TweakResult OptimizerEngine::import_profile_from(const std::wstring& path_opt) {
     size_t applied = 0;
     bool reboot = false;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
-        std::string tid = to_utf8_id(tweaks_[i]->id());
+        std::string tid = wide_id_to_utf8(tweaks_[i]->id());
         bool wanted = false;
         for (const auto& id : ids) {
             if (id == tid) { wanted = true; break; }
@@ -621,11 +621,12 @@ TweakResult OptimizerEngine::import_profile_from(const std::wstring& path_opt) {
         if (res.ok) {
             ++applied;
             std::lock_guard lock(mtx_);
-            record_baseline_applied(tid);
+            record_baseline_applied(tid, false);
         }
         if (res.reboot_needed) reboot = true;
     }
 
+    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     std::wstring snap_path;
     snap_.save_to_disk(snap_path);
     inspect_all();
@@ -635,7 +636,6 @@ TweakResult OptimizerEngine::import_profile_from(const std::wstring& path_opt) {
     set_log(msg);
     return {applied > 0, reboot, msg};
 }
-
 
 void OptimizerEngine::scan_appx() {
     AppxBrowser scanned;
@@ -709,23 +709,6 @@ TweakResult OptimizerEngine::open_windows_restore_ui() {
     return res;
 }
 
-
-namespace {
-std::filesystem::path baseline_file_path() {
-    wchar_t* prog_data = nullptr;
-    std::filesystem::path base;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        base = std::filesystem::path(prog_data) / L"FuckWindowsBai";
-        CoTaskMemFree(prog_data);
-    } else {
-        base = std::filesystem::current_path();
-    }
-    std::error_code ec;
-    std::filesystem::create_directories(base, ec);
-    return base / L"applied_baseline.json";
-}
-} // namespace
-
 void OptimizerEngine::load_baseline_ids() {
     std::ifstream in(baseline_file_path(), std::ios::binary);
     if (!in) return;
@@ -742,19 +725,19 @@ void OptimizerEngine::save_baseline_ids() const {
     out << logic::serialize_profile_json(baseline_ids_);
 }
 
-void OptimizerEngine::record_baseline_applied(const std::string& id) {
+void OptimizerEngine::record_baseline_applied(const std::string& id, bool persist) {
     if (id.empty()) return;
     if (std::find(baseline_ids_.begin(), baseline_ids_.end(), id) == baseline_ids_.end()) {
         baseline_ids_.push_back(id);
-        save_baseline_ids();
+        if (persist) save_baseline_ids();
     }
 }
 
-void OptimizerEngine::record_baseline_reverted(const std::string& id) {
+void OptimizerEngine::record_baseline_reverted(const std::string& id, bool persist) {
     auto it = std::find(baseline_ids_.begin(), baseline_ids_.end(), id);
     if (it != baseline_ids_.end()) {
         baseline_ids_.erase(it);
-        save_baseline_ids();
+        if (persist) save_baseline_ids();
     }
 }
 
@@ -838,6 +821,7 @@ TweakResult OptimizerEngine::reapply_drifted() {
         if (r.ok) ++ok;
         if (r.reboot_needed) reboot = true;
     }
+    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     std::wstring path;
     snap_.save_to_disk(path);
     inspect_all();
@@ -847,7 +831,6 @@ TweakResult OptimizerEngine::reapply_drifted() {
     set_log(msg);
     return {ok > 0, reboot, msg};
 }
-
 
 TweakResult OptimizerEngine::run_shader_cache_clean() {
     auto sum = clean_gpu_shader_caches_and_dumps();
@@ -926,7 +909,6 @@ PingMonitorResult OptimizerEngine::last_ping_result() const {
     std::lock_guard lock(mtx_);
     return last_ping_;
 }
-
 
 bool OptimizerEngine::auto_reapply_logon_enabled() const {
     std::lock_guard lock(mtx_);

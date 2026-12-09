@@ -251,7 +251,6 @@ inline std::optional<RectF> clip_rect_vertical(RectF r, float min_y, float max_y
     return RectF{r.left, t, r.right, b};
 }
 
-
 inline bool contains_ci_wide(std::wstring_view haystack, std::wstring_view needle) {
     if (needle.empty()) return true;
     if (needle.size() > haystack.size()) return false;
@@ -308,7 +307,6 @@ inline bool startup_approved_is_disabled(const unsigned char* data, size_t len) 
     return (data[0] & 0x01) != 0;
 }
 
-
 inline bool is_nvidia_adapter_match(std::wstring_view provider, std::wstring_view matching_id) {
     return contains_ci_wide(provider, L"nvidia") || contains_ci_wide(matching_id, L"ven_10de");
 }
@@ -318,7 +316,6 @@ inline bool is_amd_adapter_match(std::wstring_view provider, std::wstring_view m
            contains_ci_wide(provider, L"amd") ||
            contains_ci_wide(matching_id, L"ven_1002");
 }
-
 
 inline std::array<unsigned char, 8> encode_affinity_mask(unsigned int core_index) {
     std::array<unsigned char, 8> bytes{};
@@ -396,7 +393,6 @@ inline std::vector<std::string> parse_profile_json(std::string_view body) {
     return ids;
 }
 
-
 inline bool is_protected_appx_package(std::wstring_view name) {
     static constexpr std::wstring_view kProtTokens[] = {
         L"Microsoft.WindowsStore", L"Microsoft.StorePurchaseApp",
@@ -451,7 +447,6 @@ inline bool parse_bcd_disabledynamictick_yes(std::string_view out) {
     return false;
 }
 
-
 inline bool is_ram_safe_for_no_compression(unsigned long long total_ram_mb) {
     // Only disable Memory Compression on systems with >= 12 GB RAM (16 GB+ recommended)
     return total_ram_mb >= 12000ULL;
@@ -462,15 +457,12 @@ inline float compute_progress_ratio(int done, int total) {
     return std::clamp(static_cast<float>(done) / static_cast<float>(total), 0.0f, 1.0f);
 }
 
-
 // vendor_req: 0=Any, 1=Nvidia, 2=Amd
 inline bool should_show_gpu_tweak(int vendor_req, bool has_nvidia, bool has_amd) {
     if (vendor_req == 1) return has_nvidia;
     if (vendor_req == 2) return has_amd;
     return true;
 }
-
-
 
 inline bool is_access_denied_code(unsigned long win32_err) {
     return win32_err == 5UL;
@@ -485,8 +477,7 @@ inline float clamp_modal_scroll(float current, float delta_notches, float step, 
     return std::clamp(current - delta_notches * step, 0.0f, max_s);
 }
 
-
-// Main nav: 0=Performance, 1=Debloat, 2=Live Tools, 3=Profiles & Backups
+// Main nav: 0=Performance, 1=Debloat, 2=System Tools, 3=Profiles & Backups
 // Returns Category index (0..7) or -1 if not a category sub-tab
 inline int map_nav_to_category(int main_nav, int sub_tab) {
     if (main_nav == 0 && sub_tab >= 0 && sub_tab <= 3) return sub_tab;         // CpuKernel..MemoryStorage (0..3)
@@ -501,7 +492,6 @@ inline int map_ctrl_digit_to_nav(unsigned int vk, int nav_count) {
     }
     return -1;
 }
-
 
 inline std::optional<bool> read_json_bool_field(std::string_view json, std::string_view key) {
     std::string needle;
@@ -633,7 +623,6 @@ inline std::string patch_kv_line(std::string_view text, std::string_view key, st
     return out;
 }
 
-
 struct TooltipRect {
     float left = 0.0f;
     float top = 0.0f;
@@ -663,8 +652,8 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
             switch (param) {
                 case 0: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations (Ctrl+1).";
                 case 1: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Ctrl+2).";
-                case 2: return L"Tools: Startup Manager, AppX Browser, Task Manager, Troubleshooter & System Monitor (Ctrl+3).";
-                case 3: return L"Profiles & Backups: Safe Gaming Preset, Restore Points, JSON Profiles, Hardware Status & Session Log (Ctrl+4).";
+                case 2: return L"System Tools: Startup Manager, AppX Browser, Scheduled Tasks, 30-Fix Troubleshooter & Monitor (Ctrl+3).";
+                case 3: return L"Profiles & Backups: Smart Preset, Drift Auto-Reapply, Accent Themes, JSON Profiles, Restore Points & Log (Ctrl+4).";
                 default: return {};
             }
         case 4:  return L"Creates a Windows System Restore Point and saves a local JSON rollback snapshot.";
@@ -760,7 +749,6 @@ inline ToastAnimState compute_toast_state(unsigned long long elapsed_ms, unsigne
     return {true, alpha, slide, rem};
 }
 
-
 // Extracts "v2.5.2" from a GitHub redirect Location like
 // "https://github.com/leebayouk/FuckWindowsBai/releases/tag/v2.5.2"
 inline std::wstring extract_tag_from_redirect_location(std::wstring_view location) {
@@ -799,7 +787,6 @@ inline int classify_toast_kind(std::wstring_view msg) {
     return 1;
 }
 
-
 inline std::wstring_view service_start_type_label(unsigned long start_type) {
     switch (start_type) {
         case 0UL: return L"Boot";
@@ -822,7 +809,6 @@ inline int find_topmost_hit_index(const std::vector<RectF>& rects, float x, floa
     return -1;
 }
 
-
 // Frame-rate-independent exponential smoothing (identical feel at 60 Hz, 144 Hz, 165 Hz, 240 Hz)
 inline float exp_smooth(float current, float target, float speed, float dt_sec, float snap_eps = 0.25f) {
     float diff = target - current;
@@ -839,12 +825,10 @@ inline float snap_px(float dip, float dpi) {
     return std::round(dip * scale) / scale;
 }
 
-
 inline float lerp_float(float a, float b, float t) {
     float c = std::clamp(t, 0.0f, 1.0f);
     return a + (b - a) * c;
 }
-
 
 // 1. Tweak Drift Detector: returns baseline tweak IDs that are no longer applied on the live system
 inline std::vector<std::string> compute_drifted_tweak_ids(
@@ -896,7 +880,6 @@ inline int step_list_selection(const std::vector<int>& visible_ids, int current_
     int next = std::clamp(pos + delta, 0, static_cast<int>(visible_ids.size()) - 1);
     return visible_ids[static_cast<size_t>(next)];
 }
-
 
 // 5. Draggable slim scrollbar helper: maps pointer Y inside track to target scroll offset
 inline float compute_scroll_from_thumb_y(float pointer_y, float drag_offset_y, float track_top,
@@ -1001,7 +984,6 @@ inline int parse_accent_preset_json(std::string_view json) {
     if (v >= json.size() || json[v] < '0' || json[v] > '9') return 0;
     return std::clamp(static_cast<int>(json[v] - '0'), 0, 3);
 }
-
 
 // 11. CLI flag parser (case-insensitive token match for headless --reapply-drifted mode)
 inline bool has_cli_flag(std::wstring_view cmd_line, std::wstring_view flag) {

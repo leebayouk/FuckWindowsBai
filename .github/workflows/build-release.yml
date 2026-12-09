@@ -52,7 +52,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $notes = "FuckWindowsBai Max Windows Gaming Optimizer (Windows x64).`n`nSHA-256:`n" + (Get-Content dist/SHA256SUMS.txt -Raw)
+          $notes = "FuckWindowsBai $env:VERSION - Native C++20 Windows 10/11 Gaming Optimizer & 30-Fix Troubleshooter (One-Time Run, Vanguard & EAC Safe, Windows x64).`n`n### SHA-256`n``````text`n" + (Get-Content dist/SHA256SUMS.txt -Raw).Trim() + "`n``````"
           $ErrorActionPreference = 'Continue'
           gh release view "$env:VERSION" *> $null
           $releaseExists = ($LASTEXITCODE -eq 0)

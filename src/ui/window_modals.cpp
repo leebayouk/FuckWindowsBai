@@ -123,6 +123,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         modal_max_scroll_ = std::max(0.0f, sec_y + 4.0f - sv_h);
         if (modal_scroll_y_ > modal_max_scroll_) modal_scroll_y_ = modal_max_scroll_;
+        if (modal_target_scroll_y_ > modal_max_scroll_) modal_target_scroll_y_ = modal_max_scroll_;
 
         modal_sb_track_top_ = sv.top + 4.0f;
         modal_sb_track_h_ = std::max(0.0f, sv_h - 8.0f);
@@ -169,7 +170,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         fill_rrect(m, 10.0f, theme::kCard);
         draw_rrect(m, 10.0f, theme::kAmber);
 
-        draw_text(L"Advanced Feature — Create Restore Point?", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 46}, theme::kAmber);
+        draw_text(L"Advanced Feature - Create Restore Point?", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 46}, theme::kAmber);
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
         fill_rrect(close_r, 6.0f, theme::kBg);
         draw_rrect(close_r, 6.0f, theme::kBorder);
@@ -198,7 +199,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         draw_rrect(m, 10.0f, theme::kBorderStrong);
 
         draw_text(L"Persistent Session Action Log", font_title_.ptr, {m.left + 20, m.top + 12, m.right - 64, m.top + 42}, theme::kText);
-        draw_text(engine_.log_file_path(), font_small_.ptr, {m.left + 20, m.top + 42, m.right - 20, m.top + 60}, theme::kBtnPrimary);
+        draw_text(engine_.log_file_path(), font_small_.ptr, {m.left + 20, m.top + 42, m.right - 20, m.top + 60}, theme::kSubtleText);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -217,13 +218,13 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
     } else if (whats_new_modal_open_) {
         begin_modal_frame(0.70f);
 
-        D2D1_RECT_F m{sz.width * 0.5f - 375, sz.height * 0.5f - 265, sz.width * 0.5f + 375, sz.height * 0.5f + 265};
+        D2D1_RECT_F m{sz.width * 0.5f - 375, sz.height * 0.5f - 278, sz.width * 0.5f + 375, sz.height * 0.5f + 278};
         modal_rect_ = m;
         fill_rrect(m, 12.0f, theme::kCard);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
 
         draw_text(L"What's New in FuckWindowsBai", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 42}, theme::kText);
-        draw_text(L"Showing the 3 most recent updates", font_small_.ptr, {m.left + 22, m.top + 42, m.right - 64, m.top + 60}, theme::kText);
+        draw_text(L"Showing the 3 most recent releases", font_small_.ptr, {m.left + 22, m.top + 42, m.right - 64, m.top + 60}, theme::kMuted);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -232,27 +233,27 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         hits_.push_back({close_r, 12, 0});
 
         auto notes = logic::recent_changelog(3);
-        float cy = m.top + 68.0f;
-        const float ch = 132.0f;
+        float cy = m.top + 66.0f;
+        const float ch = 136.0f;
         for (size_t i = 0; i < notes.size(); ++i) {
             const auto& n = notes[i];
             D2D1_RECT_F cr{m.left + 20, cy, m.right - 20, cy + ch};
-            D2D1_COLOR_F acc = (i == 0) ? theme::kText : (i == 1 ? theme::kBtnPrimary : theme::kMuted);
+            D2D1_COLOR_F acc = (i == 0) ? theme::kGreen : (i == 1 ? theme::kSubtleText : theme::kMuted);
             fill_rrect(cr, 8.0f, theme::kBg);
-            draw_rrect(cr, 8.0f, i == 0 ? theme::kBorderStrong : theme::kBorder);
+            draw_rrect(cr, 8.0f, i == 0 ? theme::kGreen : theme::kBorder);
             fill_rrect({cr.left + 1.5f, cr.top + 8, cr.left + 5.0f, cr.bottom - 8}, 2.0f, acc);
 
             D2D1_RECT_F vp{cr.left + 14, cr.top + 10, cr.left + 76, cr.top + 32};
-            fill_rrect(vp, 5.0f, i == 0 ? theme::kBtnPrimary : theme::kCard);
+            fill_rrect(vp, 5.0f, i == 0 ? theme::kGreenBg : theme::kCard);
             draw_rrect(vp, 5.0f, acc);
             draw_text(std::wstring(n.version), font_badge_.ptr, vp, acc);
 
             float head_x = cr.left + 84;
             if (i == 0) {
                 D2D1_RECT_F lp{cr.left + 82, cr.top + 10, cr.left + 140, cr.top + 32};
-                fill_rrect(lp, 5.0f, theme::kBtnPrimary);
-                draw_rrect(lp, 5.0f, theme::kText);
-                draw_text(L"LATEST", font_badge_.ptr, lp, theme::kText);
+                fill_rrect(lp, 5.0f, theme::kGreenBg);
+                draw_rrect(lp, 5.0f, theme::kGreen);
+                draw_text(L"LATEST", font_badge_.ptr, lp, theme::kGreen);
                 head_x = cr.left + 148;
             }
             draw_text(std::wstring(n.headline), font_title_.ptr, {head_x, cr.top + 8, cr.right - 12, cr.top + 34}, theme::kText);
@@ -276,14 +277,14 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
     } else if (about_modal_open_) {
         begin_modal_frame(0.65f);
 
-        D2D1_RECT_F m{sz.width * 0.5f - 300, sz.height * 0.5f - 175, sz.width * 0.5f + 300, sz.height * 0.5f + 175};
+        D2D1_RECT_F m{sz.width * 0.5f - 315, sz.height * 0.5f - 190, sz.width * 0.5f + 315, sz.height * 0.5f + 190};
         modal_rect_ = m;
         fill_rrect(m, 10.0f, theme::kCard);
         draw_rrect(m, 10.0f, theme::kBorderStrong);
 
         draw_app_logo({m.left + 20, m.top + 16, m.left + 116, m.top + 112});
-        draw_text(std::wstring(L"FuckWindowsBai v") + kAppVersion, font_title_.ptr, {m.left + 130, m.top + 38, m.right - 60, m.top + 70}, theme::kText);
-        draw_text(L"Max Windows Gaming Optimizer", font_small_.ptr, {m.left + 130, m.top + 70, m.right - 60, m.top + 96}, theme::kBtnPrimary);
+        draw_text(std::wstring(L"FuckWindowsBai v") + kAppVersion, font_title_.ptr, {m.left + 130, m.top + 34, m.right - 60, m.top + 66}, theme::kText);
+        draw_text(L"Windows Gaming Optimizer & Troubleshooter (One-Time Run)", font_small_.ptr, {m.left + 130, m.top + 66, m.right - 60, m.top + 92}, theme::kGreen);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 18, m.right - 16, m.top + 46};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -291,13 +292,14 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         draw_text(L"X", font_badge_.ptr, close_r, theme::kText);
         hits_.push_back({close_r, 12, 0});
 
+        auto sys = engine_.system_summary();
         std::wstring about_txt =
-            L"Built in native C++20 (Pure Win32 + Direct2D) by leebayouk.\n\n"
-            L"Safe Gaming Defaults: Apply All protects TPM, Secure Boot, HVCI/VBS, bcdedit integrity, "
+            L"Built in native C++20 (Win32 + D3D11 DXGI Flip-Model Direct2D) by leebayouk.\n"
+            L"Zero background residency: 62 optimization modules, 30 one-click repairs, and headless --reapply-drifted recovery.\n\n"
+            L"Vanguard & EAC Safe Defaults: Apply Safe Preset protects TPM, Secure Boot, HVCI/VBS, "
             L"vgc/vgk, EventLog, BFE, Defender, Windows Update, and Microsoft Store.\n\n"
-            L"System: " + engine_.system_summary().one_line() + L"\n"
-            L"Snapshots: %ProgramData%\\FuckWindowsBai\\snapshots\\\n"
-            L"Logs: %ProgramData%\\FuckWindowsBai\\logs\\session.log";
+            L"Hardware: " + sys.hardware_profile_tag() + L" - " + sys.one_line() + L"\n"
+            L"Data: %ProgramData%\\FuckWindowsBai\\ (snapshots, logs, baseline)";
         draw_text(about_txt, font_body_.ptr, {m.left + 22, m.top + 126, m.right - 22, m.bottom - 18}, theme::kMuted);
     }
 

@@ -16,30 +16,30 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.0.0",
+            L"Final Polish Release - Performance, UI & Stability Pass",
+            {
+                L"Eliminated double-VSync animation frames on hover, fixed borderless maximize clipping, and added batched baseline writes for faster presets.",
+                L"Fixed modal contrast bugs (Log path, About subtitle, What's New badges & card spacing), Restart button hover contrast, and Ctrl+F focus.",
+                L"Finalized one-time-run architecture: 62 optimization modules, 30 repairs, Monitor tab, Drift Auto-Reapply (--reapply-drifted), and tactical HUD."
+            }
+        },
+        {
             L"v2.9.3",
             L"30-Fix Comprehensive Troubleshooter Expansion",
             {
-                L"Expanded the Troubleshooter from 14 to 30 one-click repairs covering Wi-Fi/Hotspot, System Clock/NTP, Sleep/Power Plans, Xbox Game Bar, Notifications, OneDrive, Context Menu, and Webcam/Mic privacy.",
-                L"Added targeted recovery fixes for Out-of-Memory/Pagefile/Compression, Disk/NVMe/USB mounts, VPN/Firewall/LAN sharing, Remote Desktop & WMI salvage, Mouse/Keyboard defaults, and Icon/Thumbnail cache rebuild.",
+                L"Expanded Troubleshooter from 14 to 30 repairs covering Wi-Fi/Hotspot, Clock/NTP, Sleep/Power, Game Bar, Notifications, OneDrive, and Webcam/Mic.",
+                L"Added recovery fixes for Pagefile/OOM, Disk/NVMe mounts, VPN/Firewall/LAN, RDP & WMI salvage, Mouse/Keyboard defaults, and Icon/Thumb cache.",
                 L"Added dedicated Easy Anti-Cheat (EAC)/BattlEye/Ricochet recovery and Steam/Riot/Epic launcher config & HTML cache restoration."
             }
         },
         {
             L"v2.9.2",
-            L"Sharp Tactical HUD Sidebar Brand Card",
+            L"Sharp Tactical HUD Brand Card & Automatic Drift Recovery",
             {
-                L"Redesigned the top-left sidebar brand card into a sharp-cornered tactical HUD plate with recessed frame, subtle technical grid, top ruler ticks, and L-corner brackets.",
-                L"Added centered emblem halo ring, bold FuckWindowsBai title, accented WINDOWS OPTIMIZER subtitle with flanking divider lines, and ONE-TIME RUN tagline.",
-                L"Automatically adapts to all 4 Dark Slate Accent Color Presets (Emerald, Steel Blue, Amber, Monochrome) and scales cleanly at any DPI."
-            }
-        },
-        {
-            L"v2.9.1",
-            L"Automatic Drift Recovery (One-Shot Logon Task & Launch Auto-Reapply)",
-            {
-                L"Added headless --reapply-drifted mode and an optional Auto-Reapply at Logon scheduled task (30s delay, Highest privileges) that silently restores any tweaks Windows Update reset and exits immediately.",
-                L"Added an Auto-Reapply on Launch toggle in Profiles & Backups (persisted in ui_settings.json) to automatically restore drifted baseline tweaks when opening the app.",
-                L"Updated JSON profile import to record imported tweak IDs into applied_baseline.json so imported setups are also protected against Windows resets."
+                L"Redesigned the sidebar brand header into a sharp tactical HUD plate with corner brackets, grid ticks, emblem halo, and accent theme support.",
+                L"Added headless --reapply-drifted mode, optional one-shot Auto-Reapply at Logon task (30s delay), and Auto-Reapply on Launch toggle.",
+                L"Streamlined into a pure one-time-run optimizer with zero background threads or tray residency."
             }
         }
     }};

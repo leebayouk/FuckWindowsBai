@@ -106,8 +106,8 @@ private:
     std::wstring last_log_ = L"Vanguard-Safe profile ready. Browse categories on the left or click '?' on any tweak.";
     void load_baseline_ids();
     void save_baseline_ids() const;
-    void record_baseline_applied(const std::string& id);
-    void record_baseline_reverted(const std::string& id);
+    void record_baseline_applied(const std::string& id, bool persist = true);
+    void record_baseline_reverted(const std::string& id, bool persist = true);
     void recompute_drift_locked();
 
     int proc_count_ = 0;

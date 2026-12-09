@@ -342,7 +342,7 @@ bool MainWindow::create(HINSTANCE inst) {
     int y = work.top + ((work.bottom - work.top) - h) / 2;
 
     hwnd_ = CreateWindowExW(
-        0, wc.lpszClassName, L"FuckWindowsBai - Max Windows Gaming Optimizer",
+        0, wc.lpszClassName, L"FuckWindowsBai - Windows Gaming Optimizer & Troubleshooter",
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX,
         x, y, w, h, nullptr, nullptr, inst, this);
     if (!hwnd_) return false;
@@ -459,11 +459,11 @@ bool MainWindow::step_animations(float dt_sec) {
     }
 
     // Slim auto-fading scrollbar alpha (main viewport & info modal)
-    double now_sb_ms = qpc_now_ms();
+    const double now_ms = qpc_now_ms();
     D2D1_SIZE_F cur_sz = rt_ ? rt_->GetSize() : D2D1::SizeF(0.0f, 0.0f);
     bool main_sb_hover = (!any_modal_now && max_scroll_ > 1.0f && cur_sz.width > 0.0f &&
                           mouse_dip_.x >= cur_sz.width - 18.0f && mouse_dip_.y >= kTitleH);
-    bool main_sb_recent = (max_scroll_ > 1.0f && (now_sb_ms - main_sb_active_ms_) < 1100.0);
+    bool main_sb_recent = (max_scroll_ > 1.0f && (now_ms - main_sb_active_ms_) < 1100.0);
     float main_sb_target = (main_sb_dragging_ || main_sb_hover || main_sb_recent) ? 1.0f : 0.0f;
     main_sb_alpha_ = logic::exp_smooth(main_sb_alpha_, main_sb_target, 14.0f, dt_sec, 0.01f);
     if (main_sb_recent || std::fabs(main_sb_alpha_ - main_sb_target) > 0.01f) active = true;
@@ -474,13 +474,12 @@ bool MainWindow::step_animations(float dt_sec) {
                            mouse_dip_.x <= modal_sb_thumb_rc_.right + 8.0f &&
                            mouse_dip_.y >= modal_sb_track_top_ &&
                            mouse_dip_.y <= modal_sb_track_top_ + modal_sb_track_h_);
-    bool modal_sb_recent = (info_modal_idx_ >= 0 && modal_max_scroll_ > 1.0f && (now_sb_ms - modal_sb_active_ms_) < 1100.0);
+    bool modal_sb_recent = (info_modal_idx_ >= 0 && modal_max_scroll_ > 1.0f && (now_ms - modal_sb_active_ms_) < 1100.0);
     float modal_sb_target = (modal_sb_dragging_ || modal_sb_hover || modal_sb_recent) ? 1.0f : 0.0f;
     modal_sb_alpha_ = logic::exp_smooth(modal_sb_alpha_, modal_sb_target, 14.0f, dt_sec, 0.01f);
     if (modal_sb_recent || std::fabs(modal_sb_alpha_ - modal_sb_target) > 0.01f) active = true;
 
     // Timed effects (toast, card flash, busy spinner, update progress)
-    double now_ms = qpc_now_ms();
     bool toast_live = (!toast_text_.empty() && now_ms >= toast_start_ms_ && (now_ms - toast_start_ms_) < 4500.0);
     if (!toast_live && !toast_text_.empty()) toast_text_.clear();
     bool flash_live = (flash_tweak_idx_ >= 0 && now_ms >= flash_start_ms_ && (now_ms - flash_start_ms_) < 1200.0);
@@ -543,6 +542,7 @@ int MainWindow::run() {
             last_qpc_ = now;
             anim_running_ = step_animations(dt);
             render(); // Presents with DXGI VSync (Present(1, 0))
+            ValidateRect(hwnd_, nullptr);
         } else {
             BOOL ret = GetMessageW(&msg, nullptr, 0, 0);
             if (ret <= 0) break;
@@ -700,6 +700,14 @@ LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_NCCALCSIZE:
+            if (wp == TRUE && IsZoomed(hwnd_)) {
+                auto* ncp = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp);
+                HMONITOR mon = MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
+                MONITORINFO mi{sizeof(mi)};
+                if (mon && GetMonitorInfoW(mon, &mi)) {
+                    ncp->rgrc[0] = mi.rcWork;
+                }
+            }
             return 0;
 
         case WM_ERASEBKGND:
@@ -733,7 +741,9 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             POINT cli = pt;
             ScreenToClient(hwnd_, &cli);
             D2D1_POINT_2F dip{to_dip(cli.x), to_dip(cli.y)};
-            if (dip.y < kTitleH && dip.x >= kRailW) {
+            const bool any_modal = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 ||
+                                    about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
+            if (!any_modal && dip.y < kTitleH && dip.x >= kRailW) {
                 for (const auto& h : hits_) {
                     if (pt_in_rect(dip, h.rect)) return HTCLIENT;
                 }
@@ -794,6 +804,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             if (ctrl && !any_modal) {
                 if (wp == 'F') {
                     search_focused_ = true;
+                    ping_host_focused_ = false;
                     reset_scroll_immediate();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
@@ -956,7 +967,6 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             request_anim_frame();
-            InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
 
         case WM_MOUSELEAVE:
@@ -965,7 +975,6 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             hovered_hit_key_ = 0;
             hovered_card_idx_ = -1;
             request_anim_frame();
-            InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
 
         case WM_MOUSEWHEEL: {

@@ -96,7 +96,7 @@ private:
     HWND hwnd_ = nullptr;
 
     UINT dpi_ = 96;
-    int selected_nav_ = 0;    // 0=Performance, 1=Debloat, 2=Live Tools, 3=Profiles & Backups
+    int selected_nav_ = 0;    // 0=Performance, 1=Debloat, 2=System Tools, 3=Profiles & Backups
     int perf_sub_ = 0;        // 0=CPU & Kernel, 1=GPU & Input, 2=Network, 3=Memory & Storage
     int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates, 3=Daily Apps
     int tools_sub_ = 0;       // 0=Startup, 1=AppX, 2=Tasks, 3=Repairs, 4=Monitor

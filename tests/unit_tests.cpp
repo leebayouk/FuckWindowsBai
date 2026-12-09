@@ -145,7 +145,7 @@ int main() {
     // v2.1.0 semver check
     CHECK(is_newer_version(L"2.0.1", L"v2.1.0"));
 
-    // AppX protection, Game Booster exe matching, search/filter pills, BCD parser
+    // AppX protection, search/filter pills, BCD parser
     CHECK(is_protected_appx_package(L"Microsoft.WindowsStore"));
     CHECK(is_protected_appx_package(L"Microsoft.VCLibs.140.00.UWPDesktop"));
     CHECK(is_protected_appx_package(L"Microsoft.GamingServices"));
@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.9.3");
-    CHECK(notes[2].version == L"v2.9.1");
+    CHECK(notes[0].version == L"v3.0.0");
+    CHECK(notes[2].version == L"v2.9.2");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -411,6 +411,7 @@ int main() {
     CHECK(is_newer_version(L"2.9.0", L"v2.9.1"));
     CHECK(is_newer_version(L"2.9.1", L"v2.9.2"));
     CHECK(is_newer_version(L"2.9.2", L"v2.9.3"));
+    CHECK(is_newer_version(L"2.9.3", L"v3.0.0"));
 
     // Headless --reapply-drifted CLI flag parser & UI settings auto-reapply round-trip
     CHECK(has_cli_flag(L"--reapply-drifted", L"--reapply-drifted"));
@@ -426,7 +427,7 @@ int main() {
     CHECK(!tooltip_for_hit(64, 0, 3).empty() && !tooltip_for_hit(65, 0, 3).empty());
 
     if (g_failed == 0) {
-        std::cout << "[PASS] All 244 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 245 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";
