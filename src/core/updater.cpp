@@ -38,6 +38,47 @@ std::string wide_to_utf8(const std::wstring& w) {
     WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
     return out;
 }
+
+bool check_latest_via_web_redirect(const std::wstring& ua, std::wstring& tag_out, std::wstring& url_out) {
+    UniqueWinHttp session(WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+    if (!session) return false;
+    DWORD no_redir = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    WinHttpSetOption(session.h, WINHTTP_OPTION_REDIRECT_POLICY, &no_redir, sizeof(no_redir));
+    WinHttpSetTimeouts(session.h, 6000, 6000, 8000, 8000);
+
+    UniqueWinHttp connect(WinHttpConnect(session.h, L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
+    if (!connect) return false;
+
+    std::wstring path = std::wstring(L"/") + kRepoOwner + L"/" + kRepoName + L"/releases/latest";
+    UniqueWinHttp req(WinHttpOpenRequest(connect.h, L"HEAD", path.c_str(), nullptr,
+                                         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
+    if (!req) return false;
+    if (!WinHttpSendRequest(req.h, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+        !WinHttpReceiveResponse(req.h, nullptr)) {
+        return false;
+    }
+
+    DWORD status_code = 0;
+    DWORD sc_size = sizeof(status_code);
+    WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                        WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &sc_size, WINHTTP_NO_HEADER_INDEX);
+    if (status_code < 300 || status_code >= 400) return false;
+
+    wchar_t loc[1024]{};
+    DWORD loc_sz = sizeof(loc);
+    if (!WinHttpQueryHeaders(req.h, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX,
+                             loc, &loc_sz, WINHTTP_NO_HEADER_INDEX)) {
+        return false;
+    }
+
+    std::wstring tag = logic::extract_tag_from_redirect_location(loc);
+    if (tag.empty()) return false;
+    tag_out = tag;
+    url_out = std::wstring(L"https://github.com/") + kRepoOwner + L"/" + kRepoName +
+              L"/releases/download/" + tag + L"/" + kRepoName + L"-" + tag + L"-win64.zip";
+    return true;
+}
 } // namespace
 
 bool AutoUpdater::is_newer_version(const std::wstring& current, const std::wstring& latest) {
@@ -84,7 +125,25 @@ UpdateInfo AutoUpdater::check_latest() {
     WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                         WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &sc_size, WINHTTP_NO_HEADER_INDEX);
     if (status_code != 200) {
-        info.status = L"GitHub API returned HTTP " + std::to_wstring(status_code);
+        std::wstring fb_tag, fb_url;
+        if (check_latest_via_web_redirect(ua, fb_tag, fb_url)) {
+            info.checked = true;
+            info.latest_version = fb_tag;
+            info.download_url = fb_url;
+            if (is_newer_version(info.current_version, info.latest_version)) {
+                info.available = true;
+                info.status = L"Update available: " + info.latest_version + L" (current v" + info.current_version + L")";
+            } else {
+                info.available = false;
+                info.status = L"Up to date (v" + info.current_version + L")";
+            }
+            return info;
+        }
+        if (status_code == 403 || status_code == 429) {
+            info.status = L"Update check failed: GitHub API rate limit (HTTP " + std::to_wstring(status_code) + L")";
+        } else {
+            info.status = L"Update check failed: GitHub API returned HTTP " + std::to_wstring(status_code);
+        }
         return info;
     }
 

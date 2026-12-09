@@ -166,8 +166,9 @@ ServiceOpResult set_service_start_type(const wchar_t* service_name, DWORD target
         last_err = GetLastError();
     }
 
-    if (last_err == ERROR_SERVICE_DOES_NOT_EXIST && !service_reg_key_exists(reg_key.c_str())) {
-        return {false, true, false, false, ERROR_SERVICE_DOES_NOT_EXIST, L"Service not installed on this SKU"};
+    if (!logic::should_attempt_registry_fallback(static_cast<unsigned long>(last_err)) &&
+        !service_reg_key_exists(reg_key.c_str())) {
+        return {false, true, false, false, last_err, L"Service not installed on this SKU"};
     }
 
     if (!service_reg_key_exists(reg_key.c_str())) {

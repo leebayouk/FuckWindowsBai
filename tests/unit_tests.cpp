@@ -208,8 +208,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.5.2");
-    CHECK(notes[2].version == L"v2.5.0");
+    CHECK(notes[0].version == L"v2.5.3");
+    CHECK(notes[2].version == L"v2.5.1");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -306,8 +306,33 @@ int main() {
     CHECK(!tdone.visible);
     CHECK(!tooltip_for_hit(45, 0, 0).empty()); // Toast dismiss tooltip
 
+    // GitHub /releases/latest redirect tag parser & toast error/warning classifier
+    CHECK(extract_tag_from_redirect_location(L"https://github.com/leebayouk/FuckWindowsBai/releases/tag/v2.5.2") == L"v2.5.2");
+    CHECK(extract_tag_from_redirect_location(L"/leebayouk/FuckWindowsBai/releases/tag/v3.0.0?ref=1") == L"v3.0.0");
+    CHECK(extract_tag_from_redirect_location(L"https://github.com/leebayouk/FuckWindowsBai/releases").empty());
+    CHECK(classify_toast_kind(L"GitHub API returned HTTP 403") == 3);
+    CHECK(classify_toast_kind(L"Update check failed: GitHub API rate limit (HTTP 403)") == 3);
+    CHECK(classify_toast_kind(L"Applied tweaks - reboot required") == 2);
+    CHECK(classify_toast_kind(L"Up to date (v2.5.2)") == 1);
+
+    // Regression tests: service start type labels (Boot/System drivers), reverse z-order hit testing, v2.5.3 semver
+    CHECK(service_start_type_label(0UL) == L"Boot");
+    CHECK(service_start_type_label(1UL) == L"System");
+    CHECK(service_start_type_label(2UL) == L"Automatic");
+    CHECK(service_start_type_label(3UL) == L"Manual");
+    CHECK(service_start_type_label(4UL) == L"Disabled");
+    CHECK(service_start_type_label(99UL) == L"Unknown");
+    std::vector<RectF> zrects = {
+        {10.0f, 10.0f, 260.0f, 40.0f},  // Search box (drawn first)
+        {238.0f, 14.0f, 256.0f, 36.0f}  // Clear 'x' button (drawn on top)
+    };
+    CHECK(find_topmost_hit_index(zrects, 245.0f, 25.0f) == 1);
+    CHECK(find_topmost_hit_index(zrects, 100.0f, 25.0f) == 0);
+    CHECK(find_topmost_hit_index(zrects, 500.0f, 25.0f) == -1);
+    CHECK(is_newer_version(L"2.5.2", L"v2.5.3"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 170 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 187 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

@@ -771,4 +771,66 @@ inline ToastAnimState compute_toast_state(unsigned long long elapsed_ms, unsigne
     return {true, alpha, slide, rem};
 }
 
+
+// Extracts "v2.5.2" from a GitHub redirect Location like
+// "https://github.com/leebayouk/FuckWindowsBai/releases/tag/v2.5.2"
+inline std::wstring extract_tag_from_redirect_location(std::wstring_view location) {
+    constexpr std::wstring_view marker = L"/releases/tag/";
+    size_t pos = location.find(marker);
+    if (pos == std::wstring_view::npos) return {};
+    pos += marker.size();
+    size_t end = pos;
+    while (end < location.size() && location[end] != L'?' && location[end] != L'#' &&
+           location[end] != L'/' && location[end] != L'\r' && location[end] != L'\n' &&
+           location[end] != L' ') {
+        ++end;
+    }
+    return std::wstring(location.substr(pos, end - pos));
+}
+
+// 0=info, 1=done (neutral), 2=warning/reboot (amber), 3=error (red)
+inline int classify_toast_kind(std::wstring_view msg) {
+    std::wstring low;
+    low.reserve(msg.size());
+    for (wchar_t ch : msg) low.push_back(static_cast<wchar_t>(std::towlower(ch)));
+
+    static constexpr std::wstring_view kErrTokens[] = {
+        L"fail", L"error", L"http 4", L"http 5", L"rate limit",
+        L"denied", L"invalid", L"offline", L"timed out", L"could not", L"cannot"
+    };
+    for (auto tok : kErrTokens) {
+        if (low.find(tok) != std::wstring::npos) return 3;
+    }
+    static constexpr std::wstring_view kWarnTokens[] = {
+        L"reboot", L"warning", L"caution", L"tamper", L"partial"
+    };
+    for (auto tok : kWarnTokens) {
+        if (low.find(tok) != std::wstring::npos) return 2;
+    }
+    return 1;
+}
+
+
+inline std::wstring_view service_start_type_label(unsigned long start_type) {
+    switch (start_type) {
+        case 0UL: return L"Boot";
+        case 1UL: return L"System";
+        case 2UL: return L"Automatic";
+        case 3UL: return L"Manual";
+        case 4UL: return L"Disabled";
+        default:  return L"Unknown";
+    }
+}
+
+// Reverse z-order hit test: returns index of topmost (last-drawn) rect containing (x, y), or -1.
+inline int find_topmost_hit_index(const std::vector<RectF>& rects, float x, float y) {
+    for (int i = static_cast<int>(rects.size()) - 1; i >= 0; --i) {
+        const auto& r = rects[static_cast<size_t>(i)];
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 } // namespace maxopt::logic

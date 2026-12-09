@@ -5,6 +5,7 @@
 #include "core/win_raii.hpp"
 
 #include <array>
+#include <cstring>
 
 namespace maxopt {
 
@@ -104,8 +105,7 @@ void StartupManager::scan_services() {
         e.name = (cfg->lpDisplayName && cfg->lpDisplayName[0]) ? cfg->lpDisplayName : sname;
         e.location = L"Service";
         e.detail = std::wstring(L"Service: ") + sname + L" (" +
-                   (cfg->dwStartType == SERVICE_AUTO_START ? L"Automatic" :
-                    cfg->dwStartType == SERVICE_DEMAND_START ? L"Manual" : L"Disabled") + L")";
+                   std::wstring(logic::service_start_type_label(cfg->dwStartType)) + L")";
         e.is_service = true;
         e.is_protected = !logic::is_safe_startup_service(sname);
         e.enabled = (cfg->dwStartType != SERVICE_DISABLED);

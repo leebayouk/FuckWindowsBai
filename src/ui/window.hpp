@@ -99,7 +99,7 @@ private:
     bool about_modal_open_ = false;
     bool log_modal_open_ = false;
     bool whats_new_modal_open_ = false;
-    bool reboot_banner_visible_ = false;
+    std::atomic<bool> reboot_banner_visible_{false};
     D2D1_RECT_F modal_rect_{};
 
     // Animation, busy pulse, card flash & toast feedback

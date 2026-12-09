@@ -24,4 +24,4 @@ Use **`Ctrl+F`** from anywhere to search globally across all categories or filte
 ## Building on GitHub Actions
 Push this repository to `https://github.com/leebayouk/FuckWindowsBai`:
 - Every push to `main` compiles `FuckWindowsBai.exe`, runs all CTest unit tests, and uploads a downloadable `.zip` in the **Actions** tab.
-- Pushing a version tag (for example `v2.5.2`) automatically builds, tests, and publishes a **GitHub Release** with `FuckWindowsBai-v2.5.2-win64.zip` and `SHA256SUMS.txt`.
+- Pushing a version tag (for example `v2.5.3`) automatically builds, tests, and publishes a **GitHub Release** with `FuckWindowsBai-v2.5.3-win64.zip` and `SHA256SUMS.txt`.

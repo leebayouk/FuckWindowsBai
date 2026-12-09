@@ -277,15 +277,19 @@ void OptimizerEngine::inspect_all() {
         TweakState st = tweaks_[i]->inspect(detail);
         results[i] = {st, std::move(detail)};
     }
-    startup_.scan();
+    StartupManager scanned_startup;
+    scanned_startup.scan();
     int pc = query_process_count();
+    SystemSummary scanned_sys = query_system_summary();
+
     std::lock_guard lock(mtx_);
     for (size_t i = 0; i < views_.size(); ++i) {
         views_[i].state = results[i].first;
         views_[i].detail = std::move(results[i].second);
     }
+    startup_ = std::move(scanned_startup);
     proc_count_ = pc;
-    sys_info_ = query_system_summary();
+    sys_info_ = std::move(scanned_sys);
 }
 
 std::vector<TweakView> OptimizerEngine::snapshot_views() const {
@@ -330,14 +334,15 @@ TweakResult OptimizerEngine::apply_one(size_t index) {
     TweakState st = tweaks_[index]->inspect(detail);
     if (res.ok && res.reboot_needed) st = TweakState::RebootNeeded;
     int pc = query_process_count();
+    std::wstring log_msg = tweaks_[index]->name() + L": " + res.message;
     {
         std::lock_guard lock(mtx_);
         views_[index].state = st;
         views_[index].detail = detail;
         proc_count_ = pc;
-        last_log_ = tweaks_[index]->name() + L": " + res.message;
-    log_.append(last_log_);
+        last_log_ = log_msg;
     }
+    log_.append(log_msg);
     return res;
 }
 
@@ -347,14 +352,15 @@ TweakResult OptimizerEngine::revert_one(size_t index) {
     std::wstring detail;
     TweakState st = tweaks_[index]->inspect(detail);
     int pc = query_process_count();
+    std::wstring log_msg = L"Reverted " + tweaks_[index]->name() + L": " + res.message;
     {
         std::lock_guard lock(mtx_);
         views_[index].state = st;
         views_[index].detail = detail;
         proc_count_ = pc;
-        last_log_ = L"Reverted " + tweaks_[index]->name() + L": " + res.message;
-    log_.append(last_log_);
+        last_log_ = log_msg;
     }
+    log_.append(log_msg);
     return res;
 }
 
@@ -443,10 +449,18 @@ TweakResult OptimizerEngine::revert_category(Category cat) {
 
 
 void OptimizerEngine::scan_startup() {
-    std::lock_guard lock(mtx_);
-    startup_.scan();
-    proc_count_ = query_process_count();
-    last_log_ = L"Startup Manager refreshed (" + std::to_wstring(startup_.entries().size()) + L" startup items detected)";
+    StartupManager scanned;
+    scanned.scan();
+    size_t count = scanned.entries().size();
+    int pc = query_process_count();
+    std::wstring msg = L"Startup Manager refreshed (" + std::to_wstring(count) + L" startup items detected)";
+    {
+        std::lock_guard lock(mtx_);
+        startup_ = std::move(scanned);
+        proc_count_ = pc;
+        last_log_ = msg;
+    }
+    log_.append(msg);
 }
 
 std::vector<StartupEntry> OptimizerEngine::snapshot_startup() const {
@@ -467,21 +481,22 @@ TweakResult OptimizerEngine::toggle_startup(size_t index, bool enable) {
         proc_count_ = query_process_count();
         last_log_ = msg;
     }
+    log_.append(msg);
     return {ok, false, msg};
 }
 
 TweakResult OptimizerEngine::set_all_safe_startup(bool enable) {
     std::wstring msg;
-    size_t changed = 0;
     {
         std::lock_guard lock(mtx_);
-        changed = startup_.set_all(enable, snap_, msg);
+        startup_.set_all(enable, snap_, msg);
         std::wstring path;
         snap_.save_to_disk(path);
         proc_count_ = query_process_count();
         last_log_ = msg;
     }
-    return {changed > 0 || true, false, msg};
+    log_.append(msg);
+    return {true, false, msg};
 }
 
 
@@ -587,8 +602,14 @@ TweakResult OptimizerEngine::import_profile_from(const std::wstring& path_opt) {
 
 
 void OptimizerEngine::scan_appx() {
-    appx_browser_.scan();
-    set_log(L"AppX Browser scanned (" + std::to_wstring(appx_browser_.items().size()) + L" installed packages)");
+    AppxBrowser scanned;
+    scanned.scan();
+    size_t count = scanned.items().size();
+    {
+        std::lock_guard lock(mtx_);
+        appx_browser_ = std::move(scanned);
+    }
+    set_log(L"AppX Browser scanned (" + std::to_wstring(count) + L" installed packages)");
 }
 
 std::vector<AppxItem> OptimizerEngine::snapshot_appx() const {
@@ -608,8 +629,14 @@ TweakResult OptimizerEngine::remove_appx_item(size_t index) {
 }
 
 void OptimizerEngine::scan_tasks() {
-    task_mgr_.scan();
-    set_log(L"Scheduled Tasks scanned (" + std::to_wstring(task_mgr_.items().size()) + L" tasks listed)");
+    ScheduledTaskManager scanned;
+    scanned.scan();
+    size_t count = scanned.items().size();
+    {
+        std::lock_guard lock(mtx_);
+        task_mgr_ = std::move(scanned);
+    }
+    set_log(L"Scheduled Tasks scanned (" + std::to_wstring(count) + L" tasks listed)");
 }
 
 std::vector<ScheduledTaskItem> OptimizerEngine::snapshot_tasks() const {

@@ -125,12 +125,13 @@ inline std::optional<DWORD> read_dword(HKEY root, const wchar_t* subkey, const w
 }
 
 inline std::optional<std::wstring> read_string(HKEY root, const wchar_t* subkey, const wchar_t* value) {
+    constexpr DWORD kFlags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
     DWORD size = 0;
-    if (RegGetValueW(root, subkey, value, RRF_RT_REG_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS || size == 0) {
+    if (RegGetValueW(root, subkey, value, kFlags, nullptr, nullptr, &size) != ERROR_SUCCESS || size == 0) {
         return std::nullopt;
     }
     std::wstring out(size / sizeof(wchar_t), L'\0');
-    if (RegGetValueW(root, subkey, value, RRF_RT_REG_SZ, nullptr, out.data(), &size) != ERROR_SUCCESS) {
+    if (RegGetValueW(root, subkey, value, kFlags, nullptr, out.data(), &size) != ERROR_SUCCESS) {
         return std::nullopt;
     }
     while (!out.empty() && out.back() == L'\0') out.pop_back();

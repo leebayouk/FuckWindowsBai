@@ -16,12 +16,21 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.5.3",
+            L"Rate-Limit-Free Updater, Calm Monochrome UI & Stability Fixes",
+            {
+                L"Added GitHub /releases/latest redirect fallback when api.github.com hits HTTP 403/429 rate limits, and fixed HTTP errors showing as red ERROR toasts.",
+                L"Redesigned UI with smooth grayscale text antialiasing and a calm monochrome slate palette reserving amber/red strictly for warnings and errors.",
+                L"Fixed search clear 'x' and toast click z-order, Esc filter reset, update overlay input lock, thread-safe live scans, REG_EXPAND_SZ backups, and driver labels."
+            }
+        },
+        {
             L"v2.5.2",
             L"4-Tab Layout, Update Progress Bar, Action Animations & 14 Repairs",
             {
                 L"Removed Dashboard and categorized all features into 4 sections (Performance, Debloat, Live Tools, Profiles & Backups) with top-bar Ctrl+F Global Search.",
                 L"Added animated Update Progress overlay bar, animated Working pill + slide-in Toast notifications + card flash feedback when applying tweaks, and reliable .old auto-updater swap.",
-                L"Expanded Troubleshooter from 9 to 14 one-click repairs (added GPU/MPO/HAGS reset, USB/Controller power reset, ClearType/Visuals reset, Defender Security reset, and Vanguard/BCD recovery)."
+                L"Expanded Troubleshooter from 9 to 14 one-click repairs (GPU/MPO/HAGS, USB power, ClearType/Visuals, Defender Security, and Vanguard/BCD recovery)."
             }
         },
         {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Added Live Tools -> Troubleshooter with 9 one-click repairs and Windows System Restore shortcut.",
                 L"Protected Snip & Sketch (Win+Shift+S / CaptureService) and Clipboard History (cbdhsvc), and kept Discord Hardware Acceleration ON so clips play smoothly.",
                 L"Added floating hover tooltips across controls/tabs, renamed Procs pill to Processes, and updated GitHub Actions to Node 24."
-            }
-        },
-        {
-            L"v2.5.0",
-            L"Sub-Tab Navigation, Daily Apps Debloat, Access-Denied Fix & What's New",
-            {
-                L"Added sub-tabs, per-category Apply/Revert, Ctrl+F global search, and Changed/Reboot audit filters.",
-                L"Added Daily Apps tab (Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic clean exit, and Daily App Cache Cleaner) plus What's New modal.",
-                L"Fixed Access Denied on locked services via 3-stage SCM + registry ownership elevation, and upgraded '?' modals into scrollable 4-section guides."
             }
         }
     }};
