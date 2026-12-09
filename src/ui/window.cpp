@@ -1204,8 +1204,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 if (pending_toast_on_done_) {
                     pending_toast_on_done_ = false;
-                    std::wstring msg = engine_.last_log();
-                    show_toast(msg, logic::classify_toast_kind(msg));
+                    std::wstring toast_msg = engine_.last_log();
+                    show_toast(toast_msg, logic::classify_toast_kind(toast_msg));
                 }
             }
             request_anim_frame();
@@ -2182,7 +2182,8 @@ void MainWindow::render() {
 
     // Dedicated Animated Update Progress Bar Overlay (visible whenever downloading/installing update)
     if (prog >= 0.0f) {
-        begin_modal_frame(0.65f);
+        brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.65f));
+        rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
 
         float mw = std::min(520.0f, sz.width - 64.0f);
         float mh = 168.0f;
