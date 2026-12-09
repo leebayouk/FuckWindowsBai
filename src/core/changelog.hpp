@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.9.2",
+            L"Sharp Tactical HUD Sidebar Brand Card",
+            {
+                L"Redesigned the top-left sidebar brand card into a sharp-cornered tactical HUD plate with recessed frame, subtle technical grid, top ruler ticks, and L-corner brackets.",
+                L"Added centered emblem halo ring, bold FuckWindowsBai title, accented WINDOWS OPTIMIZER subtitle with flanking divider lines, and ONE-TIME RUN tagline.",
+                L"Automatically adapts to all 4 Dark Slate Accent Color Presets (Emerald, Steel Blue, Amber, Monochrome) and scales cleanly at any DPI."
+            }
+        },
+        {
             L"v2.9.1",
             L"Automatic Drift Recovery (One-Shot Logon Task & Launch Auto-Reapply)",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Removed Game Booster, Auto-Purge RAM, Idle Maintenance, Custom Per-Game Profiles, and system tray residency so the app runs strictly on-demand with zero background threads.",
                 L"Streamlined Tools into 5 focused tabs (Startup, AppX, Tasks, Repairs, Monitor) alongside the Live System Health readout.",
                 L"Retained all D3D11 DXGI Flip-Model animations, Hardware-Aware Smart Preset, Tweak Drift Detector, Accent Color Presets, and Monitor tools."
-            }
-        },
-        {
-            L"v2.8.0",
-            L"Live Monitor Tab, Shader Cache Cleaner, Smart Preset & Accent Themes",
-            {
-                L"Added Tools -> Monitor with GPU Shader Cache & Crash-Dump Cleaner, 4-sample ICMP Live Ping & Jitter Monitor, and Top Background RAM Inspector.",
-                L"Added Hardware-Aware Smart Preset (detects battery laptops, 8 GB RAM, and SSD/NVMe) to protect battery life and 8 GB systems.",
-                L"Added 4 Dark Slate Accent Color Presets (Emerald, Steel Blue, Amber, Monochrome) in Profiles & Backups, saved automatically to ui_settings.json."
             }
         }
     }};
