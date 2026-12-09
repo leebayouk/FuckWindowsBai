@@ -103,7 +103,7 @@ TweakResult DefenderLowCpuTweak::apply(SnapshotManager& snap) {
         if (reg::write_dword(r.root, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
     }
     run_hidden_ps(
-        L"$paths=@('C:\\Riot Games','C:\\Program Files (x86)\\Steam\\steamapps\\common','C:\\Program Files\\Epic Games'); "
+        L"$paths=@('C:\\Riot Games','C:\\Program Files\\Riot Vanguard','C:\\Program Files (x86)\\Steam\\steamapps\\common','C:\\Program Files\\Epic Games'); "
         L"foreach($p in $paths){ if(Test-Path $p){ Add-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue } }; "
         L"Set-MpPreference -ScanAvgCPULoadFactor 15 -MAPSReporting Disabled -SubmitSamplesConsent NeverSend -ErrorAction SilentlyContinue");
     return {ok > 0, false, L"Applied Defender Low-CPU Gaming Mode (15% cap + game folder exclusions)"};

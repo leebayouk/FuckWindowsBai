@@ -215,7 +215,8 @@ inline bool is_protected_service_name(std::wstring_view svc) {
         L"vgc", L"vgk", L"EventLog", L"BFE", L"mpssvc", L"CryptSvc",
         L"Dhcp", L"Dnscache", L"NlaSvc", L"WinDefend", L"SecurityHealthService",
         L"AppXSvc", L"InstallService", L"GamingServices", L"GamingServicesNet",
-        L"TrustedInstaller", L"RpcSs", L"DcomLaunch", L"PlugPlay", L"AudioSrv"
+        L"TrustedInstaller", L"RpcSs", L"DcomLaunch", L"PlugPlay", L"AudioSrv",
+        L"W32Time", L"Winmgmt"
     };
     for (auto p : kProtected) {
         if (iequals_wide(svc, p)) return true;
@@ -726,7 +727,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 0: return L"Toggle Registry Run apps and Auto-Start services (synced with Windows Task Manager).";
                     case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
-                    case 3: return L"14 one-click repairs for Snip & Sketch, Discord clips, GPU/MPO, USB, Defender, Vanguard, Network, Audio & SFC.";
+                    case 3: return L"14 one-click repairs for VALORANT VAN-81, Snip & Sketch, Discord clips, GPU/MPO, USB, Defender, Network, Audio & SFC.";
                     default: return {};
                 }
             }

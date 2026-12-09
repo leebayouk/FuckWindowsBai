@@ -199,9 +199,9 @@ Troubleshooter::Troubleshooter() {
         },
         {
             13, L"fix_vanguard_anticheat",
-            L"Fix Riot Vanguard / Anti-Cheat Launch Error (vgc / BCD / Mitigations)",
-            L"Use this if VALORANT/Vanguard or another kernel anti-cheat throws a launch error after kernel/BCD tweaks.",
-            L"Sets vgc service to Manual and starts it, removes BCD disabledynamictick, and clears CPU mitigation overrides.",
+            L"Fix VALORANT Error VAN -81 & Riot Vanguard (vgc / Firewall / Time / BCD)",
+            L"Use this if VALORANT pops up VAN -81 or Vanguard fails to connect or start its anti-cheat service.",
+            L"Sets vgc to Automatic & starts it, ensures vgk=System, allows vgc.exe in Firewall/Defender, syncs Windows Time, flushes DNS, and resets BCD/mitigations.",
             true
         }
     };
@@ -385,14 +385,51 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
             }
             return {true, true, L"Cleared Defender disable policies and re-enabled " + std::to_wstring(ok) + L"/3 security services (reboot required)"};
         }
-        case 13: { // Riot Vanguard / Anti-Cheat recovery
-            service_util::set_service_start_type(L"vgc", SERVICE_DEMAND_START, false);
-            start_service_best_effort(L"vgc");
+        case 13: { // VALORANT VAN -81 & Riot Vanguard full recovery
+            // 1. Set vgc to Automatic and vgk to System start (fixes VAN -81 service start failure)
+            service_util::set_service_start_type(L"vgc", SERVICE_AUTO_START, false);
+            service_util::set_service_start_type(L"vgk", SERVICE_SYSTEM_START, false);
+
+            // 2. Ensure core Windows services required by Vanguard & TLS handshake are running
+            for (const wchar_t* s : {L"EventLog", L"BFE", L"mpssvc", L"CryptSvc", L"Dnscache", L"W32Time"}) {
+                service_util::set_service_start_type(s, SERVICE_AUTO_START, false);
+                start_service_best_effort(s);
+            }
+            run_hidden_cmd(L"w32tm.exe /resync /force", 10000);
+            run_hidden_cmd(L"ipconfig.exe /flushdns", 10000);
+
+            // 3. Allow Riot Vanguard binaries through Windows Firewall & Defender exclusions
+            run_hidden_ps(
+                L"$vg='C:\\Program Files\\Riot Vanguard'; "
+                L"if(Test-Path $vg){ "
+                L"  Add-MpPreference -ExclusionPath $vg -ErrorAction SilentlyContinue; "
+                L"  foreach($exe in @('vgc.exe','vgtray.exe')){ "
+                L"    $fp=Join-Path $vg $exe; "
+                L"    if(Test-Path $fp){ "
+                L"      $rn='Riot Vanguard ' + $exe; "
+                L"      if(-not (Get-NetFirewallRule -DisplayName $rn -ErrorAction SilentlyContinue)){ "
+                L"        New-NetFirewallRule -DisplayName $rn -Direction Inbound -Program $fp -Action Allow -Profile Any -ErrorAction SilentlyContinue | Out-Null; "
+                L"        New-NetFirewallRule -DisplayName ($rn + ' Out') -Direction Outbound -Program $fp -Action Allow -Profile Any -ErrorAction SilentlyContinue | Out-Null; "
+                L"      } "
+                L"    } "
+                L"  } "
+                L"}",
+                25000);
+
+            // 4. Clean BCD flags & CPU mitigation overrides that can block Vanguard
             run_hidden_cmd(L"bcdedit.exe /deletevalue disabledynamictick", 15000);
+            run_hidden_cmd(L"bcdedit.exe /set testsigning off", 15000);
+            run_hidden_cmd(L"bcdedit.exe /set nointegritychecks off", 15000);
             constexpr wchar_t kMemMgr[] = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
             reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"FeatureSettingsOverride");
             reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"FeatureSettingsOverrideMask");
-            return {true, true, L"Restored vgc service, default BCD tick, and CPU mitigation defaults (reboot required for Vanguard)"};
+
+            // 5. Attempt to start vgc now (up to 3 tries)
+            for (int attempt = 0; attempt < 3; ++attempt) {
+                start_service_best_effort(L"vgc");
+                Sleep(400);
+            }
+            return {true, true, L"Fixed VAN -81: vgc set to Automatic, Firewall/Defender rules added, Windows Time synced & BCD reset (reboot required)"};
         }
         default:
             return {false, false, L"Unknown troubleshooter action"};

@@ -25,7 +25,7 @@ Most Windows "optimizers" are either opaque batch scripts with no undo button or
 
 - **Lightweight Native UI:** Hardware-accelerated Direct2D + DirectWrite interface with smooth grayscale text, green applied indicators, and amber/red reserved strictly for warnings and errors.
 - **57 Targeted Modules + Live Tools:** Covers CPU scheduling, GPU vendor-specific latency (auto-filtered via live PCI detection for NVIDIA or AMD), NIC/TCP tuning, RAM/storage I/O, Windows debloating, and Daily Apps (Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic).
-- **14 One-Click Troubleshooter Repairs:** Instantly restore Snip & Sketch (`Win+Shift+S`), Discord/Steam/Spotify video playback, Microsoft Store/Xbox, audio, network/Winsock, Windows Update, GPU/MPO/HAGS, USB power, Defender, or Riot Vanguard (`vgc`).
+- **14 One-Click Troubleshooter Repairs:** Instantly restore Snip & Sketch (`Win+Shift+S`), Discord/Steam/Spotify video playback, Microsoft Store/Xbox, audio, network/Winsock, Windows Update, GPU/MPO/HAGS, USB power, Defender, or VALORANT `VAN -81` / Riot Vanguard (`vgc`).
 - **Full Snapshot & Rollback:** Every registry value, service start type, and app config is snapshotted before modification, with Windows System Restore Point creation and JSON profile export/import.
 - **Built-In Auto-Updater:** Checks GitHub Releases with an automatic rate-limit-free fallback, animated download progress overlay, and safe `.old` binary swap.
 
@@ -52,7 +52,7 @@ Most Windows "optimizers" are either opaque batch scripts with no undo button or
 
 ## Quick Start
 
-1. Download **`FuckWindowsBai-v2.5.4-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
+1. Download **`FuckWindowsBai-v2.5.5-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
 2. Extract `FuckWindowsBai.exe` to any folder and run it (Administrator elevation is requested automatically).
 3. *(Recommended)* Open **Profiles & Backups (`Ctrl+4`)** and click **Create Restore Point**.
 4. Click **Apply Safe Preset** or tune individual categories under **Performance** and **Debloat**. Click **`?`** on any card for a full 4-section guide (What It Does, When Enabled, When Disabled, Safety & Vanguard).

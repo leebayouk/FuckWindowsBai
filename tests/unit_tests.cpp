@@ -208,8 +208,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.5.4");
-    CHECK(notes[2].version == L"v2.5.2");
+    CHECK(notes[0].version == L"v2.5.5");
+    CHECK(notes[2].version == L"v2.5.3");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -332,8 +332,14 @@ int main() {
     CHECK(is_newer_version(L"2.5.2", L"v2.5.3"));
     CHECK(is_newer_version(L"2.5.3", L"v2.5.4"));
 
+    // Vanguard VAN -81 dependency protection checks (Windows Time & WMI)
+    CHECK(is_protected_service_name(L"W32Time"));
+    CHECK(is_protected_service_name(L"Winmgmt"));
+
+    CHECK(is_newer_version(L"2.5.4", L"v2.5.5"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 188 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 191 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

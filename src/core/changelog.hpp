@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.5.5",
+            L"Dark Slate UI Redesign, VALORANT VAN -81 Fix & Bundled Preview",
+            {
+                L"Redesigned UI into Dark Slate layout: emerald Vanguard-Safe badge, sidebar toggle switches & profile buttons, underline sub-tabs, live hardware telemetry strip, and horizontal card action rows.",
+                L"Upgraded Troubleshooter #14 to full VALORANT VAN -81 recovery (vgc=Automatic, vgk=System, Firewall/Defender rules, Windows Time resync, DNS flush, BCD/mitigations reset).",
+                L"Protected W32Time & Winmgmt services, added Riot Vanguard folder to Defender exclusions, and bundled assets/preview.png for the GitHub README."
+            }
+        },
+        {
             L"v2.5.4",
             L"Green Applied Indicators, Polished README & Preview Showcase",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Added GitHub /releases/latest redirect fallback when api.github.com hits HTTP 403/429 rate limits, and fixed HTTP errors showing as red ERROR toasts.",
                 L"Redesigned UI with smooth grayscale text antialiasing and a calm monochrome slate palette reserving amber/red strictly for warnings and errors.",
                 L"Fixed search clear 'x' and toast click z-order, Esc filter reset, update overlay input lock, thread-safe live scans, REG_EXPAND_SZ backups, and driver labels."
-            }
-        },
-        {
-            L"v2.5.2",
-            L"4-Tab Layout, Update Progress Bar, Action Animations & 14 Repairs",
-            {
-                L"Removed Dashboard and categorized all features into 4 sections (Performance, Debloat, Live Tools, Profiles & Backups) with top-bar Ctrl+F Global Search.",
-                L"Added animated Update Progress overlay bar, animated Working pill + slide-in Toast notifications + card flash feedback when applying tweaks, and reliable .old auto-updater swap.",
-                L"Expanded Troubleshooter from 9 to 14 one-click repairs (GPU/MPO/HAGS, USB power, ClearType/Visuals, Defender Security, and Vanguard/BCD recovery)."
             }
         }
     }};
