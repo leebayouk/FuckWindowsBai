@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.9.3",
+            L"30-Fix Comprehensive Troubleshooter Expansion",
+            {
+                L"Expanded the Troubleshooter from 14 to 30 one-click repairs covering Wi-Fi/Hotspot, System Clock/NTP, Sleep/Power Plans, Xbox Game Bar, Notifications, OneDrive, Context Menu, and Webcam/Mic privacy.",
+                L"Added targeted recovery fixes for Out-of-Memory/Pagefile/Compression, Disk/NVMe/USB mounts, VPN/Firewall/LAN sharing, Remote Desktop & WMI salvage, Mouse/Keyboard defaults, and Icon/Thumbnail cache rebuild.",
+                L"Added dedicated Easy Anti-Cheat (EAC)/BattlEye/Ricochet recovery and Steam/Riot/Epic launcher config & HTML cache restoration."
+            }
+        },
+        {
             L"v2.9.2",
             L"Sharp Tactical HUD Sidebar Brand Card",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Added headless --reapply-drifted mode and an optional Auto-Reapply at Logon scheduled task (30s delay, Highest privileges) that silently restores any tweaks Windows Update reset and exits immediately.",
                 L"Added an Auto-Reapply on Launch toggle in Profiles & Backups (persisted in ui_settings.json) to automatically restore drifted baseline tweaks when opening the app.",
                 L"Updated JSON profile import to record imported tweak IDs into applied_baseline.json so imported setups are also protected against Windows resets."
-            }
-        },
-        {
-            L"v2.9.0",
-            L"Pure One-Time-Run Optimizer (Zero Background Residency)",
-            {
-                L"Removed Game Booster, Auto-Purge RAM, Idle Maintenance, Custom Per-Game Profiles, and system tray residency so the app runs strictly on-demand with zero background threads.",
-                L"Streamlined Tools into 5 focused tabs (Startup, AppX, Tasks, Repairs, Monitor) alongside the Live System Health readout.",
-                L"Retained all D3D11 DXGI Flip-Model animations, Hardware-Aware Smart Preset, Tweak Drift Detector, Accent Color Presets, and Monitor tools."
             }
         }
     }};

@@ -203,6 +203,118 @@ Troubleshooter::Troubleshooter() {
             L"Use this if VALORANT pops up VAN -81 or Vanguard fails to connect or start its anti-cheat service.",
             L"Sets vgc to Automatic & starts it, ensures vgk=System, allows vgc.exe in Firewall/Defender, syncs Windows Time, flushes DNS, and resets BCD/mitigations.",
             true
+        },
+        {
+            14, L"fix_wifi_hotspot",
+            L"Fix Wi-Fi Missing, Random Disconnects or Broken Mobile Hotspot",
+            L"Use this if Wi-Fi disappears, drops randomly, or Windows Mobile Hotspot refuses to turn on.",
+            L"Re-enables & starts WlanSvc, icssvc, Wcmsvc, Dhcp, NlaSvc & Netman, resets WLAN autoconfig, and restores NIC power defaults.",
+            false
+        },
+        {
+            15, L"fix_clock_time_sync",
+            L"Fix Wrong System Clock, SSL Certificate Errors or Login Auth Failures",
+            L"Use this if your clock drifts, HTTPS sites show date/SSL errors, or Riot/Steam/Discord fail to authenticate.",
+            L"Sets W32Time to Automatic, starts it, configures time.windows.com, and forces an immediate NTP resync.",
+            false
+        },
+        {
+            16, L"fix_sleep_hibernate_power",
+            L"Fix PC Won't Sleep, Instant Wake, Missing Power Plans or Hot Idle",
+            L"Use this if your PC refuses to sleep, wakes immediately, lost power plans, or laptop battery drains fast.",
+            L"Restores default Windows power schemes (powercfg /restoredefaultschemes) and activates the Balanced plan.",
+            false
+        },
+        {
+            17, L"fix_xbox_gamebar_capture",
+            L"Fix Xbox Game Bar (Win+G), Background Clips & Screen Capture",
+            L"Use this if Win+G Game Bar, background game recording, or Windows Graphics Capture stopped working.",
+            L"Re-enables GameDVR, AppCaptureEnabled, GameBar policies, and restores BcastDVRUserService & CaptureService.",
+            false
+        },
+        {
+            18, L"fix_notifications_focus",
+            L"Fix Missing Windows Notifications, Action Center or Calendar Flyout",
+            L"Use this if toast notifications, Action Center, or the taskbar clock/calendar flyout stopped opening.",
+            L"Clears DisableNotificationCenter & ToastEnabled restrictions and restores WpnService + WpnUserService.",
+            false
+        },
+        {
+            19, L"fix_onedrive_cloud",
+            L"Fix OneDrive Sync Blocked, Sign-In Failure or Missing Cloud Files",
+            L"Use this if OneDrive shows 'blocked by administrator' or stopped syncing after debloat tweaks.",
+            L"Removes DisableFileSyncNGSC and OneDrive block policies and re-enables OneDrive file sync.",
+            false
+        },
+        {
+            20, L"fix_context_menu_explorer",
+            L"Fix Broken Right-Click Context Menu or File Explorer Right-Click Crash",
+            L"Use this if the Windows 11/classic right-click menu is glitching, missing options, or crashes Explorer.",
+            L"Clears custom CLSID context-menu overrides and cleanly restarts explorer.exe.",
+            false
+        },
+        {
+            21, L"fix_webcam_mic_privacy",
+            L"Fix Webcam or Microphone Blocked in Discord, OBS & In-Game Voice",
+            L"Use this if your camera or mic is detected by Windows but apps receive no video or voice input.",
+            L"Restores ConsentStore Allow permissions for webcam & microphone, re-enables FrameServer, and restarts AudioSrv.",
+            false
+        },
+        {
+            22, L"fix_memory_pagefile_crash",
+            L"Fix Out-of-Memory Crashes, Heavy Stutter or Disabled Pagefile",
+            L"Use this if games crash with Out-of-Memory errors or stutter heavily on 8-16 GB RAM after memory tweaks.",
+            L"Re-enables Automatic Managed Pagefile, turns Memory Compression back on, and clears kernel paging overrides.",
+            true
+        },
+        {
+            23, L"fix_disk_storage_nvme",
+            L"Fix Missing USB Drives, NVMe Stutters or Broken Disk Defrag/TRIM",
+            L"Use this if external drives won't mount, SSD/NVMe pauses randomly, or drive optimization fails.",
+            L"Re-enables ShellHWDetection, StorSvc, defragsvc & SysMain (Manual) and restores safe NTFS defaults.",
+            true
+        },
+        {
+            24, L"fix_vpn_firewall_lan",
+            L"Fix VPN Won't Connect, LAN/SMB File Sharing or Localhost Blocked",
+            L"Use this if WireGuard, OpenVPN, Cloudflare WARP, Tailscale, or local network sharing stopped working.",
+            L"Re-enables & starts RasMan, SstpSvc, IKEEXT, PolicyAgent, BFE, mpssvc, LanmanWorkstation & LanmanServer.",
+            false
+        },
+        {
+            25, L"fix_remote_desktop_wmi",
+            L"Fix Remote Desktop (RDP), WMI Errors or Broken Monitoring Overlays",
+            L"Use this if MSI Afterburner, HWiNFO, RGB/fan software, or Remote Desktop throw WMI/service errors.",
+            L"Re-enables & starts Winmgmt, EventLog, TermService & UmRdpService and runs winmgmt /salvagerepository.",
+            false
+        },
+        {
+            26, L"fix_mouse_keyboard_accel",
+            L"Fix Weird Mouse Sensitivity, Pointer Curve or Keyboard Repeat Rate",
+            L"Use this if mouse feel changed unexpectedly or keyboard repeat delay/rate feels wrong after input tweaks.",
+            L"Restores stock Windows mouse speed/threshold/curves and resets keyboard repeat delay & speed defaults.",
+            false
+        },
+        {
+            27, L"fix_icon_thumbnail_cache",
+            L"Fix Blank White App Icons, Broken Taskbar Icons or Thumbnail Cache",
+            L"Use this if desktop/taskbar icons turned blank white or image/video thumbnails stay corrupted.",
+            L"Stops explorer.exe, deletes corrupted IconCache & ThumbCache databases in LocalAppData, and restarts Explorer.",
+            false
+        },
+        {
+            28, L"fix_eac_battleye_anticheat",
+            L"Fix Easy Anti-Cheat (EAC), BattlEye & Ricochet Launch Errors",
+            L"Use this if Fortnite, Apex Legends, Rust, PUBG, or Call of Duty fail anti-cheat checks on launch.",
+            L"Restores EasyAntiCheat, EasyAntiCheat_EOS & BEService to Manual, clears BCD test flags, and starts EventLog/CryptSvc/BFE.",
+            true
+        },
+        {
+            29, L"fix_steam_riot_epic_launchers",
+            L"Fix Steam, Riot Client or Epic Launcher Won't Open / Black Library",
+            L"Use this if Steam, Riot Client, or Epic Games Launcher hangs on login or shows a blank screen after app tweaks.",
+            L"Restores .fwb.bak config backups (Discord/Riot/Epic), re-enables Steam WebHelper GPU acceleration, and clears stale HTML cache.",
+            false
         }
     };
 }
@@ -430,6 +542,239 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
                 Sleep(400);
             }
             return {true, true, L"Fixed VAN -81: vgc set to Automatic, Firewall/Defender rules added, Windows Time synced & BCD reset (reboot required)"};
+        }
+        case 14: { // Wi-Fi & Mobile Hotspot
+            int ok = 0;
+            for (const wchar_t* s : {L"WlanSvc", L"Wcmsvc", L"Dhcp", L"NlaSvc", L"Netman"}) {
+                if (service_util::set_service_start_type(s, SERVICE_AUTO_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+            if (service_util::set_service_start_type(L"icssvc", SERVICE_DEMAND_START, false).ok) {
+                start_service_best_effort(L"icssvc");
+                ++ok;
+            }
+            run_hidden_cmd(L"netsh.exe wlan set autoconfig enabled=yes interface=*", 15000);
+            run_hidden_ps(
+                L"Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue | "
+                L"ForEach-Object { Enable-NetAdapterPowerManagement -Name $_.Name -ErrorAction SilentlyContinue }",
+                20000);
+            return {ok > 0, false, L"Restored " + std::to_wstring(ok) + L"/6 Wi-Fi & Mobile Hotspot services and reset WLAN autoconfig"};
+        }
+        case 15: { // Clock & Windows Time Sync
+            service_util::set_service_start_type(L"W32Time", SERVICE_AUTO_START, false);
+            run_hidden_cmd(L"w32tm.exe /register", 15000);
+            start_service_best_effort(L"W32Time");
+            run_hidden_cmd(L"w32tm.exe /config /manualpeerlist:\"time.windows.com,0x9\" /syncfromflags:manual /reliable:YES /update", 15000);
+            bool synced = run_hidden_cmd(L"w32tm.exe /resync /force", 15000);
+            return {true, false, synced
+                ? L"Windows Time (W32Time) set to Automatic and clock resynced with time.windows.com"
+                : L"Windows Time service restored; check internet connection if NTP resync timed out"};
+        }
+        case 16: { // Sleep, Hibernate & Default Power Plans
+            bool ok = run_hidden_cmd(L"powercfg.exe /restoredefaultschemes", 20000);
+            run_hidden_cmd(L"powercfg.exe /setactive 381b4222-f694-41f0-9685-ff5bb260df2e", 15000);
+            run_hidden_cmd(L"powercfg.exe /hibernate on", 15000);
+            return {ok, false, L"Restored stock Windows power plans, activated Balanced, and reset sleep/hibernate defaults"};
+        }
+        case 17: { // Xbox Game Bar & Screen Capture
+            reg::write_dword(HKEY_CURRENT_USER, L"System\\GameConfigStore", L"GameDVR_Enabled", 1);
+            reg::write_dword(HKEY_CURRENT_USER, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\GameDVR", L"AppCaptureEnabled", 1);
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR", L"AllowGameDVR");
+            reg::write_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\GameBar", L"UseNexusForGameBarEnabled", 1);
+            reg::write_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\GameBar", L"AutoGameModeEnabled", 1);
+            restore_per_user_service_family(L"BcastDVRUserService", SERVICE_DEMAND_START);
+            restore_per_user_service_family(L"CaptureService", SERVICE_DEMAND_START);
+            return {true, false, L"Re-enabled Xbox Game Bar (Win+G), Game DVR policies, and screen capture services"};
+        }
+        case 18: { // Notifications & Action Center
+            reg::delete_value(HKEY_CURRENT_USER, L"SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", L"DisableNotificationCenter");
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", L"DisableNotificationCenter");
+            reg::write_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", L"ToastEnabled", 1);
+            service_util::set_service_start_type(L"WpnService", SERVICE_AUTO_START, false);
+            start_service_best_effort(L"WpnService");
+            restore_per_user_service_family(L"WpnUserService", SERVICE_AUTO_START);
+            return {true, false, L"Restored Windows Notifications, Action Center, and Push Notification services"};
+        }
+        case 19: { // OneDrive Sync & Policies
+            constexpr wchar_t kOdPol[] = L"SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive";
+            reg::delete_value(HKEY_LOCAL_MACHINE, kOdPol, L"DisableFileSyncNGSC");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kOdPol, L"DisableFileSync");
+            reg::delete_value(HKEY_CURRENT_USER, L"Software\\Microsoft\\OneDrive", L"DisablePersonalSync");
+            auto local = known_folder(FOLDERID_LocalAppData);
+            if (!local.empty()) {
+                auto od_exe = local / L"Microsoft" / L"OneDrive" / L"OneDrive.exe";
+                std::error_code ec;
+                if (std::filesystem::exists(od_exe, ec)) {
+                    ShellExecuteW(nullptr, L"open", od_exe.c_str(), L"/background", nullptr, SW_SHOWNORMAL);
+                }
+            }
+            return {true, false, L"Cleared OneDrive block policies and re-enabled cloud file sync"};
+        }
+        case 20: { // Right-Click Context Menu & Explorer Reset
+            RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}");
+            run_hidden_cmd(L"taskkill.exe /F /IM explorer.exe", 10000);
+            Sleep(400);
+            ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
+            return {true, false, L"Reset Windows 11/Classic context menu overrides and restarted File Explorer"};
+        }
+        case 21: { // Webcam & Microphone Privacy Permissions
+            constexpr wchar_t kCamKey[] = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\webcam";
+            constexpr wchar_t kMicKey[] = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone";
+            reg::write_string(HKEY_CURRENT_USER, kCamKey, L"Value", L"Allow");
+            reg::write_string(HKEY_CURRENT_USER, kMicKey, L"Value", L"Allow");
+            reg::write_string(HKEY_LOCAL_MACHINE, kCamKey, L"Value", L"Allow");
+            reg::write_string(HKEY_LOCAL_MACHINE, kMicKey, L"Value", L"Allow");
+            service_util::set_service_start_type(L"FrameServer", SERVICE_DEMAND_START, false);
+            service_util::set_service_start_type(L"stisvc", SERVICE_DEMAND_START, false);
+            start_service_best_effort(L"FrameServer");
+            restart_service_best_effort(L"AudioSrv");
+            return {true, false, L"Allowed webcam & microphone app permissions, restored FrameServer, and restarted AudioSrv"};
+        }
+        case 22: { // Memory, Pagefile & Compression Recovery
+            constexpr wchar_t kMemMgr[] = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
+            reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"DisablePagingExecutive");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"LargeSystemCache");
+            run_hidden_ps(
+                L"$cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; "
+                L"if($cs){ Set-CimInstance -InputObject $cs -Property @{AutomaticManagedPagefile=$true} -ErrorAction SilentlyContinue }; "
+                L"Enable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue",
+                25000);
+            return {true, true, L"Re-enabled Automatic Pagefile, Memory Compression, and default kernel paging (reboot required)"};
+        }
+        case 23: { // Disk, Storage, USB Mount & NVMe Defaults
+            int ok = 0;
+            for (const wchar_t* s : {L"ShellHWDetection", L"StorSvc", L"defragsvc", L"SysMain"}) {
+                if (service_util::set_service_start_type(s, SERVICE_DEMAND_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+            constexpr wchar_t kFs[] = L"SYSTEM\\CurrentControlSet\\Control\\FileSystem";
+            reg::delete_value(HKEY_LOCAL_MACHINE, kFs, L"NtfsDisableLastAccessUpdate");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kFs, L"NtfsDisable8dot3NameCreation");
+            return {ok > 0, true, L"Restored " + std::to_wstring(ok) + L"/4 storage services and default NTFS settings (reboot recommended)"};
+        }
+        case 24: { // VPN, Firewall & LAN/SMB File Sharing
+            int ok = 0;
+            for (const wchar_t* s : {L"BFE", L"mpssvc", L"LanmanWorkstation", L"LanmanServer"}) {
+                if (service_util::set_service_start_type(s, SERVICE_AUTO_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+            for (const wchar_t* s : {L"RasMan", L"SstpSvc", L"IKEEXT", L"PolicyAgent", L"FDResPub", L"fdPHost"}) {
+                if (service_util::set_service_start_type(s, SERVICE_DEMAND_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+            return {ok > 0, false, L"Re-enabled & started " + std::to_wstring(ok) + L"/10 VPN, Firewall, and LAN/SMB services"};
+        }
+        case 25: { // Remote Desktop (RDP) & WMI Repository Repair
+            int ok = 0;
+            for (const wchar_t* s : {L"EventLog", L"Winmgmt"}) {
+                if (service_util::set_service_start_type(s, SERVICE_AUTO_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+            for (const wchar_t* s : {L"TermService", L"UmRdpService"}) {
+                if (service_util::set_service_start_type(s, SERVICE_DEMAND_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+            run_hidden_cmd(L"winmgmt.exe /salvagerepository", 30000);
+            return {ok > 0, false, L"Restored WMI & RDP services (" + std::to_wstring(ok) + L"/4) and ran WMI repository salvage"};
+        }
+        case 26: { // Mouse Sensitivity, Pointer Curve & Keyboard Defaults
+            constexpr wchar_t kMouse[] = L"Control Panel\\Mouse";
+            reg::write_string(HKEY_CURRENT_USER, kMouse, L"MouseSpeed", L"1");
+            reg::write_string(HKEY_CURRENT_USER, kMouse, L"MouseThreshold1", L"6");
+            reg::write_string(HKEY_CURRENT_USER, kMouse, L"MouseThreshold2", L"10");
+            reg::write_string(HKEY_CURRENT_USER, kMouse, L"MouseSensitivity", L"10");
+            reg::delete_value(HKEY_CURRENT_USER, kMouse, L"SmoothMouseXCurve");
+            reg::delete_value(HKEY_CURRENT_USER, kMouse, L"SmoothMouseYCurve");
+            reg::write_string(HKEY_CURRENT_USER, L"Control Panel\\Keyboard", L"KeyboardDelay", L"1");
+            reg::write_string(HKEY_CURRENT_USER, L"Control Panel\\Keyboard", L"KeyboardSpeed", L"31");
+            int mouse_params[3] = {6, 10, 1};
+            SystemParametersInfoW(SPI_SETMOUSE, 0, mouse_params, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+            SystemParametersInfoW(SPI_SETMOUSESPEED, 0, reinterpret_cast<void*>(static_cast<UINT_PTR>(10)), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+            return {true, false, L"Restored stock Windows mouse speed/precision curves and default keyboard repeat rates"};
+        }
+        case 27: { // Rebuild Icon & Thumbnail Cache
+            run_hidden_cmd(L"taskkill.exe /F /IM explorer.exe", 10000);
+            Sleep(400);
+            size_t removed = 0;
+            auto local = known_folder(FOLDERID_LocalAppData);
+            if (!local.empty()) {
+                std::error_code ec;
+                if (std::filesystem::remove(local / L"IconCache.db", ec)) ++removed;
+                auto exp_dir = local / L"Microsoft" / L"Windows" / L"Explorer";
+                if (std::filesystem::exists(exp_dir, ec)) {
+                    for (const auto& entry : std::filesystem::directory_iterator(exp_dir, std::filesystem::directory_options::skip_permission_denied, ec)) {
+                        if (ec) break;
+                        std::wstring fn = entry.path().filename().wstring();
+                        if (logic::contains_ci_wide(fn, L"iconcache") || logic::contains_ci_wide(fn, L"thumbcache")) {
+                            std::error_code rec;
+                            if (std::filesystem::remove(entry.path(), rec)) ++removed;
+                        }
+                    }
+                }
+            }
+            ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
+            return {true, false, L"Cleared " + std::to_wstring(removed) + L" icon/thumbnail cache files and restarted Explorer"};
+        }
+        case 28: { // Easy Anti-Cheat (EAC), BattlEye & Ricochet Recovery
+            int ok = 0;
+            for (const wchar_t* s : {L"EasyAntiCheat", L"EasyAntiCheat_EOS", L"BEService"}) {
+                if (service_util::set_service_start_type(s, SERVICE_DEMAND_START, false).ok) ++ok;
+            }
+            for (const wchar_t* s : {L"EventLog", L"CryptSvc", L"W32Time", L"BFE", L"mpssvc"}) {
+                service_util::set_service_start_type(s, SERVICE_AUTO_START, false);
+                start_service_best_effort(s);
+            }
+            run_hidden_cmd(L"bcdedit.exe /set testsigning off", 15000);
+            run_hidden_cmd(L"bcdedit.exe /set nointegritychecks off", 15000);
+            run_hidden_cmd(L"ipconfig.exe /flushdns", 10000);
+            return {true, true, L"Restored EAC/BattlEye services (" + std::to_wstring(ok) + L" found), cleared BCD test flags & synced core services (reboot recommended)"};
+        }
+        case 29: { // Steam, Riot Client & Epic Launcher Recovery
+            int fixed = 0;
+            auto local = known_folder(FOLDERID_LocalAppData);
+            auto roaming = known_folder(FOLDERID_RoamingAppData);
+
+            auto restore_bak = [&](const std::filesystem::path& target) {
+                std::filesystem::path bak = target;
+                bak += L".fwb.bak";
+                std::error_code ec;
+                if (std::filesystem::exists(bak, ec)) {
+                    std::filesystem::copy_file(bak, target, std::filesystem::copy_options::overwrite_existing, ec);
+                    if (!ec) ++fixed;
+                }
+            };
+
+            if (!roaming.empty()) restore_bak(roaming / L"discord" / L"settings.json");
+            if (!local.empty()) {
+                restore_bak(local / L"Riot Games" / L"Riot Client" / L"Config" / L"RiotClientSettings.yaml");
+                restore_bak(local / L"EpicGamesLauncher" / L"Saved" / L"Config" / L"WindowsEditor" / L"GameUserSettings.ini");
+                auto steam_cache = local / L"Steam" / L"htmlcache";
+                std::error_code ec;
+                if (std::filesystem::exists(steam_cache, ec)) {
+                    std::filesystem::remove_all(steam_cache, ec);
+                    ++fixed;
+                }
+            }
+            HKEY raw = nullptr;
+            if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", 0, KEY_SET_VALUE, &raw) == ERROR_SUCCESS) {
+                RegCloseKey(raw);
+                reg::write_dword(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"GPUAccelWebViewsV3", 1);
+                reg::write_dword(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"H264HWAccel", 1);
+                ++fixed;
+            }
+            return {true, false, L"Restored launcher configs/GPU acceleration and cleared Steam HTML cache (" + std::to_wstring(fixed) + L" actions)"};
         }
         default:
             return {false, false, L"Unknown troubleshooter action"};

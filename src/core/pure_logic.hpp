@@ -702,7 +702,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 0: return L"Toggle Registry Run apps and Auto-Start services (synced with Windows Task Manager).";
                     case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
-                    case 3: return L"14 one-click repairs for VALORANT VAN-81, Snip & Sketch, Discord clips, GPU/MPO, USB, Defender, Network, Audio & SFC.";
+                    case 3: return L"30 one-click repairs for VAN-81, EAC/BattlEye, Wi-Fi, VPN, Clock, Game Bar, Webcam/Mic, Pagefile, GPU/MPO, Audio, Launchers & SFC.";
                     case 4: return L"GPU shader cache & crash-dump cleaner, live ping & jitter monitor, and top background RAM inspector.";
                     default: return {};
                 }
