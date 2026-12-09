@@ -208,8 +208,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.5.0");
-    CHECK(notes[2].version == L"v2.3.0");
+    CHECK(notes[0].version == L"v2.5.1");
+    CHECK(notes[2].version == L"v2.4.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -280,8 +280,21 @@ int main() {
     auto tr_edge = compute_tooltip_rect(1250.0f, 780.0f, 200.0f, 50.0f, 1280.0f, 800.0f);
     CHECK(tr_edge.right <= 1270.0f && tr_edge.bottom <= 790.0f && tr_edge.left >= 10.0f);
 
+    // Snip & Sketch (Win+Shift+S) & Clipboard History protection checks
+    CHECK(is_protected_service_name(L"CaptureService"));
+    CHECK(is_protected_service_name(L"CaptureService_4a9f2"));
+    CHECK(is_protected_service_name(L"cbdhsvc"));
+    CHECK(is_protected_service_name(L"cbdhsvc_4a9f2"));
+
+    // Troubleshooter sub-tab & repair button tooltips
+    CHECK(!tooltip_for_hit(39, 3, 3).empty()); // Troubleshooter sub-tab
+    CHECK(!tooltip_for_hit(43, 0, 3).empty()); // Run Fix button
+    CHECK(!tooltip_for_hit(44, 0, 3).empty()); // Open System Restore button
+
+    CHECK(is_newer_version(L"2.5.0", L"v2.5.1"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 156 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 164 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

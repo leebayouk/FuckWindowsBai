@@ -38,7 +38,7 @@ private:
         // 30=toggle_booster, 31=toggle_autopurge, 32=hide_to_tray,
         // 33=reboot_now, 34=reboot_dismiss, 35=open_log_modal, 36=open_whats_new,
         // 37=modal_apply_tweak, 38=modal_revert_tweak,
-        // 39=sub_tab, 40=apply_category, 41=revert_category, 42=quick_purge_ram
+        // 39=sub_tab, 40=apply_category, 41=revert_category, 42=quick_purge_ram, 43=troubleshoot_run, 44=open_rstrui
         int param = 0;
     };
 
@@ -78,7 +78,7 @@ private:
     int selected_nav_ = 0;    // 0=Dashboard, 1=Performance, 2=Debloat, 3=Live Tools, 4=Profiles & Backups
     int perf_sub_ = 0;        // 0=CPU & Kernel, 1=GPU & Input, 2=Network, 3=Memory & Storage
     int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates
-    int tools_sub_ = 0;       // 0=Startup Manager, 1=AppX Browser, 2=Task Manager
+    int tools_sub_ = 0;       // 0=Startup Manager, 1=AppX Browser, 2=Task Manager, 3=Troubleshooter
     int filter_mode_ = 0;     // 0=All, 1=Applied, 2=Default, 3=Reboot, 4=Optional
     std::wstring search_query_;
     bool search_focused_ = false;

@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.5.1",
+            L"Troubleshooter, Snip & Sketch / Discord Fixes & Hover Tooltips",
+            {
+                L"Added Live Tools -> Troubleshooter with 9 one-click repairs (Snip & Sketch, Discord/Spotify/Steam clips, Store, Explorer, Audio, Network, Updates, Printer/BT, DISM+SFC) and System Restore shortcut.",
+                L"Protected Snip & Sketch (Win+Shift+S / CaptureService) and Clipboard History (cbdhsvc), and kept Discord Hardware Acceleration ON so clips play smoothly.",
+                L"Added floating hover tooltips across controls/tabs, renamed Procs pill to Processes, and updated GitHub Actions to Node 24."
+            }
+        },
+        {
             L"v2.5.0",
             L"5-Tab Navigation, Daily Apps Debloat, Access-Denied Fix & What's New",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Live PCI GPU detection shows only NVIDIA tweaks on NVIDIA rigs and only AMD tweaks on AMD rigs.",
                 L"Added NVIDIA PowerMizer Max Perf / VRAM Refresh / Mid-Preemption Off and AMD Deep Sleep / ASPM / Large Pages / Tessellation.",
                 L"Added Ultra Custom-OS Process Strip (12 per-user templates + active instances + 22 idle daemons), CPU Boost Ramp, AFD/NDU, NVMe Sleep Off & Visual Preset."
-            }
-        },
-        {
-            L"v2.3.0",
-            L"Destroyer UI Redesign, Bigger Typography & Deep Telemetry Strip",
-            {
-                L"Upgraded left-rail Windows Destroyer brand card (80x80 emblem, bold 19.5pt title) and scaled up all DirectWrite fonts.",
-                L"Reorganized navigation into gaming-first groups with dashboard progress bar and color-coded card status accents.",
-                L"Added ETW AutoLoggers & WER strip, Windows Ads/Spotlight privacy strip, Multi-Core RSS, and 16 GB+ Memory Compression Off."
             }
         }
     }};

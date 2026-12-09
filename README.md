@@ -15,7 +15,7 @@ Native C++20 Windows 10/11 debloater and max gaming optimizer with Vanguard-Safe
    - **Services & Tasks:** Telemetry Services, Deep 16-Service Strip, **Ultra Custom-OS Process Strip** (12 per-user svchost templates + active `_xxxxx` instances + 22 discovery/sensor/VM daemons + prelaunch locks), ETW AutoLoggers & WER Off, SysMain, WSearch, 15 Telemetry Tasks, optional Xbox Services, Print Spooler, Bluetooth/Biometrics. Uses 3-stage SCM + elevated registry ownership fallback to handle locked services.
    - **Defender & Updates:** Defender Low-CPU Gaming Mode & Exclusions, optional Defender Disabler/Remover, optional Windows Update Disabler.
    - **Daily Apps:** Discord Gaming Optimizer, Steam Low-RAM & WebHelper Strip, Chromium Browsers Debloat (Chrome, Brave, Edge), Spotify Lightweight Mode, Riot Client & Epic Games Launcher Clean Exit, and Daily App Cache Cleaner.
-4. **Live Tools (`Ctrl+4`):** Startup Manager (Autoruns), AppX Package Browser, and Scheduled Task Manager.
+4. **Live Tools (`Ctrl+4`):** Startup Manager (Autoruns), AppX Package Browser, Scheduled Task Manager, and Troubleshooter & Repair (9 one-click fixes + System Restore).
 5. **Profiles & Backups (`Ctrl+5`):** Portable JSON Profile Export/Import, System Restore Points, Live Game Booster & Auto-Purge Standby RAM controls, and Persistent Session Action Log.
 
 Every tweak card includes a scrollable 4-section `?` guide (`What It Does`, `When Enabled`, `When Disabled`, `Safety & Vanguard`), and the footer includes a **What's New** modal showing the 3 most recent releases.
@@ -23,4 +23,4 @@ Every tweak card includes a scrollable 4-section `?` guide (`What It Does`, `Whe
 ## Building on GitHub Actions
 Push this repository to `https://github.com/leebayouk/FuckWindowsBai`:
 - Every push to `main` compiles `FuckWindowsBai.exe`, runs all CTest unit tests, and uploads a downloadable `.zip` in the **Actions** tab.
-- Pushing a version tag (for example `v2.5.0`) automatically builds, tests, and publishes a **GitHub Release** with `FuckWindowsBai-v2.5.0-win64.zip` and `SHA256SUMS.txt`.
+- Pushing a version tag (for example `v2.5.1`) automatically builds, tests, and publishes a **GitHub Release** with `FuckWindowsBai-v2.5.1-win64.zip` and `SHA256SUMS.txt`.

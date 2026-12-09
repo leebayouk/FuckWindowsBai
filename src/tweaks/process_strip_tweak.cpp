@@ -11,7 +11,7 @@ namespace maxopt {
 namespace {
 constexpr const wchar_t* kPerUserTemplates[] = {
     L"CDPUserSvc", L"OneSyncSvc", L"UserDataSvc", L"UnistoreSvc",
-    L"PimIndexMaintenanceSvc", L"CaptureService", L"BcastDVRUserService",
+    L"PimIndexMaintenanceSvc", L"BcastDVRUserService",
     L"DevicesFlowUserSvc", L"PrintWorkflowUserSvc", L"MessagingService",
     L"ConsentUxUserSvc", L"PenService"
 };
@@ -35,8 +35,7 @@ const PrelaunchRule kPrelaunchRules[] = {
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\WindowsRuntime\\ActivatableClassId\\Windows.Gaming.GameBar.PresenceServer.Internal.PresenceWriter", L"ActivationType", 0},
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\MicrosoftEdge\\Main", L"AllowPrelaunch", 0},
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\MicrosoftEdge\\TabPreloader", L"AllowTabPreloading", 0},
-    {HKEY_CURRENT_USER,  L"Software\\Microsoft\\TabletTip\\1.7", L"EnableDesktopModeAutoInvoke", 0},
-    {HKEY_CURRENT_USER,  L"Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", L"GlobalUserDisabled", 1}
+    {HKEY_CURRENT_USER,  L"Software\\Microsoft\\TabletTip\\1.7", L"EnableDesktopModeAutoInvoke", 0}
 };
 
 std::vector<std::wstring> collect_matching_per_user_instances(SC_HANDLE scm) {

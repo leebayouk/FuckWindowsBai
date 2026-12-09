@@ -6,6 +6,7 @@
 #include "core/sys_info.hpp"
 #include "core/appx_browser.hpp"
 #include "core/task_manager.hpp"
+#include "core/troubleshooter.hpp"
 #include "core/game_booster.hpp"
 #include "core/action_log.hpp"
 #include <memory>
@@ -66,6 +67,10 @@ public:
     std::vector<ScheduledTaskItem> snapshot_tasks() const;
     TweakResult toggle_task(size_t index, bool enable);
 
+    std::vector<TroubleshootItem> snapshot_troubleshooter() const;
+    TweakResult run_troubleshooter(size_t index);
+    TweakResult open_windows_restore_ui();
+
     void set_game_booster(bool enabled);
     void set_auto_purge(bool enabled);
     bool game_booster_enabled() const { return booster_.booster_enabled(); }
@@ -84,6 +89,7 @@ private:
     StartupManager startup_;
     AppxBrowser appx_browser_;
     ScheduledTaskManager task_mgr_;
+    Troubleshooter troubleshooter_;
     ActionLog log_;
     GameBooster booster_;
     std::vector<std::unique_ptr<ITweak>> tweaks_;

@@ -65,10 +65,11 @@ const wchar_t* kDebloatSubLabels[4] = {
     L"Daily Apps"
 };
 
-const wchar_t* kToolsSubLabels[3] = {
+const wchar_t* kToolsSubLabels[4] = {
     L"Startup Manager",
     L"AppX Browser",
-    L"Task Manager"
+    L"Task Manager",
+    L"Troubleshooter"
 };
 
 const wchar_t* kFilterLabels[5] = {L"All", L"Changed", L"Default", L"Reboot", L"Optional"};
@@ -442,7 +443,7 @@ void MainWindow::switch_sub_tab(int sub_idx) {
         perf_sub_ = sub_idx;
     } else if (selected_nav_ == kNavDebloat && sub_idx >= 0 && sub_idx < 4) {
         debloat_sub_ = sub_idx;
-    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 3) {
+    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 4) {
         tools_sub_ = sub_idx;
         if (tools_sub_ == 1 && engine_.snapshot_appx().empty() && !busy_.load()) {
             run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
@@ -829,6 +830,15 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Enabling scheduled task...", [this, idx] { engine_.toggle_task(static_cast<size_t>(idx), true); });
                 } else if (h.kind == 29) {
                     run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
+                } else if (h.kind == 43) {
+                    int idx = h.param;
+                    run_async(L"Running troubleshooter repair...", [this, idx] {
+                        auto r = engine_.run_troubleshooter(static_cast<size_t>(idx));
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_ = true;
+                    });
+                } else if (h.kind == 44) {
+                    engine_.open_windows_restore_ui();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
                 }
                 return 0;
             }
@@ -984,6 +994,7 @@ void MainWindow::render() {
     auto startup_items = engine_.snapshot_startup();
     auto appx_items = engine_.snapshot_appx();
     auto task_items = engine_.snapshot_tasks();
+    auto repair_items = engine_.snapshot_troubleshooter();
 
     int cat_total[8]{};
     int cat_applied[8]{};
@@ -1247,17 +1258,19 @@ void MainWindow::render() {
     else if (selected_nav_ == kNavTools) {
         float ty = kTitleH + content_y - scroll_y_;
         if (ty + 40.0f >= kTitleH && ty <= sz.height - bottom_bar_h) {
+            float avail_w = card_r - card_l;
+            float sw = std::clamp((avail_w - 3.0f * 8.0f) / 4.0f, 150.0f, 196.0f);
             float tx = card_l;
-            for (int s = 0; s < 3; ++s) {
+            for (int s = 0; s < 4; ++s) {
                 std::wstring slbl = kToolsSubLabels[s];
                 if (s == 0) slbl += L" (" + std::to_wstring(startup_items.size()) + L")";
                 else if (s == 1 && !appx_items.empty()) slbl += L" (" + std::to_wstring(appx_items.size()) + L")";
                 else if (s == 2 && !task_items.empty()) slbl += L" (" + std::to_wstring(task_items.size()) + L")";
-                float sw = 186.0f;
+                else if (s == 3) slbl += L" (" + std::to_wstring(repair_items.size()) + L")";
                 bool sel = (tools_sub_ == s);
                 draw_btn({tx, ty, tx + sw, ty + 34.0f}, slbl,
-                         sel ? theme::hex(0x132A1E) : theme::kCard,
-                         sel ? theme::kGreen : theme::kMuted, 39, s, true);
+                         sel ? (s == 3 ? theme::hex(0x2A1F10) : theme::hex(0x132A1E)) : theme::kCard,
+                         sel ? (s == 3 ? theme::kAmber : theme::kGreen) : theme::kMuted, 39, s, true);
                 tx += sw + 8.0f;
             }
         }
@@ -1397,6 +1410,48 @@ void MainWindow::render() {
                     }
                 }
                 content_y += tcard_h + 7.0f;
+            }
+        } else if (tools_sub_ == 3) {
+            float by = kTitleH + content_y - scroll_y_;
+            D2D1_RECT_F banner{card_l, by, card_r, by + 64.0f};
+            if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
+                fill_rrect(banner, 8.0f, theme::hex(0x231B12));
+                draw_rrect(banner, 8.0f, theme::kAmber);
+                draw_text(L"Troubleshooter & One-Click App / Windows Repair", font_title_.ptr,
+                          {banner.left + 14, banner.top + 6, banner.right - 340, banner.top + 30}, theme::kAmber);
+                draw_text(L"Something stopped working after tweaking? Run a targeted repair below, open Windows System Restore, or revert all tweaks.",
+                          font_small_.ptr, {banner.left + 14, banner.top + 32, banner.right - 340, banner.bottom - 6}, theme::kMuted);
+                draw_btn({banner.right - 326, banner.top + 16, banner.right - 166, banner.top + 46},
+                         L"Open System Restore", theme::kCard, theme::kCyan, 44, 0, true);
+                draw_btn({banner.right - 158, banner.top + 16, banner.right - 14, banner.top + 46},
+                         L"Emergency Revert All", theme::hex(0x2B1618), theme::kRed, 6, 0, true);
+            }
+            content_y += 76.0f;
+
+            const float rcard_h = 96.0f;
+            for (const auto& rp : repair_items) {
+                float y = kTitleH + content_y - scroll_y_;
+                D2D1_RECT_F cr{card_l, y, card_r, y + rcard_h};
+                if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
+                    fill_rrect(cr, 10.0f, theme::kCard);
+                    draw_rrect(cr, 10.0f, theme::kBorder);
+                    fill_rrect({cr.left + 1.5f, cr.top + 10.0f, cr.left + 5.0f, cr.bottom - 10.0f}, 2.0f,
+                               rp.reboot_recommended ? theme::kAmber : theme::kGreen);
+
+                    draw_text(rp.title, font_title_.ptr, {cr.left + 16, cr.top + 8, cr.right - 230, cr.top + 34}, theme::kText);
+                    draw_text(rp.symptom, font_small_.ptr, {cr.left + 16, cr.top + 34, cr.right - 230, cr.top + 62}, theme::kMuted);
+                    draw_text(L"Fix: " + rp.fix_detail, font_small_.ptr, {cr.left + 16, cr.top + 64, cr.right - 230, cr.top + 90}, theme::kCyan);
+
+                    if (rp.reboot_recommended) {
+                        D2D1_RECT_F rb{cr.right - 220, cr.top + 32, cr.right - 118, cr.top + 56};
+                        fill_rrect(rb, 5.0f, theme::hex(0x2A1F10));
+                        draw_rrect(rb, 5.0f, theme::kAmber);
+                        draw_text(L"Reboot Rec.", font_badge_.ptr, rb, theme::kAmber);
+                    }
+                    draw_btn({cr.right - 110, cr.top + 28, cr.right - 14, cr.top + 62},
+                             L"Run Fix", theme::hex(0x132A1E), theme::kGreen, 43, static_cast<int>(rp.index), true);
+                }
+                content_y += rcard_h + 10.0f;
             }
         }
     }

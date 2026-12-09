@@ -169,13 +169,17 @@ TweakState DiscordGamingTweak::inspect(std::wstring& detail_out) {
     auto tray = logic::read_json_bool_field(body, "MINIMIZE_TO_TRAY");
     auto start = logic::read_json_bool_field(body, "OPEN_ON_STARTUP");
 
+    if (hw && !*hw) {
+        detail_out = L"Hardware Acceleration is OFF (can freeze clips) - click Apply to restore";
+        return TweakState::Partial;
+    }
+
     int hits = 0;
-    if (hw && !*hw) ++hits;
     if (tray && !*tray) ++hits;
     if (start && !*start) ++hits;
 
-    detail_out = std::to_wstring(hits) + L"/3 Discord gaming flags set (HW Accel, Tray, Startup)";
-    if (hits == 3) return TweakState::Applied;
+    detail_out = std::to_wstring(hits) + L"/2 Discord flags set (Clean Exit, Startup Off; HW Accel ON)";
+    if (hits == 2) return TweakState::Applied;
     if (hits > 0) return TweakState::Partial;
     return TweakState::Default;
 }
@@ -187,13 +191,13 @@ TweakResult DiscordGamingTweak::apply(SnapshotManager&) {
         return {true, false, L"Discord not installed; skipped safely"};
     }
     ensure_backup(p);
-    body = logic::patch_json_bool_field(body, "enableHardwareAcceleration", false);
+    body = logic::patch_json_bool_field(body, "enableHardwareAcceleration", true);
     body = logic::patch_json_bool_field(body, "MINIMIZE_TO_TRAY", false);
     body = logic::patch_json_bool_field(body, "OPEN_ON_STARTUP", false);
     if (!write_file_text(p, body)) {
         return {false, false, L"Failed to write Discord settings.json (close Discord and retry)"};
     }
-    return {true, false, L"Patched Discord settings.json (HW Accel, Minimize-to-Tray & Startup off; restart Discord)"};
+    return {true, false, L"Patched Discord settings.json (Clean Exit & Startup off, HW Accel ON for clips; restart Discord)"};
 }
 
 TweakResult DiscordGamingTweak::revert(SnapshotManager&) {
@@ -207,7 +211,7 @@ TweakResult DiscordGamingTweak::revert(SnapshotManager&) {
     body = logic::patch_json_bool_field(body, "enableHardwareAcceleration", true);
     body = logic::patch_json_bool_field(body, "MINIMIZE_TO_TRAY", true);
     write_file_text(p, body);
-    return {true, false, L"Re-enabled Discord Hardware Acceleration and Minimize-to-Tray"};
+    return {true, false, L"Restored Discord Minimize-to-Tray and Hardware Acceleration"};
 }
 
 // ===================== 2. SteamLowRamTweak =====================

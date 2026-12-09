@@ -6,21 +6,21 @@ namespace maxopt {
 class DiscordGamingTweak : public ITweak {
 public:
     std::wstring id() const override { return L"discord_gaming_opt"; }
-    std::wstring name() const override { return L"Discord Gaming Optimizer (GPU Accel & Tray Off)"; }
+    std::wstring name() const override { return L"Discord Gaming Optimizer (Clean Exit & Startup Off)"; }
     std::wstring description() const override {
-        return L"Patches Discord settings.json to disable Hardware Acceleration, Minimize-to-Tray, and Auto-Startup so Discord stops competing for GPU/VRAM.";
+        return L"Disables Discord Minimize-to-Tray and Auto-Startup while keeping Hardware Acceleration ON so clips and videos play smoothly.";
     }
     std::wstring what_it_does() const override {
-        return L"Backs up %APPDATA%\\discord\\settings.json to settings.json.fwb.bak and sets enableHardwareAcceleration=false, MINIMIZE_TO_TRAY=false, and OPEN_ON_STARTUP=false.";
+        return L"Backs up %APPDATA%\\discord\\settings.json to settings.json.fwb.bak, sets MINIMIZE_TO_TRAY=false and OPEN_ON_STARTUP=false, and keeps enableHardwareAcceleration=true so embedded video/clip hardware decoding never freezes.";
     }
     std::wstring on_enable_info() const override {
-        return L"Takes effect the next time you restart Discord. Stops Discord's Chromium renderer from competing for GPU queues and VRAM (big help on 4 GB cards like GTX 1050 Ti / GTX 1650), makes clicking X fully close all 5-6 Discord background processes, and disables auto-start at boot.";
+        return L"Takes effect the next time you restart Discord. Clicking X fully closes all 5-6 Discord background processes instead of idling in the tray, disables auto-start at boot, and ensures Hardware Acceleration stays ON so Discord clips and streams play without freezing.";
     }
     std::wstring on_disable_info() const override {
-        return L"Restores your original settings.json from settings.json.fwb.bak (or re-enables Hardware Acceleration and Minimize-to-Tray). Restart Discord to apply.";
+        return L"Restores your original settings.json from settings.json.fwb.bak (or re-enables Minimize-to-Tray while keeping Hardware Acceleration ON). Restart Discord to apply.";
     }
     std::wstring safety_note() const override {
-        return L"100% Vanguard-Safe. Edits only Discord's local JSON config file without injecting hooks or modifying Discord binaries. Safely skips if Discord is not installed.";
+        return L"100% Vanguard-Safe. Edits only Discord's local JSON config file without injecting hooks or modifying Discord binaries. Keeps Hardware Acceleration enabled to prevent clip/video playback freezes. Safely skips if Discord is not installed.";
     }
     Category category() const override { return Category::DailyApps; }
 

@@ -649,4 +649,23 @@ TweakResult OptimizerEngine::quick_standby_purge() {
     return {ok, false, msg};
 }
 
+
+std::vector<TroubleshootItem> OptimizerEngine::snapshot_troubleshooter() const {
+    std::lock_guard lock(mtx_);
+    return troubleshooter_.items();
+}
+
+TweakResult OptimizerEngine::run_troubleshooter(size_t index) {
+    TweakResult res = troubleshooter_.run_fix(index, snap_);
+    set_log(res.message);
+    inspect_all();
+    return res;
+}
+
+TweakResult OptimizerEngine::open_windows_restore_ui() {
+    TweakResult res = Troubleshooter::launch_system_restore_ui();
+    set_log(res.message);
+    return res;
+}
+
 } // namespace maxopt

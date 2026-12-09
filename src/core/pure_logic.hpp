@@ -203,6 +203,13 @@ inline bool iequals_wide(std::wstring_view a, std::wstring_view b) {
     return true;
 }
 
+inline bool matches_per_user_service_instance(std::wstring_view service_name, std::wstring_view base_prefix) {
+    if (iequals_wide(service_name, base_prefix)) return true;
+    if (service_name.size() <= base_prefix.size() + 1) return false;
+    if (!iequals_wide(service_name.substr(0, base_prefix.size()), base_prefix)) return false;
+    return service_name[base_prefix.size()] == L'_';
+}
+
 inline bool is_protected_service_name(std::wstring_view svc) {
     static constexpr std::wstring_view kProtected[] = {
         L"vgc", L"vgk", L"EventLog", L"BFE", L"mpssvc", L"CryptSvc",
@@ -212,6 +219,13 @@ inline bool is_protected_service_name(std::wstring_view svc) {
     };
     for (auto p : kProtected) {
         if (iequals_wide(svc, p)) return true;
+    }
+    // Protect Snip & Sketch (Win+Shift+S) capture service and Clipboard History per-user hosts
+    static constexpr std::wstring_view kProtectedPerUser[] = {
+        L"CaptureService", L"cbdhsvc"
+    };
+    for (auto base : kProtectedPerUser) {
+        if (matches_per_user_service_instance(svc, base)) return true;
     }
     return false;
 }
@@ -477,12 +491,6 @@ inline bool should_show_gpu_tweak(int vendor_req, bool has_nvidia, bool has_amd)
     return true;
 }
 
-inline bool matches_per_user_service_instance(std::wstring_view service_name, std::wstring_view base_prefix) {
-    if (iequals_wide(service_name, base_prefix)) return true;
-    if (service_name.size() <= base_prefix.size() + 1) return false;
-    if (!iequals_wide(service_name.substr(0, base_prefix.size()), base_prefix)) return false;
-    return service_name[base_prefix.size()] == L'_';
-}
 
 
 inline bool is_access_denied_code(unsigned long win32_err) {
@@ -677,7 +685,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                 case 0: return L"Dashboard: Hardware overview, safe preset, global search (Ctrl+F), and quick toggles.";
                 case 1: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations.";
                 case 2: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Discord, Steam, Browsers).";
-                case 3: return L"Live Tools: Startup Manager, AppX Package Browser, and Scheduled Task Manager.";
+                case 3: return L"Live Tools: Startup Manager, AppX Browser, Task Manager, and Troubleshooter & Repair.";
                 case 4: return L"Profiles & Backups: Export/Import JSON profiles, Restore Points, and Session Log.";
                 default: return {};
             }
@@ -718,6 +726,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 0: return L"Toggle Registry Run apps and Auto-Start services (synced with Windows Task Manager).";
                     case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
+                    case 3: return L"One-click repairs for Snip & Sketch, Discord/Spotify clips, Store, Explorer, Audio, Network, Updates & SFC.";
                     default: return {};
                 }
             }
@@ -725,6 +734,8 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 40: return L"Applies all recommended safe tweaks in this sub-tab (skips Optional/Advanced tweaks).";
         case 41: return L"Reverts all tweaks in this sub-tab back to your snapshot or Windows defaults.";
         case 42: return L"Immediately flushes stale cached pages from the Windows Standby RAM list into Free RAM.";
+        case 43: return L"Runs this targeted one-click repair command and refreshes system tweak states.";
+        case 44: return L"Opens Windows System Restore (rstrui.exe) so you can roll back to any saved Restore Point.";
         default: return {};
     }
 }
