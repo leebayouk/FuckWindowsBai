@@ -8,7 +8,6 @@
 #include "core/appx_browser.hpp"
 #include "core/task_manager.hpp"
 #include "core/troubleshooter.hpp"
-#include "core/game_booster.hpp"
 #include "core/action_log.hpp"
 #include <memory>
 #include <mutex>
@@ -72,22 +71,8 @@ public:
     TweakResult run_troubleshooter(size_t index);
     TweakResult open_windows_restore_ui();
 
-    void set_game_booster(bool enabled);
-    void set_auto_purge(bool enabled);
-    void set_idle_maint(bool enabled);
-    bool game_booster_enabled() const { return booster_.booster_enabled(); }
-    bool auto_purge_enabled() const { return booster_.auto_purge_enabled(); }
-    bool idle_maint_enabled() const { return booster_.idle_maint_enabled(); }
-    std::wstring active_boosted_game() const { return booster_.active_game(); }
-    std::wstring active_booster_profile() const { return booster_.active_profile_status(); }
-    TweakResult quick_standby_purge();
-
     void refresh_health();
     void refresh_live_metrics_fast();
-    std::vector<logic::CustomGameProfile> snapshot_custom_game_profiles() const { return booster_.custom_profiles(); }
-    TweakResult add_custom_game_profile(const logic::CustomGameProfile& prof);
-    TweakResult remove_custom_game_profile(size_t index);
-    TweakResult toggle_custom_game_profile_flag(size_t index, int flag_kind);
 
     TweakResult run_shader_cache_clean();
     std::wstring last_shader_clean_summary() const;
@@ -114,7 +99,6 @@ private:
     ScheduledTaskManager task_mgr_;
     Troubleshooter troubleshooter_;
     ActionLog log_;
-    GameBooster booster_;
     std::vector<std::unique_ptr<ITweak>> tweaks_;
     std::vector<TweakView> views_;
     std::wstring last_log_ = L"Vanguard-Safe profile ready. Browse categories on the left or click '?' on any tweak.";

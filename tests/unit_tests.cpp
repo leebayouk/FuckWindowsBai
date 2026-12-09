@@ -152,12 +152,6 @@ int main() {
     CHECK(!is_protected_appx_package(L"Clipchamp.Clipchamp"));
     CHECK(!is_protected_appx_package(L"Microsoft.BingWeather"));
 
-    CHECK(is_competitive_game_exe(L"VALORANT-Win64-Shipping.exe"));
-    CHECK(is_competitive_game_exe(L"GeometryDash.exe"));
-    CHECK(!is_competitive_game_exe(L"notepad.exe"));
-    CHECK(is_throttlable_bg_exe(L"Discord.exe"));
-    CHECK(is_throttlable_bg_exe(L"chrome.exe"));
-    CHECK(!is_throttlable_bg_exe(L"vgc.exe"));
 
     CHECK(matches_tweak_filter(L"NVIDIA GeForce Latency", L"P-State lock", L"nvidia", 0, 0, false));
     CHECK(!matches_tweak_filter(L"NVIDIA GeForce Latency", L"P-State lock", L"amd", 0, 0, false));
@@ -208,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.8.0");
-    CHECK(notes[2].version == L"v2.6.0");
+    CHECK(notes[0].version == L"v2.9.0");
+    CHECK(notes[2].version == L"v2.7.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -270,8 +264,6 @@ int main() {
     CHECK(is_newer_version(L"2.4.0", L"v2.5.0"));
 
     // Hover tooltip text lookup & viewport edge clamping
-    CHECK(!tooltip_for_hit(30, 0, 0).empty()); // Game Booster
-    CHECK(!tooltip_for_hit(31, 0, 0).empty()); // Auto-Purge RAM
     CHECK(!tooltip_for_hit(1, 2, 0).empty());  // Debloat nav tab
     CHECK(!tooltip_for_hit(39, 3, 1).empty()); // Daily Apps sub-tab
     CHECK(tooltip_for_hit(999, 0, 0).empty());
@@ -365,13 +357,6 @@ int main() {
     CHECK(format_timer_ms(156250UL) == L"15.63 ms");
     CHECK(format_timer_ms(0UL) == L"N/A");
 
-    // Upgrade #3: Per-Game Auto-Profiles (Vanguard-Safe vs High-Priority)
-    auto p_val = lookup_game_auto_profile(L"VALORANT-Win64-Shipping.exe");
-    CHECK(p_val.has_value() && !p_val->high_priority && p_val->purge_standby && p_val->throttle_bg);
-    auto p_gd = lookup_game_auto_profile(L"GeometryDash.exe");
-    CHECK(p_gd.has_value() && p_gd->high_priority && p_gd->display_name == L"Geometry Dash");
-    CHECK(!lookup_game_auto_profile(L"notepad.exe").has_value());
-
     // Upgrade #5: Keyboard list navigation & tooltips 46/47
     std::vector<int> vis = {10, 12, 15};
     CHECK(step_list_selection(vis, -1, 1) == 10);
@@ -388,25 +373,6 @@ int main() {
     CHECK(std::fabs(compute_scroll_from_thumb_y(90.0f, 0.0f, 10.0f, 200.0f, 40.0f, 800.0f) - 400.0f) < 0.01f);
     CHECK(std::fabs(compute_scroll_from_thumb_y(170.0f, 0.0f, 10.0f, 200.0f, 40.0f, 800.0f) - 800.0f) < 0.01f);
     CHECK(std::fabs(compute_scroll_from_thumb_y(999.0f, 0.0f, 10.0f, 200.0f, 40.0f, 800.0f) - 800.0f) < 0.01f);
-
-    // Custom Per-Game Auto-Profiles: normalization, summary & JSON round-trip
-    CHECK(normalize_game_exe_name(L"  eldenring  ") == L"eldenring.exe");
-    CHECK(normalize_game_exe_name(L"C:\\Games\\HollowKnight\\hollow_knight.exe") == L"hollow_knight.exe");
-    CHECK(normalize_game_exe_name(L"bad<name>.exe").empty());
-    CHECK(format_custom_profile_summary(true, true, false) == L"High Priority + Standby Purge");
-    CHECK(format_custom_profile_summary(false, false, false) == L"Monitor Only");
-    std::vector<CustomGameProfile> cg = {
-        {L"eldenring.exe", true, true, true},
-        {L"custom_ac.exe", false, true, false}
-    };
-    auto cg_parsed = parse_custom_game_profiles_json(serialize_custom_game_profiles_json(cg));
-    CHECK(cg_parsed.size() == 2);
-    CHECK(cg_parsed[0].exe_name == L"eldenring.exe" && cg_parsed[0].high_priority && cg_parsed[0].purge_standby && cg_parsed[0].throttle_bg);
-    CHECK(cg_parsed[1].exe_name == L"custom_ac.exe" && !cg_parsed[1].high_priority && cg_parsed[1].purge_standby && !cg_parsed[1].throttle_bg);
-
-    // New tooltips for custom game profiles (49..54 & tools sub-tab 4)
-    CHECK(!tooltip_for_hit(39, 4, 2).empty());
-    CHECK(!tooltip_for_hit(49, 0, 2).empty() && !tooltip_for_hit(52, 0, 2).empty() && !tooltip_for_hit(54, 0, 2).empty());
 
     CHECK(is_newer_version(L"2.6.0", L"v2.7.0"));
 
@@ -435,14 +401,16 @@ int main() {
     CHECK(parse_accent_preset_json(serialize_accent_preset_json(3)) == 3);
     CHECK(parse_accent_preset_json(serialize_accent_preset_json(99)) == 3);
 
-    // New tooltips (55..63 & tools sub-tab 5)
-    CHECK(!tooltip_for_hit(39, 5, 2).empty());
+    // Monitor sub-tab (4) & tooltips (55..63) + removed booster/tray tooltips are empty
+    CHECK(!tooltip_for_hit(39, 4, 2).empty());
+    CHECK(tooltip_for_hit(30, 0, 0).empty() && tooltip_for_hit(31, 0, 0).empty() && tooltip_for_hit(32, 0, 0).empty());
     CHECK(!tooltip_for_hit(55, 0, 3).empty() && !tooltip_for_hit(57, 0, 2).empty() && !tooltip_for_hit(63, 0, 2).empty());
 
     CHECK(is_newer_version(L"2.7.0", L"v2.8.0"));
+    CHECK(is_newer_version(L"2.8.0", L"v2.9.0"));
 
     if (g_failed == 0) {
-        std::cout << "[PASS] All 245 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 233 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

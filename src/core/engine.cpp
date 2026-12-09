@@ -64,8 +64,7 @@ int OptimizerEngine::query_process_count() {
     return count;
 }
 
-OptimizerEngine::OptimizerEngine()
-    : booster_([this](const std::wstring& m) { set_log(m); }) {
+OptimizerEngine::OptimizerEngine() {
     sys_info_ = query_system_summary();
 
     auto add_tweak = [&](std::unique_ptr<ITweak> tw) {
@@ -686,28 +685,6 @@ TweakResult OptimizerEngine::toggle_task(size_t index, bool enable) {
     return {ok, false, msg};
 }
 
-void OptimizerEngine::set_game_booster(bool enabled) {
-    booster_.set_booster_enabled(enabled);
-    set_log(enabled ? L"Live Game Booster enabled (watching for VALORANT/CS2/GD/etc.)"
-                    : L"Live Game Booster disabled");
-}
-
-void OptimizerEngine::set_auto_purge(bool enabled) {
-    booster_.set_auto_purge_enabled(enabled);
-    set_log(enabled ? L"Standby RAM Auto-Purge enabled (triggers below 2048 MB free)"
-                    : L"Standby RAM Auto-Purge disabled");
-}
-
-TweakResult OptimizerEngine::quick_standby_purge() {
-    long long freed = 0;
-    bool ok = GameBooster::purge_standby_now(freed);
-    std::wstring msg = ok ? (L"Standby RAM purged (+" + std::to_wstring(freed) + L" MB free)")
-                          : L"Standby RAM purge failed";
-    set_log(msg);
-    return {ok, false, msg};
-}
-
-
 std::vector<TroubleshootItem> OptimizerEngine::snapshot_troubleshooter() const {
     std::lock_guard lock(mtx_);
     return troubleshooter_.items();
@@ -815,27 +792,6 @@ void OptimizerEngine::refresh_live_metrics_fast() {
     sys_info_.power_plan_name = std::move(cur.power_plan_name);
 }
 
-TweakResult OptimizerEngine::add_custom_game_profile(const logic::CustomGameProfile& prof) {
-    std::wstring msg;
-    bool ok = booster_.add_custom_profile(prof, msg);
-    set_log(msg);
-    return {ok, false, msg};
-}
-
-TweakResult OptimizerEngine::remove_custom_game_profile(size_t index) {
-    std::wstring msg;
-    bool ok = booster_.remove_custom_profile(index, msg);
-    set_log(msg);
-    return {ok, false, msg};
-}
-
-TweakResult OptimizerEngine::toggle_custom_game_profile_flag(size_t index, int flag_kind) {
-    std::wstring msg;
-    bool ok = booster_.toggle_custom_profile_flag(index, flag_kind, msg);
-    set_log(msg);
-    return {ok, false, msg};
-}
-
 size_t OptimizerEngine::drifted_count() const {
     std::lock_guard lock(mtx_);
     return drifted_ids_.size();
@@ -886,13 +842,6 @@ TweakResult OptimizerEngine::reapply_drifted() {
     return {ok > 0, reboot, msg};
 }
 
-
-void OptimizerEngine::set_idle_maint(bool enabled) {
-    booster_.set_idle_maint_enabled(enabled);
-    set_log(enabled
-        ? L"Idle Maintenance enabled (purges standby RAM & stale temp files after 5m idle)"
-        : L"Idle Maintenance disabled");
-}
 
 TweakResult OptimizerEngine::run_shader_cache_clean() {
     auto sum = clean_gpu_shader_caches_and_dumps();

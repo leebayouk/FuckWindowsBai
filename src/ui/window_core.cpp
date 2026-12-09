@@ -24,15 +24,12 @@ using namespace ui_detail;
 MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {
     QueryPerformanceFrequency(&qpc_freq_);
     QueryPerformanceCounter(&last_qpc_);
-    booster_thumb_ = engine_.game_booster_enabled() ? 1.0f : 0.0f;
-    autopurge_thumb_ = engine_.auto_purge_enabled() ? 1.0f : 0.0f;
     load_ui_settings();
 }
 
 MainWindow::~MainWindow() {
     closing_.store(true);
     if (worker_.joinable()) worker_.join();
-    remove_tray_icon();
     discard_device_resources();
 }
 
@@ -213,48 +210,6 @@ bool MainWindow::ensure_render_target() {
     return true;
 }
 
-void MainWindow::setup_tray_icon() {
-    if (tray_added_ || !hwnd_) return;
-    nid_ = {};
-    nid_.cbSize = sizeof(nid_);
-    nid_.hWnd = hwnd_;
-    nid_.uID = 1;
-    nid_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
-    nid_.uCallbackMessage = WM_APP_TRAY;
-    nid_.hIcon = tray_hicon_;
-    wcsncpy_s(nid_.szTip, L"FuckWindowsBai - Max Gaming Optimizer", _TRUNCATE);
-    if (Shell_NotifyIconW(NIM_ADD, &nid_)) {
-        tray_added_ = true;
-    }
-}
-
-void MainWindow::remove_tray_icon() {
-    if (tray_added_) {
-        Shell_NotifyIconW(NIM_DELETE, &nid_);
-        tray_added_ = false;
-    }
-}
-
-void MainWindow::show_tray_menu() {
-    HMENU menu = CreatePopupMenu();
-    if (!menu) return;
-    AppendMenuW(menu, MF_STRING, kTrayCmdOpen, L"Open FuckWindowsBai");
-    AppendMenuW(menu, MF_STRING, kTrayCmdPurge, L"Purge Standby RAM Now");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | (engine_.game_booster_enabled() ? MF_CHECKED : 0),
-                kTrayCmdBooster, L"Live Game Booster");
-    AppendMenuW(menu, MF_STRING | (engine_.auto_purge_enabled() ? MF_CHECKED : 0),
-                kTrayCmdAutoPurge, L"Auto-Purge Standby (<2 GB)");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kTrayCmdExit, L"Exit");
-
-    POINT pt{};
-    GetCursorPos(&pt);
-    SetForegroundWindow(hwnd_);
-    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd_, nullptr);
-    DestroyMenu(menu);
-}
-
 std::wstring MainWindow::pick_profile_file(bool save_dialog) {
     COMDLG_FILTERSPEC filters[1] = {{L"FuckWindowsBai Profile (*.json)", L"*.json"}};
     if (save_dialog) {
@@ -288,27 +243,6 @@ std::wstring MainWindow::pick_profile_file(bool save_dialog) {
         CoTaskMemFree(p);
         return out;
     }
-}
-
-std::wstring MainWindow::pick_game_exe_file() {
-    std::wstring chosen;
-    ComPtr<IFileOpenDialog> dlg;
-    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.put()))) && dlg) {
-        COMDLG_FILTERSPEC spec[] = {{L"Game Executables (*.exe)", L"*.exe"}, {L"All Files (*.*)", L"*.*"}};
-        dlg->SetFileTypes(2, spec);
-        dlg->SetTitle(L"Select Game Executable for Auto-Profile");
-        if (SUCCEEDED(dlg->Show(hwnd_))) {
-            ComPtr<IShellItem> item;
-            if (SUCCEEDED(dlg->GetResult(item.put())) && item) {
-                PWSTR path = nullptr;
-                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
-                    chosen = path;
-                    CoTaskMemFree(path);
-                }
-            }
-        }
-    }
-    return chosen;
 }
 
 void MainWindow::restart_pc_now() {
@@ -381,7 +315,6 @@ bool MainWindow::create(HINSTANCE inst) {
     int cy_sm  = GetSystemMetrics(SM_CYSMICON);
     HICON icon_big = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_big, cy_big, LR_DEFAULTCOLOR));
     HICON icon_sm  = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_sm, cy_sm, LR_DEFAULTCOLOR));
-    tray_hicon_ = icon_sm ? icon_sm : icon_big;
 
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = wnd_proc;
@@ -420,7 +353,6 @@ bool MainWindow::create(HINSTANCE inst) {
     DWORD corner = kDwmCornerRound;
     DwmSetWindowAttribute(hwnd_, kDwmWindowCornerPreference, &corner, sizeof(corner));
 
-    setup_tray_icon();
     SetTimer(hwnd_, kHealthTimerId, kHealthIntervalMs, nullptr);
     check_first_run_whats_new();
     ShowWindow(hwnd_, SW_SHOW);
@@ -532,15 +464,6 @@ bool MainWindow::step_animations(float dt_sec) {
     float modal_sb_target = (modal_sb_dragging_ || modal_sb_hover || modal_sb_recent) ? 1.0f : 0.0f;
     modal_sb_alpha_ = logic::exp_smooth(modal_sb_alpha_, modal_sb_target, 14.0f, dt_sec, 0.01f);
     if (modal_sb_recent || std::fabs(modal_sb_alpha_ - modal_sb_target) > 0.01f) active = true;
-
-    // Smooth sidebar toggle switch thumbs
-    float target_b = engine_.game_booster_enabled() ? 1.0f : 0.0f;
-    float target_ap = engine_.auto_purge_enabled() ? 1.0f : 0.0f;
-    booster_thumb_ = logic::exp_smooth(booster_thumb_, target_b, 26.0f, dt_sec, 0.01f);
-    autopurge_thumb_ = logic::exp_smooth(autopurge_thumb_, target_ap, 26.0f, dt_sec, 0.01f);
-    if (std::fabs(booster_thumb_ - target_b) > 0.01f || std::fabs(autopurge_thumb_ - target_ap) > 0.01f) {
-        active = true;
-    }
 
     // Timed effects (toast, card flash, busy spinner, update progress)
     double now_ms = qpc_now_ms();
@@ -708,7 +631,6 @@ void MainWindow::switch_main_nav(int nav_idx) {
     sub_underline_l_ = -1.0f;
     sub_underline_r_ = -1.0f;
     search_focused_ = false;
-    custom_exe_focused_ = false;
     ping_host_focused_ = false;
     search_query_.clear();
     filter_mode_ = 0;
@@ -719,7 +641,7 @@ void MainWindow::switch_main_nav(int nav_idx) {
             run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
         } else if (tools_sub_ == 2 && engine_.snapshot_tasks().empty() && !busy_.load()) {
             run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
-        } else if (tools_sub_ == 5 && engine_.snapshot_top_processes().empty() && !busy_.load()) {
+        } else if (tools_sub_ == 4 && engine_.snapshot_top_processes().empty() && !busy_.load()) {
             run_async(L"Scanning top background processes...", [this] { engine_.scan_top_processes(); }, false, -1);
         }
     }
@@ -733,14 +655,15 @@ void MainWindow::switch_sub_tab(int sub_idx) {
         perf_sub_ = sub_idx;
     } else if (selected_nav_ == kNavDebloat && sub_idx >= 0 && sub_idx < 4) {
         debloat_sub_ = sub_idx;
-    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 6) {
-        custom_exe_focused_ = false;
+    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 5) {
         ping_host_focused_ = false;
         tools_sub_ = sub_idx;
         if (tools_sub_ == 1 && engine_.snapshot_appx().empty() && !busy_.load()) {
             run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
         } else if (tools_sub_ == 2 && engine_.snapshot_tasks().empty() && !busy_.load()) {
             run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
+        } else if (tools_sub_ == 4 && engine_.snapshot_top_processes().empty() && !busy_.load()) {
+            run_async(L"Scanning top background processes...", [this] { engine_.scan_top_processes(); }, false, -1);
         }
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -774,40 +697,6 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             mmi->ptMinTrackSize.y = to_px(kMinWinH);
             return 0;
         }
-
-        case WM_APP_TRAY:
-            if (lp == WM_LBUTTONUP || lp == WM_LBUTTONDBLCLK) {
-                ShowWindow(hwnd_, SW_SHOW);
-                ShowWindow(hwnd_, SW_RESTORE);
-                SetForegroundWindow(hwnd_);
-            } else if (lp == WM_RBUTTONUP) {
-                show_tray_menu();
-            }
-            return 0;
-
-        case WM_COMMAND:
-            switch (LOWORD(wp)) {
-                case kTrayCmdOpen:
-                    ShowWindow(hwnd_, SW_SHOW);
-                    ShowWindow(hwnd_, SW_RESTORE);
-                    SetForegroundWindow(hwnd_);
-                    return 0;
-                case kTrayCmdPurge:
-                    run_async(L"Purging standby RAM...", [this] { engine_.quick_standby_purge(); });
-                    return 0;
-                case kTrayCmdBooster:
-                    engine_.set_game_booster(!engine_.game_booster_enabled());
-                    InvalidateRect(hwnd_, nullptr, FALSE);
-                    return 0;
-                case kTrayCmdAutoPurge:
-                    engine_.set_auto_purge(!engine_.auto_purge_enabled());
-                    InvalidateRect(hwnd_, nullptr, FALSE);
-                    return 0;
-                case kTrayCmdExit:
-                    DestroyWindow(hwnd_);
-                    return 0;
-            }
-            return 0;
 
         case WM_NCHITTEST: {
             POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -873,15 +762,13 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
-                if (custom_exe_focused_ || ping_host_focused_) {
-                    custom_exe_focused_ = false;
+                if (ping_host_focused_) {
                     ping_host_focused_ = false;
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
                 if (search_focused_ || !search_query_.empty() || filter_mode_ != 0) {
                     search_focused_ = false;
-                    custom_exe_focused_ = false;
                     ping_host_focused_ = false;
                     search_query_.clear();
                     filter_mode_ = 0;
@@ -903,7 +790,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
             }
-            if (!ctrl && !any_modal && !custom_exe_focused_ && !ping_host_focused_ && !visible_tweak_indices_.empty()) {
+            if (!ctrl && !any_modal && !ping_host_focused_ && !visible_tweak_indices_.empty()) {
                 if (wp == VK_DOWN || wp == VK_UP) {
                     int delta = (wp == VK_DOWN) ? 1 : -1;
                     focused_tweak_idx_ = logic::step_list_selection(visible_tweak_indices_, focused_tweak_idx_, delta);
@@ -953,19 +840,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             if (update_progress_.load() >= 0.0f) return 0;
             if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_) {
                 wchar_t ch = static_cast<wchar_t>(wp);
-                if (custom_exe_focused_) {
-                    if (ch == L'\r') {
-                        logic::CustomGameProfile cp{custom_exe_input_, custom_new_high_prio_, custom_new_purge_, custom_new_throttle_};
-                        auto r = engine_.add_custom_game_profile(cp);
-                        if (r.ok) { custom_exe_input_.clear(); custom_exe_focused_ = false; }
-                        show_toast(r.message, r.ok ? 1 : 3);
-                    } else if (ch == L'\b') {
-                        if (!custom_exe_input_.empty()) custom_exe_input_.pop_back();
-                    } else if (ch >= 32 && ch < 127 && custom_exe_input_.size() < 48) {
-                        custom_exe_input_.push_back(ch);
-                    }
-                    InvalidateRect(hwnd_, nullptr, FALSE);
-                } else if (ping_host_focused_) {
+                if (ping_host_focused_) {
                     if (ch == L'\r') {
                         ping_host_focused_ = false;
                         std::wstring host = ping_host_input_;
@@ -1188,7 +1063,6 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 24) { search_query_.clear(); filter_mode_ = 0; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 22) { filter_mode_ = h.param; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 7)  { ShowWindow(hwnd_, SW_MINIMIZE); return 0; }
-                if (h.kind == 32) { ShowWindow(hwnd_, SW_HIDE); return 0; }
                 if (h.kind == 8)  { DestroyWindow(hwnd_); return 0; }
                 if (h.kind == 11) { about_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 35) { log_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
@@ -1197,41 +1071,14 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 34) { reboot_banner_visible_.store(false); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 33) { restart_pc_now(); return 0; }
                 if (h.kind == 45) { toast_text_.clear(); request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 30) {
-                    bool nv = !engine_.game_booster_enabled();
-                    engine_.set_game_booster(nv);
-                    show_toast(nv ? L"Game Booster enabled (watches competitive games)" : L"Game Booster disabled", nv ? 1 : 0);
-                    return 0;
-                }
-                if (h.kind == 31) {
-                    bool nv = !engine_.auto_purge_enabled();
-                    engine_.set_auto_purge(nv);
-                    show_toast(nv ? L"Auto-Purge Standby RAM enabled (<2 GB free)" : L"Auto-Purge Standby RAM disabled", nv ? 1 : 0);
-                    return 0;
-                }
                 if (h.kind == 1)  { switch_main_nav(h.param); return 0; }
                 if (h.kind == 48) { switch_main_nav(kNavProfiles); return 0; }
                 if (h.kind == 39) { switch_sub_tab(h.param); return 0; }
-                if (h.kind == 49) { custom_exe_focused_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 51) {
-                    if (h.param == 0) custom_new_high_prio_ = !custom_new_high_prio_;
-                    else if (h.param == 1) custom_new_purge_ = !custom_new_purge_;
-                    else if (h.param == 2) custom_new_throttle_ = !custom_new_throttle_;
-                    InvalidateRect(hwnd_, nullptr, FALSE);
-                    return 0;
-                }
                 if (h.kind == 55) {
                     accent_preset_ = std::clamp(h.param, 0, 3);
                     theme::apply_accent_preset(accent_preset_);
                     save_ui_settings();
                     show_toast(std::wstring(L"Accent color set to ") + theme::accent_preset_name(accent_preset_), 1);
-                    InvalidateRect(hwnd_, nullptr, FALSE);
-                    return 0;
-                }
-                if (h.kind == 56) {
-                    bool nv = !engine_.idle_maint_enabled();
-                    engine_.set_idle_maint(nv);
-                    show_toast(nv ? L"Idle Maintenance enabled (5m+ idle standby & temp cleanup)" : L"Idle Maintenance disabled", nv ? 1 : 0);
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
@@ -1280,8 +1127,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         auto r = engine_.revert_category(cat);
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
                     });
-                } else if (h.kind == 42) {
-                    run_async(L"Purging standby RAM...", [this] { engine_.quick_standby_purge(); });
+
                 } else if (h.kind == 10) {
                     bool avail = false;
                     {
@@ -1346,29 +1192,6 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Refreshing live system health...", [this] {
                         engine_.refresh_health();
                     }, false, -1);
-
-                } else if (h.kind == 50) {
-                    std::wstring chosen = pick_game_exe_file();
-                    if (!chosen.empty()) {
-                        custom_exe_input_ = logic::normalize_game_exe_name(chosen);
-                        custom_exe_focused_ = true;
-                        InvalidateRect(hwnd_, nullptr, FALSE);
-                    }
-
-                } else if (h.kind == 52) {
-                    logic::CustomGameProfile cp{custom_exe_input_, custom_new_high_prio_, custom_new_purge_, custom_new_throttle_};
-                    auto r = engine_.add_custom_game_profile(cp);
-                    if (r.ok) { custom_exe_input_.clear(); custom_exe_focused_ = false; }
-                    show_toast(r.message, r.ok ? 1 : 3);
-                } else if (h.kind == 53) {
-                    auto r = engine_.remove_custom_game_profile(static_cast<size_t>(h.param));
-                    show_toast(r.message, r.ok ? 1 : 3);
-                } else if (h.kind == 54) {
-                    size_t pidx = static_cast<size_t>(h.param / 4);
-                    int flag = h.param % 4;
-                    auto r = engine_.toggle_custom_game_profile_flag(pidx, flag);
-                    show_toast(r.message, r.ok ? 1 : 3);
-
 
                 } else if (h.kind == 57) {
                     run_async(L"Cleaning GPU shader caches & crash dumps...", [this] {
@@ -1457,7 +1280,6 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             closing_.store(true);
             anim_running_ = false;
             KillTimer(hwnd_, kHealthTimerId);
-            remove_tray_icon();
             PostQuitMessage(0);
             return 0;
     }

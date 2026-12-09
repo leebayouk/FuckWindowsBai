@@ -8,7 +8,6 @@
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <dwrite.h>
-#include <shellapi.h>
 #include <atomic>
 #include <functional>
 #include <mutex>
@@ -38,15 +37,12 @@ private:
         // 22=filter_pill, 23=search_box, 24=clear_search,
         // 25=appx_remove, 26=appx_refresh,
         // 27=task_disable, 28=task_enable, 29=task_refresh,
-        // 30=toggle_booster, 31=toggle_autopurge, 32=hide_to_tray,
         // 33=reboot_now, 34=reboot_dismiss, 35=open_log_modal, 36=open_whats_new,
         // 37=modal_apply_tweak, 38=modal_revert_tweak,
-        // 39=sub_tab, 40=apply_category, 41=revert_category, 42=quick_purge_ram,
+        // 39=sub_tab, 40=apply_category, 41=revert_category,
         // 43=troubleshoot_run, 44=open_rstrui, 45=dismiss_toast, 46=reapply_drifted,
         // 47=refresh_health, 48=drift_pill,
-        // 49=custom_exe_input, 50=custom_exe_browse, 51=custom_new_flag,
-        // 52=custom_profile_add, 53=custom_profile_remove, 54=custom_profile_toggle_flag,
-        // 55=accent_preset, 56=toggle_idle_maint, 57=clean_shader_cache,
+        // 55=accent_preset, 57=clean_shader_cache,
         // 58=ping_preset, 59=ping_host_input, 60=ping_run_custom,
         // 61=proc_refresh, 62=proc_lower_prio, 63=proc_kill
         int param = 0;
@@ -77,11 +73,7 @@ private:
     void trigger_update_check(bool silent);
     void trigger_update_install();
 
-    void setup_tray_icon();
-    void remove_tray_icon();
-    void show_tray_menu();
     std::wstring pick_profile_file(bool save_dialog);
-    std::wstring pick_game_exe_file();
     void restart_pc_now();
     void check_first_run_whats_new();
     void load_ui_settings();
@@ -101,25 +93,15 @@ private:
     OptimizerEngine& engine_;
     HINSTANCE inst_ = nullptr;
     HWND hwnd_ = nullptr;
-    HICON tray_hicon_ = nullptr;
-    NOTIFYICONDATAW nid_{};
-    bool tray_added_ = false;
 
     UINT dpi_ = 96;
     int selected_nav_ = 0;    // 0=Performance, 1=Debloat, 2=Live Tools, 3=Profiles & Backups
     int perf_sub_ = 0;        // 0=CPU & Kernel, 1=GPU & Input, 2=Network, 3=Memory & Storage
     int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates, 3=Daily Apps
-    int tools_sub_ = 0;       // 0=Startup, 1=AppX, 2=Tasks, 3=Repairs, 4=Profiles, 5=Monitor
+    int tools_sub_ = 0;       // 0=Startup, 1=AppX, 2=Tasks, 3=Repairs, 4=Monitor
     int filter_mode_ = 0;     // 0=All, 1=Changed, 2=Default, 3=Reboot, 4=Optional
     std::wstring search_query_;
     bool search_focused_ = false;
-
-    // Custom Per-Game Auto-Profile inline form state
-    std::wstring custom_exe_input_;
-    bool custom_exe_focused_ = false;
-    bool custom_new_high_prio_ = false;
-    bool custom_new_purge_ = true;
-    bool custom_new_throttle_ = true;
 
     // Accent color preset & Live Ping Monitor inline input state
     int accent_preset_ = 0;
@@ -171,8 +153,6 @@ private:
     float sub_underline_r_ = -1.0f;
     float target_sub_l_ = -1.0f;
     float target_sub_r_ = -1.0f;
-    float booster_thumb_ = 0.0f;
-    float autopurge_thumb_ = 0.0f;
     float smooth_safe_ratio_ = -1.0f;
     float target_safe_ratio_ = 0.0f;
     float modal_anim_ = 0.0f;

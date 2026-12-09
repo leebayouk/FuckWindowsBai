@@ -9,16 +9,9 @@ namespace maxopt::ui_detail {
 
 inline constexpr UINT WM_APP_REFRESH = WM_APP + 1;
 inline constexpr UINT WM_APP_EXIT_FOR_UPDATE = WM_APP + 2;
-inline constexpr UINT WM_APP_TRAY = WM_APP + 3;
 
 inline constexpr UINT_PTR kHealthTimerId = 2;
 inline constexpr UINT kHealthIntervalMs = 2000;
-
-inline constexpr UINT kTrayCmdOpen = 3001;
-inline constexpr UINT kTrayCmdPurge = 3002;
-inline constexpr UINT kTrayCmdBooster = 3003;
-inline constexpr UINT kTrayCmdAutoPurge = 3004;
-inline constexpr UINT kTrayCmdExit = 3005;
 
 inline constexpr DWORD kDwmUseImmersiveDarkMode = 20;
 inline constexpr DWORD kDwmWindowCornerPreference = 33;
@@ -58,12 +51,11 @@ inline constexpr const wchar_t* kDebloatSubLabels[4] = {
     L"Daily Apps"
 };
 
-inline constexpr const wchar_t* kToolsSubLabels[6] = {
+inline constexpr const wchar_t* kToolsSubLabels[5] = {
     L"Startup",
     L"AppX",
     L"Tasks",
     L"Repairs",
-    L"Profiles",
     L"Monitor"
 };
 

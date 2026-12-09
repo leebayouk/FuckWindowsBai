@@ -144,8 +144,6 @@ void MainWindow::render() {
     right_x -= 38.0f;
     draw_btn({right_x - 32, 12, right_x, 42}, L"_", theme::kCard, theme::kMuted, 7, 0);
     right_x -= 38.0f;
-    draw_btn({right_x - 48, 12, right_x, 42}, L"Tray", theme::kCard, theme::kMuted, 32, 0);
-    right_x -= 56.0f;
 
     std::wstring upd_label = uinfo.available ? (L"Update " + uinfo.latest_version) : L"Check Update";
     draw_btn({right_x - 112, 12, right_x, 42}, upd_label,
@@ -251,33 +249,13 @@ void MainWindow::render() {
         rt_->FillRoundedRectangle(D2D1::RoundedRect({12.0f, iy, 15.5f, iy + 26.0f}, 1.5f, 1.5f), brush_.ptr);
     }
 
-    // Sidebar Bottom Quick Controls (Toggle Switches + Export/Import Profile)
-    const float rail_bot_top = sz.height - kFooterH - 118.0f;
+    // Sidebar Bottom Quick Controls (Export/Import Profile)
+    const float rail_bot_top = sz.height - kFooterH - 52.0f;
     if (rail_bot_top > nav_y + 12.0f) {
         brush_->SetColor(theme::kBorder);
         rt_->DrawLine({14.0f, rail_bot_top}, {kRailW - 14.0f, rail_bot_top}, brush_.ptr, 1.0f);
 
-        auto draw_rail_toggle = [&](float y, const wchar_t* label, bool is_on, float thumb_t, int kind) {
-            D2D1_RECT_F row{12.0f, y, kRailW - 12.0f, y + 30.0f};
-            bool hot = !modal_open && pt_in_rect(mouse_dip_, row);
-            if (hot) fill_rrect(row, 6.0f, theme::kCard);
-            draw_text(std::wstring(label) + (is_on ? L": ON" : L": OFF"), font_small_.ptr,
-                      {row.left + 8.0f, row.top + 6.0f, row.right - 46.0f, row.bottom - 4.0f},
-                      is_on ? theme::kGreen : theme::kMuted);
-            D2D1_RECT_F sw{row.right - 40.0f, row.top + 6.0f, row.right - 6.0f, row.top + 24.0f};
-            fill_rrect(sw, 9.0f, is_on ? theme::kGreen : theme::kBtnPrimary);
-            draw_rrect(sw, 9.0f, is_on ? theme::kGreen : theme::kBorderStrong);
-            float cx = (sw.left + 9.0f) + ((sw.right - 9.0f) - (sw.left + 9.0f)) * std::clamp(thumb_t, 0.0f, 1.0f);
-            float cy = (sw.top + sw.bottom) * 0.5f;
-            brush_->SetColor(theme::kText);
-            rt_->FillEllipse(D2D1::Ellipse({cx, cy}, 6.0f, 6.0f), brush_.ptr);
-            hits_.push_back({row, kind, 0});
-        };
-
-        draw_rail_toggle(rail_bot_top + 8.0f,  L"Game Booster",   engine_.game_booster_enabled(), booster_thumb_,   30);
-        draw_rail_toggle(rail_bot_top + 40.0f, L"Auto-Purge RAM", engine_.auto_purge_enabled(),   autopurge_thumb_, 31);
-
-        float py = rail_bot_top + 78.0f;
+        float py = rail_bot_top + 12.0f;
         float half_w = (kRailW - 30.0f) * 0.5f;
         draw_btn({12.0f, py, 12.0f + half_w, py + 28.0f}, L"Export Profile", theme::kCard, theme::kSubtleText, 20, 0);
         draw_btn({18.0f + half_w, py, kRailW - 12.0f, py + 28.0f}, L"Import Profile", theme::kCard, theme::kSubtleText, 21, 0);
@@ -520,40 +498,6 @@ void MainWindow::render() {
     }
     // ==================== 2. LIVE TOOLS (Background Guard + Startup, AppX, Tasks, Troubleshooter) ====================
     else if (selected_nav_ == kNavTools) {
-        // Categorized Live Background Guard + Per-Game Auto-Profiles strip
-        float gy = kTitleH + content_y - snapped_scroll_y;
-        D2D1_RECT_F guard_rc{card_l, gy, card_r, gy + 64.0f};
-        if (guard_rc.bottom >= kTitleH && guard_rc.top <= sz.height - bottom_bar_h) {
-            fill_rrect(guard_rc, 8.0f, theme::kCard);
-            draw_rrect(guard_rc, 8.0f, theme::kBorder);
-            draw_text(L"Live Background Guard & Per-Game Auto-Profiles", font_body_.ptr,
-                      {guard_rc.left + 14, guard_rc.top + 8, guard_rc.right - 498, guard_rc.top + 30}, theme::kText);
-            std::wstring bprof = engine_.active_booster_profile();
-            bool boosted = !engine_.active_boosted_game().empty();
-            draw_text(bprof, font_small_.ptr,
-                      {guard_rc.left + 14, guard_rc.top + 34, guard_rc.right - 498, guard_rc.bottom - 6},
-                      boosted ? theme::kGreen : theme::kMuted);
-            bool b_on = engine_.game_booster_enabled();
-            bool ap_on = engine_.auto_purge_enabled();
-            bool im_on = engine_.idle_maint_enabled();
-            float bx = guard_rc.right - 492.0f;
-            draw_btn({bx, guard_rc.top + 16, bx + 118, guard_rc.bottom - 16},
-                     b_on ? L"Booster: ON" : L"Booster: OFF",
-                     b_on ? theme::kGreenBg : theme::kBg, b_on ? theme::kGreen : theme::kMuted, 30, 0, true);
-            bx += 124.0f;
-            draw_btn({bx, guard_rc.top + 16, bx + 124, guard_rc.bottom - 16},
-                     ap_on ? L"Auto-Purge: ON" : L"Auto-Purge: OFF",
-                     ap_on ? theme::kGreenBg : theme::kBg, ap_on ? theme::kGreen : theme::kMuted, 31, 0, true);
-            bx += 130.0f;
-            draw_btn({bx, guard_rc.top + 16, bx + 120, guard_rc.bottom - 16},
-                     im_on ? L"Idle Maint: ON" : L"Idle Maint: OFF",
-                     im_on ? theme::kGreenBg : theme::kBg, im_on ? theme::kGreen : theme::kMuted, 56, 0, true);
-            bx += 126.0f;
-            draw_btn({bx, guard_rc.top + 16, guard_rc.right - 12, guard_rc.bottom - 16},
-                     L"Purge Now", theme::kCard, theme::kText, 42, 0, true);
-        }
-        content_y += 72.0f;
-
         // Live System Health & Latency Readout strip
         float ly = kTitleH + content_y - snapped_scroll_y;
         D2D1_RECT_F hlth_rc{card_l, ly, card_r, ly + 42.0f};
@@ -567,24 +511,22 @@ void MainWindow::render() {
         }
         content_y += 52.0f;
 
-        auto custom_profiles = engine_.snapshot_custom_game_profiles();
         float ty = kTitleH + content_y - snapped_scroll_y;
         if (ty + 40.0f >= kTitleH && ty <= sz.height - bottom_bar_h) {
             float avail_w = card_r - card_l;
-            float sw = std::clamp((avail_w - 5.0f * 5.0f) / 6.0f, 108.0f, 140.0f);
+            float sw = std::clamp((avail_w - 4.0f * 6.0f) / 5.0f, 118.0f, 160.0f);
             float tx = card_l;
-            for (int s = 0; s < 6; ++s) {
+            for (int s = 0; s < 5; ++s) {
                 std::wstring slbl = kToolsSubLabels[s];
                 if (s == 0) slbl += L" (" + std::to_wstring(startup_items.size()) + L")";
                 else if (s == 1 && !appx_items.empty()) slbl += L" (" + std::to_wstring(appx_items.size()) + L")";
                 else if (s == 2 && !task_items.empty()) slbl += L" (" + std::to_wstring(task_items.size()) + L")";
                 else if (s == 3) slbl += L" (" + std::to_wstring(repair_items.size()) + L")";
-                else if (s == 4) slbl += L" (" + std::to_wstring(custom_profiles.size()) + L")";
                 bool sel = (tools_sub_ == s);
                 draw_btn({tx, ty, tx + sw, ty + 34.0f}, slbl,
                          sel ? (s == 3 ? theme::kAmberBg : theme::kBtnPrimary) : theme::kCard,
                          sel ? (s == 3 ? theme::kAmber : theme::kText) : theme::kMuted, 39, s, true);
-                tx += sw + 5.0f;
+                tx += sw + 6.0f;
             }
         }
         content_y += 46.0f;
@@ -767,95 +709,6 @@ void MainWindow::render() {
                 content_y += rcard_h + 10.0f;
             }
         } else if (tools_sub_ == 4) {
-            float by = kTitleH + content_y - snapped_scroll_y;
-            D2D1_RECT_F banner{card_l, by, card_r, by + 130.0f};
-            if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
-                fill_rrect(banner, 10.0f, theme::kCard);
-                draw_rrect(banner, 10.0f, theme::kBorder);
-                draw_text(L"Add Custom Per-Game Auto-Profile", font_title_.ptr,
-                          {banner.left + 16, banner.top + 8, banner.right - 16, banner.top + 32}, theme::kText);
-
-                // Row 1: executable input box + Browse + Add Profile
-                D2D1_RECT_F ibox{banner.left + 16, banner.top + 36, banner.right - 228, banner.top + 66};
-                fill_rrect(ibox, 6.0f, theme::kBg);
-                draw_rrect(ibox, 6.0f, custom_exe_focused_ ? theme::kGreen : theme::kBorderStrong);
-                std::wstring itxt = custom_exe_input_.empty()
-                    ? (custom_exe_focused_ ? L"|" : L"Type game .exe (e.g. eldenring.exe)...")
-                    : (custom_exe_input_ + (custom_exe_focused_ ? L"|" : L""));
-                draw_text(itxt, font_small_.ptr, {ibox.left + 9, ibox.top + 6, ibox.right - 8, ibox.bottom - 4},
-                          custom_exe_input_.empty() ? theme::kMuted : theme::kText);
-                auto clipped_ib = logic::clip_rect_vertical({ibox.left, ibox.top, ibox.right, ibox.bottom}, kTitleH + 1.0f, sz.height - bottom_bar_h - 1.0f);
-                if (clipped_ib) {
-                    D2D1_RECT_F ib_hit{clipped_ib->left, clipped_ib->top, clipped_ib->right, clipped_ib->bottom};
-                    hits_.push_back({ib_hit, 49, 0});
-                }
-
-                draw_btn({banner.right - 220, banner.top + 36, banner.right - 126, banner.top + 66},
-                         L"Browse...", theme::kBtnPrimary, theme::kText, 50, 0, true);
-                draw_btn({banner.right - 118, banner.top + 36, banner.right - 14, banner.top + 66},
-                         L"+ Add Profile", theme::kGreenBg, theme::kGreen, 52, 0, true);
-
-                // Row 2: rule toggles cleanly separated from row 1
-                float fx = banner.left + 16;
-                draw_btn({fx, banner.top + 74, fx + 104, banner.top + 100},
-                         custom_new_high_prio_ ? L"High Prio: ON" : L"High Prio: OFF",
-                         custom_new_high_prio_ ? theme::kGreenBg : theme::kBg,
-                         custom_new_high_prio_ ? theme::kGreen : theme::kMuted, 51, 0, true);
-                fx += 112;
-                draw_btn({fx, banner.top + 74, fx + 108, banner.top + 100},
-                         custom_new_purge_ ? L"Purge RAM: ON" : L"Purge RAM: OFF",
-                         custom_new_purge_ ? theme::kGreenBg : theme::kBg,
-                         custom_new_purge_ ? theme::kGreen : theme::kMuted, 51, 1, true);
-                fx += 116;
-                draw_btn({fx, banner.top + 74, fx + 114, banner.top + 100},
-                         custom_new_throttle_ ? L"BG Throttle: ON" : L"BG Throttle: OFF",
-                         custom_new_throttle_ ? theme::kGreenBg : theme::kBg,
-                         custom_new_throttle_ ? theme::kGreen : theme::kMuted, 51, 2, true);
-
-                draw_text(L"Saved to %ProgramData%\\FuckWindowsBai\\game_profiles.json. Avoid High Priority on kernel anti-cheat games (Vanguard/EAC).",
-                          font_small_.ptr, {banner.left + 16, banner.top + 105, banner.right - 16, banner.bottom - 4}, theme::kMuted);
-            }
-            content_y += 140.0f;
-
-            if (custom_profiles.empty()) {
-                float ey = kTitleH + content_y - snapped_scroll_y;
-                if (ey + 28.0f >= kTitleH && ey <= sz.height - bottom_bar_h) {
-                    draw_text(L"No custom game profiles added yet. Built-in profiles (VALORANT, CS2, Geometry Dash, Apex, Fortnite, etc.) remain active automatically.",
-                              font_small_.ptr, {card_l + 4, ey, card_r, ey + 28.0f}, theme::kMuted);
-                }
-                content_y += 34.0f;
-            } else {
-                for (size_t ci = 0; ci < custom_profiles.size(); ++ci) {
-                    const auto& cp = custom_profiles[ci];
-                    float cy = kTitleH + content_y - snapped_scroll_y;
-                    D2D1_RECT_F cr{card_l, cy, card_r, cy + 56.0f};
-                    if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
-                        fill_rrect(cr, 8.0f, theme::kCard);
-                        draw_rrect(cr, 8.0f, theme::kBorder);
-                        draw_text(cp.exe_name, font_title_.ptr, {cr.left + 16, cr.top + 6, cr.right - 410, cr.top + 30}, theme::kText);
-                        draw_text(logic::format_custom_profile_summary(cp.high_priority, cp.purge_standby, cp.throttle_bg),
-                                  font_small_.ptr, {cr.left + 16, cr.top + 30, cr.right - 410, cr.bottom - 6}, theme::kMuted);
-
-                        int base_param = static_cast<int>(ci) * 4;
-                        draw_btn({cr.right - 396, cr.top + 13, cr.right - 306, cr.top + 43},
-                                 cp.high_priority ? L"High Prio" : L"Normal Prio",
-                                 cp.high_priority ? theme::kGreenBg : theme::kBg,
-                                 cp.high_priority ? theme::kGreen : theme::kMuted, 54, base_param + 0, true);
-                        draw_btn({cr.right - 298, cr.top + 13, cr.right - 208, cr.top + 43},
-                                 cp.purge_standby ? L"Purge: ON" : L"Purge: OFF",
-                                 cp.purge_standby ? theme::kGreenBg : theme::kBg,
-                                 cp.purge_standby ? theme::kGreen : theme::kMuted, 54, base_param + 1, true);
-                        draw_btn({cr.right - 200, cr.top + 13, cr.right - 104, cr.top + 43},
-                                 cp.throttle_bg ? L"Throttle: ON" : L"Throttle: OFF",
-                                 cp.throttle_bg ? theme::kGreenBg : theme::kBg,
-                                 cp.throttle_bg ? theme::kGreen : theme::kMuted, 54, base_param + 2, true);
-                        draw_btn({cr.right - 96, cr.top + 13, cr.right - 14, cr.top + 43},
-                                 L"Remove", theme::kRedBg, theme::kRed, 53, static_cast<int>(ci), true);
-                    }
-                    content_y += 64.0f;
-                }
-            }
-        } else if (tools_sub_ == 5) {
             // 1. GPU Shader Cache & Crash-Dump Cleaner card
             float sy = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F sc_rc{card_l, sy, card_r, sy + 76.0f};

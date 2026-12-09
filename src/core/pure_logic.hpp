@@ -417,29 +417,6 @@ inline bool is_protected_appx_package(std::wstring_view name) {
     return false;
 }
 
-inline bool is_competitive_game_exe(std::wstring_view exe) {
-    static constexpr std::wstring_view kGames[] = {
-        L"VALORANT-Win64-Shipping.exe", L"cs2.exe", L"GeometryDash.exe",
-        L"FortniteClient-Win64-Shipping.exe", L"r5apex.exe", L"Overwatch.exe"
-    };
-    for (auto g : kGames) {
-        if (iequals_wide(exe, g)) return true;
-    }
-    return false;
-}
-
-inline bool is_throttlable_bg_exe(std::wstring_view exe) {
-    static constexpr std::wstring_view kBg[] = {
-        L"chrome.exe", L"msedge.exe", L"opera.exe", L"firefox.exe",
-        L"Discord.exe", L"Spotify.exe", L"steamwebhelper.exe",
-        L"OneDrive.exe", L"ms-teams.exe", L"Teams.exe", L"EpicGamesLauncher.exe"
-    };
-    for (auto b : kBg) {
-        if (iequals_wide(exe, b)) return true;
-    }
-    return false;
-}
-
 // filter_mode: 0=All, 1=Applied, 2=Default/Partial, 3=RebootNeeded, 4=Optional
 // state_code: 0=Default, 1=Applied, 2=Partial, 3=RebootNeeded, 4=Error
 inline bool matches_tweak_filter(
@@ -686,7 +663,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
             switch (param) {
                 case 0: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations (Ctrl+1).";
                 case 1: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Ctrl+2).";
-                case 2: return L"Live Tools: Game Booster, Auto-Purge RAM, Startup Manager, AppX Browser, Task Manager & Troubleshooter (Ctrl+3).";
+                case 2: return L"Tools: Startup Manager, AppX Browser, Task Manager, Troubleshooter & System Monitor (Ctrl+3).";
                 case 3: return L"Profiles & Backups: Safe Gaming Preset, Restore Points, JSON Profiles, Hardware Status & Session Log (Ctrl+4).";
                 default: return {};
             }
@@ -701,9 +678,6 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 20: return L"Export your currently applied tweaks to a portable .json profile file.";
         case 21: return L"Import a saved .json profile and apply its tweaks in one click.";
         case 23: return L"Search across all tweaks in every category (shortcut: Ctrl+F, press Esc to clear).";
-        case 30: return L"Game Booster: Watches for competitive games, purges standby RAM on launch, and lowers background app priority.";
-        case 31: return L"Auto-Purge RAM: Automatically flushes the standby memory list whenever free RAM drops below 2 GB.";
-        case 32: return L"Minimize FuckWindowsBai to the Windows system tray (right-click tray icon for quick actions).";
         case 35: return L"Open the persistent timestamped session log (%ProgramData%\\FuckWindowsBai\\logs\\session.log).";
         case 36: return L"View the 3 most recent FuckWindowsBai updates and changelog highlights.";
         case 39: // Sub-tabs
@@ -729,29 +703,20 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
                     case 3: return L"14 one-click repairs for VALORANT VAN-81, Snip & Sketch, Discord clips, GPU/MPO, USB, Defender, Network, Audio & SFC.";
-                    case 4: return L"Add custom game executables with per-game priority, standby purge, and background throttle rules.";
-                    case 5: return L"GPU shader cache & crash-dump cleaner, live ping & jitter monitor, and top background RAM inspector.";
+                    case 4: return L"GPU shader cache & crash-dump cleaner, live ping & jitter monitor, and top background RAM inspector.";
                     default: return {};
                 }
             }
             return {};
         case 40: return L"Applies all recommended safe tweaks in this sub-tab (skips Optional/Advanced tweaks).";
         case 41: return L"Reverts all tweaks in this sub-tab back to your snapshot or Windows defaults.";
-        case 42: return L"Immediately flushes stale cached pages from the Windows Standby RAM list into Free RAM.";
         case 43: return L"Runs this targeted one-click repair command and refreshes system tweak states.";
         case 44: return L"Opens Windows System Restore (rstrui.exe) so you can roll back to any saved Restore Point.";
         case 45: return L"Click to dismiss notification.";
         case 46: return L"Re-applies tweaks that Windows Update or system resets silently reverted from your baseline.";
         case 47: return L"Refreshes live timer resolution, free RAM, active power plan, and process count.";
         case 48: return L"Windows Update or system reset reverted applied tweak(s). Click to review and re-apply in Profiles & Backups.";
-        case 49: return L"Type a game executable name (for example: eldenring.exe) or use Browse.";
-        case 50: return L"Pick a game .exe file from your PC to add a custom auto-profile.";
-        case 51: return L"Toggle this rule for the new custom game profile.";
-        case 52: return L"Save this custom per-game auto-profile to disk.";
-        case 53: return L"Remove this custom per-game auto-profile.";
-        case 54: return L"Toggle this rule on the saved custom game profile.";
         case 55: return L"Switch the Dark Slate accent color preset (saved automatically).";
-        case 56: return L"Quietly purges standby RAM and cleans stale temp files only when PC is idle for 5+ minutes (never mid-match).";
         case 57: return L"Wipes stale NVIDIA, AMD, and DirectX shader caches plus Windows crash dumps safely.";
         case 58: return L"Select this game server region preset and run a live ICMP ping & jitter test.";
         case 59: return L"Type a custom server IP or hostname (for example: 1.1.1.1) to ping.";
@@ -913,38 +878,6 @@ inline std::wstring format_timer_ms(unsigned long hundred_ns) {
     return std::to_wstring(whole) + L"." + fstr + L" ms";
 }
 
-// 3. Per-Game Auto-Profiles (anti-cheat-safe defaults: never elevates Vanguard/EAC/Ricochet process handles)
-struct GameAutoProfile {
-    std::wstring_view exe_name;
-    std::wstring_view display_name;
-    bool high_priority;
-    bool purge_standby;
-    bool throttle_bg;
-    std::wstring_view summary;
-};
-
-inline std::optional<GameAutoProfile> lookup_game_auto_profile(std::wstring_view exe) {
-    static constexpr GameAutoProfile kProfiles[] = {
-        {L"VALORANT-Win64-Shipping.exe",      L"VALORANT",         false, true, true, L"Vanguard-Safe: Standby Purge + BG Throttle"},
-        {L"League of Legends.exe",            L"League of Legends",false, true, true, L"Vanguard-Safe: Standby Purge + BG Throttle"},
-        {L"cs2.exe",                          L"Counter-Strike 2", true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
-        {L"GeometryDash.exe",                 L"Geometry Dash",    true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
-        {L"FortniteClient-Win64-Shipping.exe",L"Fortnite",         false, true, true, L"EAC-Safe: Standby Purge + BG Throttle"},
-        {L"r5apex.exe",                       L"Apex Legends",     false, true, true, L"EAC-Safe: Standby Purge + BG Throttle"},
-        {L"Overwatch.exe",                    L"Overwatch 2",      true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
-        {L"dota2.exe",                        L"Dota 2",           true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
-        {L"RocketLeague.exe",                 L"Rocket League",    true,  true, true, L"High Priority + Standby Purge + BG Throttle"},
-        {L"cod.exe",                          L"Call of Duty",     false, true, true, L"Ricochet-Safe: Standby Purge + BG Throttle"}
-    };
-    for (const auto& p : kProfiles) {
-        if (iequals_wide(exe, p.exe_name)) return p;
-    }
-    if (is_competitive_game_exe(exe)) {
-        return GameAutoProfile{exe, exe, false, true, true, L"Standby Purge + BG Throttle"};
-    }
-    return std::nullopt;
-}
-
 // 4. Keyboard navigation helper: moves selection up (-1) or down (+1) through visible tweak indices
 inline int step_list_selection(const std::vector<int>& visible_ids, int current_id, int delta) {
     if (visible_ids.empty()) return -1;
@@ -972,129 +905,6 @@ inline float compute_scroll_from_thumb_y(float pointer_y, float drag_offset_y, f
     float ratio = std::clamp((pointer_y - drag_offset_y - track_top) / usable, 0.0f, 1.0f);
     return ratio * max_scroll;
 }
-
-// 6. Custom Per-Game Auto-Profiles (persisted JSON + normalization)
-struct CustomGameProfile {
-    std::wstring exe_name;
-    bool high_priority = false;
-    bool purge_standby = true;
-    bool throttle_bg = true;
-};
-
-inline std::wstring normalize_game_exe_name(std::wstring_view raw) {
-    size_t b = 0;
-    size_t e = raw.size();
-    while (b < e && (raw[b] == L' ' || raw[b] == L'\t' || raw[b] == L'"')) ++b;
-    while (e > b && (raw[e - 1] == L' ' || raw[e - 1] == L'\t' || raw[e - 1] == L'"')) --e;
-    if (b >= e) return {};
-    std::wstring_view trimmed = raw.substr(b, e - b);
-    size_t slash = trimmed.find_last_of(L"\\/");
-    if (slash != std::wstring_view::npos) {
-        trimmed = trimmed.substr(slash + 1);
-    }
-    if (trimmed.empty()) return {};
-    std::wstring out;
-    out.reserve(trimmed.size() + 4);
-    for (wchar_t ch : trimmed) {
-        if (ch < 32 || ch == L'<' || ch == L'>' || ch == L':' || ch == L'"' ||
-            ch == L'/' || ch == L'\\' || ch == L'|' || ch == L'?' || ch == L'*') {
-            return {};
-        }
-        out.push_back(ch);
-    }
-    if (out.size() < 4 || !iequals_wide(std::wstring_view(out).substr(out.size() - 4), L".exe")) {
-        out += L".exe";
-    }
-    return out;
-}
-
-inline std::wstring format_custom_profile_summary(bool high_prio, bool purge_standby, bool throttle_bg) {
-    std::wstring s;
-    auto add = [&](const wchar_t* part) {
-        if (!s.empty()) s += L" + ";
-        s += part;
-    };
-    if (high_prio) add(L"High Priority");
-    if (purge_standby) add(L"Standby Purge");
-    if (throttle_bg) add(L"BG Throttle");
-    return s.empty() ? L"Monitor Only" : s;
-}
-
-inline std::string serialize_custom_game_profiles_json(const std::vector<CustomGameProfile>& profiles) {
-    std::string out = "{\n  \"game_profiles\": [\n";
-    for (size_t i = 0; i < profiles.size(); ++i) {
-        const auto& p = profiles[i];
-        std::string exe_ascii;
-        exe_ascii.reserve(p.exe_name.size());
-        for (wchar_t ch : p.exe_name) {
-            if (ch >= 32 && ch < 127 && ch != L'"' && ch != L'\\') {
-                exe_ascii.push_back(static_cast<char>(ch));
-            }
-        }
-        out += "    {\"exe\": \"" + exe_ascii +
-               "\", \"high_priority\": " + (p.high_priority ? "true" : "false") +
-               ", \"purge_standby\": " + (p.purge_standby ? "true" : "false") +
-               ", \"throttle_bg\": " + (p.throttle_bg ? "true" : "false") + "}";
-        if (i + 1 < profiles.size()) out += ",";
-        out += "\n";
-    }
-    out += "  ]\n}\n";
-    return out;
-}
-
-inline std::vector<CustomGameProfile> parse_custom_game_profiles_json(std::string_view json) {
-    std::vector<CustomGameProfile> out;
-    size_t pos = json.find("\"game_profiles\"");
-    if (pos == std::string_view::npos) return out;
-    pos = json.find('[', pos);
-    if (pos == std::string_view::npos) return out;
-
-    while (pos < json.size()) {
-        size_t obj_start = json.find('{', pos);
-        if (obj_start == std::string_view::npos) break;
-        size_t obj_end = json.find('}', obj_start);
-        if (obj_end == std::string_view::npos) break;
-        std::string_view obj = json.substr(obj_start, obj_end - obj_start + 1);
-
-        auto read_str = [&](std::string_view key) -> std::string {
-            size_t k = obj.find(key);
-            if (k == std::string_view::npos) return {};
-            size_t colon = obj.find(':', k + key.size());
-            if (colon == std::string_view::npos) return {};
-            size_t q1 = obj.find('"', colon + 1);
-            if (q1 == std::string_view::npos) return {};
-            size_t q2 = obj.find('"', q1 + 1);
-            if (q2 == std::string_view::npos) return {};
-            return std::string(obj.substr(q1 + 1, q2 - q1 - 1));
-        };
-        auto read_bool = [&](std::string_view key, bool def_val) -> bool {
-            size_t k = obj.find(key);
-            if (k == std::string_view::npos) return def_val;
-            size_t colon = obj.find(':', k + key.size());
-            if (colon == std::string_view::npos) return def_val;
-            size_t v = colon + 1;
-            while (v < obj.size() && (obj[v] == ' ' || obj[v] == '\t')) ++v;
-            if (obj.substr(v, 4) == "true") return true;
-            if (obj.substr(v, 5) == "false") return false;
-            return def_val;
-        };
-
-        std::string exe_s = read_str("\"exe\"");
-        std::wstring exe_w(exe_s.begin(), exe_s.end());
-        exe_w = normalize_game_exe_name(exe_w);
-        if (!exe_w.empty()) {
-            CustomGameProfile cp;
-            cp.exe_name = std::move(exe_w);
-            cp.high_priority = read_bool("\"high_priority\"", false);
-            cp.purge_standby = read_bool("\"purge_standby\"", true);
-            cp.throttle_bg = read_bool("\"throttle_bg\"", true);
-            out.push_back(std::move(cp));
-        }
-        pos = obj_end + 1;
-    }
-    return out;
-}
-
 
 // 7. Hardware-Aware Smart Preset: skips tweaks that hurt battery laptops or 8 GB RAM systems
 inline bool should_skip_tweak_for_hardware(std::wstring_view tweak_id, bool on_battery, bool low_ram) {
