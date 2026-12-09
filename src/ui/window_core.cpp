@@ -281,18 +281,21 @@ void MainWindow::load_ui_settings() {
     std::ifstream in(ui_settings_file_path(), std::ios::binary);
     if (!in) {
         theme::apply_accent_preset(0);
+        auto_reapply_on_launch_ = false;
         return;
     }
     std::ostringstream ss;
     ss << in.rdbuf();
-    accent_preset_ = logic::parse_accent_preset_json(ss.str());
+    std::string raw = ss.str();
+    accent_preset_ = logic::parse_accent_preset_json(raw);
+    auto_reapply_on_launch_ = logic::parse_auto_reapply_json(raw);
     theme::apply_accent_preset(accent_preset_);
 }
 
 void MainWindow::save_ui_settings() const {
     std::ofstream out(ui_settings_file_path(), std::ios::binary | std::ios::trunc);
     if (!out) return;
-    out << logic::serialize_accent_preset_json(accent_preset_);
+    out << logic::serialize_ui_settings_json(accent_preset_, auto_reapply_on_launch_);
 }
 
 void MainWindow::check_first_run_whats_new() {
@@ -360,6 +363,11 @@ bool MainWindow::create(HINSTANCE inst) {
 
     run_async(L"Inspecting system state & checking updates...", [this] {
         engine_.inspect_all();
+        if (auto_reapply_on_launch_ && engine_.drifted_count() > 0) {
+            auto r = engine_.reapply_drifted();
+            if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+            pending_toast_on_done_.store(true);
+        }
         auto info = AutoUpdater::check_latest();
         {
             std::lock_guard lock(ui_mtx_);
@@ -555,7 +563,7 @@ void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn, bo
         std::lock_guard lock(ui_mtx_);
         busy_text_ = std::move(busy_label);
     }
-    pending_toast_on_done_ = show_toast_on_done;
+    pending_toast_on_done_.store(show_toast_on_done);
     pending_flash_idx_ = target_tweak_idx;
     active_tweak_idx_.store(target_tweak_idx);
     request_anim_frame();
@@ -1083,6 +1091,16 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
                 if (h.kind == 59) { ping_host_focused_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 65) {
+                    auto_reapply_on_launch_ = !auto_reapply_on_launch_;
+                    save_ui_settings();
+                    show_toast(auto_reapply_on_launch_
+                                   ? L"Auto-Reapply on Launch enabled (re-applies drifted tweaks on startup)"
+                                   : L"Auto-Reapply on Launch disabled",
+                               auto_reapply_on_launch_ ? 1 : 0);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
                 if (busy_.load()) return 0;
 
                 if (h.kind == 2) {
@@ -1229,6 +1247,12 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Ending background process...", [this, idx] {
                         engine_.kill_background_process(static_cast<size_t>(idx));
                     });
+                } else if (h.kind == 64) {
+                    bool next_state = !engine_.auto_reapply_logon_enabled();
+                    run_async(next_state ? L"Enabling Auto-Reapply logon task..." : L"Removing Auto-Reapply logon task...",
+                              [this, next_state] {
+                                  engine_.set_auto_reapply_logon(next_state);
+                              });
                 }
                 return 0;
             }
@@ -1254,8 +1278,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     pending_flash_idx_ = -1;
                     request_anim_frame();
                 }
-                if (pending_toast_on_done_) {
-                    pending_toast_on_done_ = false;
+                if (pending_toast_on_done_.exchange(false)) {
                     std::wstring toast_msg = engine_.last_log();
                     show_toast(toast_msg, logic::classify_toast_kind(toast_msg));
                 }

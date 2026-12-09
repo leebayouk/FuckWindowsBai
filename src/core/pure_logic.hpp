@@ -724,6 +724,8 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 61: return L"Rescan top non-system background processes sorted by RAM usage.";
         case 62: return L"Lower this background process priority to Below Normal.";
         case 63: return L"Terminate this non-system background process immediately.";
+        case 64: return L"Registers a one-shot Windows logon task (30s delay, Highest privileges) that silently re-applies drifted tweaks and exits immediately.";
+        case 65: return L"Automatically re-applies any tweaks Windows reset whenever you open FuckWindowsBai.";
         default: return {};
     }
 }
@@ -998,6 +1000,49 @@ inline int parse_accent_preset_json(std::string_view json) {
     while (v < json.size() && (json[v] == ' ' || json[v] == '\t')) ++v;
     if (v >= json.size() || json[v] < '0' || json[v] > '9') return 0;
     return std::clamp(static_cast<int>(json[v] - '0'), 0, 3);
+}
+
+
+// 11. CLI flag parser (case-insensitive token match for headless --reapply-drifted mode)
+inline bool has_cli_flag(std::wstring_view cmd_line, std::wstring_view flag) {
+    if (cmd_line.empty() || flag.empty()) return false;
+    size_t i = 0;
+    const size_t n = cmd_line.size();
+    while (i < n) {
+        while (i < n && (cmd_line[i] == L' ' || cmd_line[i] == L'\t')) ++i;
+        if (i >= n) break;
+        size_t start = i;
+        if (cmd_line[i] == L'"') {
+            ++start;
+            ++i;
+            while (i < n && cmd_line[i] != L'"') ++i;
+            std::wstring_view tok = cmd_line.substr(start, i - start);
+            if (iequals_wide(tok, flag)) return true;
+            if (i < n && cmd_line[i] == L'"') ++i;
+        } else {
+            while (i < n && cmd_line[i] != L' ' && cmd_line[i] != L'\t') ++i;
+            std::wstring_view tok = cmd_line.substr(start, i - start);
+            if (iequals_wide(tok, flag)) return true;
+        }
+    }
+    return false;
+}
+
+// 12. UI settings JSON (accent_preset + auto_reapply_on_launch)
+inline std::string serialize_ui_settings_json(int preset_idx, bool auto_reapply_on_launch) {
+    int clamped = std::clamp(preset_idx, 0, 3);
+    return "{\n  \"accent_preset\": " + std::to_string(clamped) +
+           ",\n  \"auto_reapply_on_launch\": " + (auto_reapply_on_launch ? "true" : "false") + "\n}\n";
+}
+
+inline bool parse_auto_reapply_json(std::string_view json) {
+    size_t k = json.find("\"auto_reapply_on_launch\"");
+    if (k == std::string_view::npos) return false;
+    size_t colon = json.find(':', k);
+    if (colon == std::string_view::npos) return false;
+    size_t v = colon + 1;
+    while (v < json.size() && (json[v] == ' ' || json[v] == '\t')) ++v;
+    return json.substr(v, 4) == "true";
 }
 
 } // namespace maxopt::logic

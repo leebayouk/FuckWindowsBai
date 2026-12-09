@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v2.9.0");
-    CHECK(notes[2].version == L"v2.7.0");
+    CHECK(notes[0].version == L"v2.9.1");
+    CHECK(notes[2].version == L"v2.8.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -408,9 +408,23 @@ int main() {
 
     CHECK(is_newer_version(L"2.7.0", L"v2.8.0"));
     CHECK(is_newer_version(L"2.8.0", L"v2.9.0"));
+    CHECK(is_newer_version(L"2.9.0", L"v2.9.1"));
+
+    // Headless --reapply-drifted CLI flag parser & UI settings auto-reapply round-trip
+    CHECK(has_cli_flag(L"--reapply-drifted", L"--reapply-drifted"));
+    CHECK(has_cli_flag(L"  --REAPPLY-DRIFTED  ", L"--reapply-drifted"));
+    CHECK(has_cli_flag(L"\"--reapply-drifted\" --other", L"--reapply-drifted"));
+    CHECK(!has_cli_flag(L"--reapply-drifted-extra", L"--reapply-drifted"));
+    CHECK(!has_cli_flag(L"", L"--reapply-drifted"));
+
+    std::string ui_json_on = serialize_ui_settings_json(2, true);
+    CHECK(parse_accent_preset_json(ui_json_on) == 2 && parse_auto_reapply_json(ui_json_on));
+    std::string ui_json_off = serialize_ui_settings_json(1, false);
+    CHECK(parse_accent_preset_json(ui_json_off) == 1 && !parse_auto_reapply_json(ui_json_off));
+    CHECK(!tooltip_for_hit(64, 0, 3).empty() && !tooltip_for_hit(65, 0, 3).empty());
 
     if (g_failed == 0) {
-        std::cout << "[PASS] All 233 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 242 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

@@ -18,6 +18,9 @@ public:
     std::vector<ScheduledTaskItem> items() const { return items_; }
     bool set_enabled(size_t index, bool enable, std::wstring& msg_out);
 
+    static bool is_auto_reapply_task_enabled();
+    static bool set_auto_reapply_task(bool enable, const std::wstring& exe_path, std::wstring& msg_out);
+
 private:
     std::vector<ScheduledTaskItem> items_;
 };

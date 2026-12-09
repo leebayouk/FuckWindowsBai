@@ -889,10 +889,19 @@ void MainWindow::render() {
             drift_sub.c_str(),
             drift_cnt > 0 ? theme::kAmber : theme::kGreen,
             [&](D2D1_RECT_F cr) {
+                bool logon_on = engine_.auto_reapply_logon_enabled();
                 draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 196, cr.bottom - 8},
                          drift_cnt > 0 ? (L"Re-Apply Drifted (" + std::to_wstring(drift_cnt) + L")") : L"No Drift Detected",
                          drift_cnt > 0 ? theme::kAmberBg : theme::kGreenBg,
                          drift_cnt > 0 ? theme::kAmber : theme::kGreen, 46, 0, true);
+                draw_btn({cr.left + 204, cr.bottom - 38, cr.left + 424, cr.bottom - 8},
+                         logon_on ? L"Auto-Reapply at Logon: ON" : L"Auto-Reapply at Logon: OFF",
+                         logon_on ? theme::kGreenBg : theme::kBg,
+                         logon_on ? theme::kGreen : theme::kMuted, 64, 0, true);
+                draw_btn({cr.left + 432, cr.bottom - 38, cr.left + 656, cr.bottom - 8},
+                         auto_reapply_on_launch_ ? L"Auto-Reapply on Launch: ON" : L"Auto-Reapply on Launch: OFF",
+                         auto_reapply_on_launch_ ? theme::kGreenBg : theme::kBg,
+                         auto_reapply_on_launch_ ? theme::kGreen : theme::kMuted, 65, 0, true);
             }, 106.0f);
 
         draw_section_card(

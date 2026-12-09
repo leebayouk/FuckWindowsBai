@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v2.9.1",
+            L"Automatic Drift Recovery (One-Shot Logon Task & Launch Auto-Reapply)",
+            {
+                L"Added headless --reapply-drifted mode and an optional Auto-Reapply at Logon scheduled task (30s delay, Highest privileges) that silently restores any tweaks Windows Update reset and exits immediately.",
+                L"Added an Auto-Reapply on Launch toggle in Profiles & Backups (persisted in ui_settings.json) to automatically restore drifted baseline tweaks when opening the app.",
+                L"Updated JSON profile import to record imported tweak IDs into applied_baseline.json so imported setups are also protected against Windows resets."
+            }
+        },
+        {
             L"v2.9.0",
             L"Pure One-Time-Run Optimizer (Zero Background Residency)",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Added Tools -> Monitor with GPU Shader Cache & Crash-Dump Cleaner, 4-sample ICMP Live Ping & Jitter Monitor, and Top Background RAM Inspector.",
                 L"Added Hardware-Aware Smart Preset (detects battery laptops, 8 GB RAM, and SSD/NVMe) to protect battery life and 8 GB systems.",
                 L"Added 4 Dark Slate Accent Color Presets (Emerald, Steel Blue, Amber, Monochrome) in Profiles & Backups, saved automatically to ui_settings.json."
-            }
-        },
-        {
-            L"v2.7.0",
-            L"Live Health Auto-Refresh, Slim Draggable Scrollbars & Modular UI Split",
-            {
-                L"Added 2-second live auto-refresh for System Health (timer resolution, free RAM, active power plan, process count) while the window is visible.",
-                L"Added slim auto-fading draggable scrollbars (main view & info modal) and smooth progress bar interpolation.",
-                L"Split window.cpp into window_core.cpp, window_render.cpp, and window_modals.cpp for cleaner builds and maintenance."
             }
         }
     }};

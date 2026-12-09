@@ -44,7 +44,8 @@ private:
         // 47=refresh_health, 48=drift_pill,
         // 55=accent_preset, 57=clean_shader_cache,
         // 58=ping_preset, 59=ping_host_input, 60=ping_run_custom,
-        // 61=proc_refresh, 62=proc_lower_prio, 63=proc_kill
+        // 61=proc_refresh, 62=proc_lower_prio, 63=proc_kill,
+        // 64=toggle_auto_reapply_logon, 65=toggle_auto_reapply_launch
         int param = 0;
     };
 
@@ -105,6 +106,7 @@ private:
 
     // Accent color preset & Live Ping Monitor inline input state
     int accent_preset_ = 0;
+    bool auto_reapply_on_launch_ = false;
     std::wstring ping_host_input_ = L"1.1.1.1";
     bool ping_host_focused_ = false;
 
@@ -169,7 +171,7 @@ private:
     std::wstring toast_text_;
     int toast_kind_ = 1; // 0=info, 1=success, 2=reboot/warn, 3=error
     double toast_start_ms_ = 0.0;
-    bool pending_toast_on_done_ = false;
+    std::atomic<bool> pending_toast_on_done_{false};
     int pending_flash_idx_ = -1;
 
     std::atomic<bool> busy_{false};

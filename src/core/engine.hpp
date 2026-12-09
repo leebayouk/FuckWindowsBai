@@ -85,6 +85,8 @@ public:
     size_t drifted_count() const;
     std::vector<std::wstring> drifted_names() const;
     TweakResult reapply_drifted();
+    bool auto_reapply_logon_enabled() const;
+    TweakResult set_auto_reapply_logon(bool enable);
 
     std::vector<std::wstring> log_lines() const { return log_.lines(); }
     std::wstring log_file_path() const { return log_.log_file_path(); }
@@ -115,6 +117,7 @@ private:
     std::wstring last_shader_clean_;
     std::vector<ProcessInspectItem> top_procs_;
     PingMonitorResult last_ping_;
+    bool auto_reapply_logon_ = false;
 };
 
 } // namespace maxopt

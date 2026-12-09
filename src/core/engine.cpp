@@ -282,6 +282,7 @@ void OptimizerEngine::inspect_all() {
     scanned_startup.scan();
     int pc = query_process_count();
     SystemSummary scanned_sys = query_system_summary();
+    bool logon_guard = ScheduledTaskManager::is_auto_reapply_task_enabled();
 
     std::lock_guard lock(mtx_);
     for (size_t i = 0; i < views_.size(); ++i) {
@@ -291,6 +292,7 @@ void OptimizerEngine::inspect_all() {
     startup_ = std::move(scanned_startup);
     proc_count_ = pc;
     sys_info_ = std::move(scanned_sys);
+    auto_reapply_logon_ = logon_guard;
     recompute_drift_locked();
 }
 
@@ -616,7 +618,11 @@ TweakResult OptimizerEngine::import_profile_from(const std::wstring& path_opt) {
         }
         if (!wanted) continue;
         auto res = tweaks_[i]->apply(snap_);
-        if (res.ok) ++applied;
+        if (res.ok) {
+            ++applied;
+            std::lock_guard lock(mtx_);
+            record_baseline_applied(tid);
+        }
         if (res.reboot_needed) reboot = true;
     }
 
@@ -919,6 +925,27 @@ TweakResult OptimizerEngine::run_ping_monitor(const std::wstring& label, const s
 PingMonitorResult OptimizerEngine::last_ping_result() const {
     std::lock_guard lock(mtx_);
     return last_ping_;
+}
+
+
+bool OptimizerEngine::auto_reapply_logon_enabled() const {
+    std::lock_guard lock(mtx_);
+    return auto_reapply_logon_;
+}
+
+TweakResult OptimizerEngine::set_auto_reapply_logon(bool enable) {
+    wchar_t exe_buf[MAX_PATH]{};
+    DWORD n = GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
+    std::wstring exe_path = (n > 0 && n < MAX_PATH) ? std::wstring(exe_buf, n) : std::wstring();
+
+    std::wstring msg;
+    bool ok = ScheduledTaskManager::set_auto_reapply_task(enable, exe_path, msg);
+    if (ok) {
+        std::lock_guard lock(mtx_);
+        auto_reapply_logon_ = enable;
+    }
+    set_log(msg);
+    return {ok, false, msg};
 }
 
 } // namespace maxopt
