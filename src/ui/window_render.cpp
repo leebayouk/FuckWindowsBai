@@ -96,17 +96,78 @@ void MainWindow::render() {
     rt_->DrawLine({kRailW, 0}, {kRailW, sz.height - kFooterH}, brush_.ptr, 1.0f);
     rt_->DrawLine({0, sz.height - kFooterH}, {sz.width, sz.height - kFooterH}, brush_.ptr, 1.0f);
 
-    // Clean Brand Card at top of the left rail
-    D2D1_RECT_F brand_box{12, 12, kRailW - 12, 148};
-    fill_rrect(brand_box, 10.0f, theme::kCard);
+    // Sharp Tactical HUD Brand Card at top of the left rail (zero rounded corners)
+    D2D1_RECT_F brand_box{12.0f, 12.0f, kRailW - 12.0f, 156.0f};
     bool brand_hot = !modal_open && pt_in_rect(mouse_dip_, brand_box);
-    draw_rrect(brand_box, 10.0f, brand_hot ? theme::kBorderStrong : theme::kBorder);
     float mid_b = (brand_box.left + brand_box.right) * 0.5f;
 
-    draw_app_logo({mid_b - 38.0f, brand_box.top + 10.0f, mid_b + 38.0f, brand_box.top + 86.0f});
-    D2D1_RECT_F btxt{brand_box.left + 6, brand_box.top + 92.0f, brand_box.right - 6, brand_box.top + 118.0f};
-    draw_text(L"FuckWindowsBai", font_brand_.ptr, btxt, theme::kText);
-    draw_text(L"WINDOWS OPTIMIZER", font_group_.ptr, {brand_box.left + 14, brand_box.top + 118.0f, brand_box.right - 14, brand_box.bottom - 8.0f}, theme::kMuted);
+    // Outer sharp dark frame & recessed inner HUD plate
+    brush_->SetColor(theme::hex(0x0B0E14));
+    rt_->FillRectangle(brand_box, brush_.ptr);
+    D2D1_RECT_F inner_b{brand_box.left + 4.0f, brand_box.top + 4.0f, brand_box.right - 4.0f, brand_box.bottom - 4.0f};
+    brush_->SetColor(brand_hot ? theme::kCardHover : theme::kCard);
+    rt_->FillRectangle(inner_b, brush_.ptr);
+
+    // Subtle technical grid & top ruler ticks inside the HUD plate
+    brush_->SetColor(theme::hex(0x334155, 0.20f));
+    for (float gx = inner_b.left + 28.0f; gx < inner_b.right - 8.0f; gx += 28.0f) {
+        rt_->DrawLine({gx, inner_b.top}, {gx, inner_b.bottom}, brush_.ptr, 0.75f);
+    }
+    for (float gy = inner_b.top + 28.0f; gy < inner_b.bottom - 8.0f; gy += 28.0f) {
+        rt_->DrawLine({inner_b.left, gy}, {inner_b.right, gy}, brush_.ptr, 0.75f);
+    }
+    brush_->SetColor(theme::hex(0x64748B, 0.35f));
+    for (float tx = mid_b - 48.0f; tx <= mid_b + 48.0f; tx += 8.0f) {
+        float th = (std::fabs(tx - mid_b) < 1.0f || std::fabs(std::fmod(tx - mid_b, 24.0f)) < 1.0f) ? 5.0f : 3.0f;
+        rt_->DrawLine({tx, inner_b.top + 1.0f}, {tx, inner_b.top + 1.0f + th}, brush_.ptr, 1.0f);
+    }
+
+    // Crisp outer border & inner hairline
+    brush_->SetColor(brand_hot ? theme::kBorderStrong : theme::kBorder);
+    rt_->DrawRectangle({brand_box.left + 0.5f, brand_box.top + 0.5f, brand_box.right - 0.5f, brand_box.bottom - 0.5f}, brush_.ptr, 1.0f);
+    brush_->SetColor(theme::hex(0x334155, 0.45f));
+    rt_->DrawRectangle({inner_b.left + 0.5f, inner_b.top + 0.5f, inner_b.right - 0.5f, inner_b.bottom - 0.5f}, brush_.ptr, 1.0f);
+
+    // Tactical sharp L-corner brackets
+    const float brk = 10.0f;
+    brush_->SetColor(brand_hot ? theme::kText : theme::kBorderStrong);
+    rt_->DrawLine({brand_box.left, brand_box.top + 0.75f}, {brand_box.left + brk, brand_box.top + 0.75f}, brush_.ptr, 1.5f);
+    rt_->DrawLine({brand_box.left + 0.75f, brand_box.top}, {brand_box.left + 0.75f, brand_box.top + brk}, brush_.ptr, 1.5f);
+    rt_->DrawLine({brand_box.right - brk, brand_box.top + 0.75f}, {brand_box.right, brand_box.top + 0.75f}, brush_.ptr, 1.5f);
+    rt_->DrawLine({brand_box.right - 0.75f, brand_box.top}, {brand_box.right - 0.75f, brand_box.top + brk}, brush_.ptr, 1.5f);
+    rt_->DrawLine({brand_box.left, brand_box.bottom - 0.75f}, {brand_box.left + brk, brand_box.bottom - 0.75f}, brush_.ptr, 1.5f);
+    rt_->DrawLine({brand_box.left + 0.75f, brand_box.bottom - brk}, {brand_box.left + 0.75f, brand_box.bottom}, brush_.ptr, 1.5f);
+    rt_->DrawLine({brand_box.right - brk, brand_box.bottom - 0.75f}, {brand_box.right, brand_box.bottom - 0.75f}, brush_.ptr, 1.5f);
+    rt_->DrawLine({brand_box.right - 0.75f, brand_box.bottom - brk}, {brand_box.right - 0.75f, brand_box.bottom}, brush_.ptr, 1.5f);
+
+    // Top-left accent notch, bottom-right amber notch & top/bottom center accent bars
+    brush_->SetColor(theme::kGreen);
+    rt_->FillRectangle({brand_box.left + 2.0f, brand_box.top + 2.0f, brand_box.left + 7.0f, brand_box.top + 7.0f}, brush_.ptr);
+    rt_->FillRectangle({mid_b - 22.0f, brand_box.top, mid_b + 22.0f, brand_box.top + 2.0f}, brush_.ptr);
+    brush_->SetColor(D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, 0.7f));
+    rt_->FillRectangle({mid_b - 18.0f, brand_box.bottom - 2.0f, mid_b + 18.0f, brand_box.bottom}, brush_.ptr);
+    brush_->SetColor(theme::kAmber);
+    rt_->FillRectangle({brand_box.right - 7.0f, brand_box.bottom - 7.0f, brand_box.right - 2.0f, brand_box.bottom - 2.0f}, brush_.ptr);
+
+    // Centered emblem with subtle HUD halo ring
+    const float logo_cy = brand_box.top + 44.0f;
+    brush_->SetColor(D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, brand_hot ? 0.22f : 0.12f));
+    rt_->DrawEllipse(D2D1::Ellipse({mid_b, logo_cy}, 35.5f, 35.5f), brush_.ptr, 1.5f);
+    draw_app_logo({mid_b - 33.0f, logo_cy - 33.0f, mid_b + 33.0f, logo_cy + 33.0f});
+
+    // Centered Title, Accented Subtitle with flanking lines, and Micro Tagline
+    draw_text(L"FuckWindowsBai", font_brand_.ptr,
+              {inner_b.left + 4.0f, brand_box.top + 81.0f, inner_b.right - 4.0f, brand_box.top + 105.0f}, theme::kText);
+
+    const float sub_mid_y = brand_box.top + 114.0f;
+    brush_->SetColor(D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, 0.45f));
+    rt_->DrawLine({inner_b.left + 12.0f, sub_mid_y}, {mid_b - 64.0f, sub_mid_y}, brush_.ptr, 1.0f);
+    rt_->DrawLine({mid_b + 64.0f, sub_mid_y}, {inner_b.right - 12.0f, sub_mid_y}, brush_.ptr, 1.0f);
+    draw_text(L"WINDOWS OPTIMIZER", font_brand_sub_.ptr,
+              {inner_b.left + 4.0f, brand_box.top + 105.0f, inner_b.right - 4.0f, brand_box.top + 123.0f}, theme::kGreen);
+
+    draw_text(L"ONE-TIME RUN  \u2022  MAX ENGINE", font_brand_micro_.ptr,
+              {inner_b.left + 4.0f, brand_box.top + 122.0f, inner_b.right - 4.0f, brand_box.bottom - 6.0f}, theme::kMuted);
     hits_.push_back({brand_box, 11, 0});
 
     // Top Bar: Status pills on left, Global Search (Ctrl+F) in center, Update + window controls on right

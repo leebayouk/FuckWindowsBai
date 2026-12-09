@@ -199,6 +199,8 @@ private:
     ComPtr<IDWriteTextFormat> font_badge_;
     ComPtr<IDWriteTextFormat> font_section_;
     ComPtr<IDWriteTextFormat> font_brand_;
+    ComPtr<IDWriteTextFormat> font_brand_sub_;
+    ComPtr<IDWriteTextFormat> font_brand_micro_;
     ComPtr<IDWriteTextFormat> font_group_;
 };
 

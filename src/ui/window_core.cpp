@@ -49,7 +49,9 @@ bool MainWindow::init_d2d() {
     if (!mk_font(12.4f, DWRITE_FONT_WEIGHT_NORMAL, font_small_)) return false;
     if (!mk_font(11.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_badge_)) return false;
     if (!mk_font(11.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_section_)) return false;
-    if (!mk_font(18.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_brand_)) return false;
+    if (!mk_font(18.0f, DWRITE_FONT_WEIGHT_BOLD, font_brand_)) return false;
+    if (!mk_font(10.2f, DWRITE_FONT_WEIGHT_BOLD, font_brand_sub_)) return false;
+    if (!mk_font(8.8f,  DWRITE_FONT_WEIGHT_SEMI_BOLD, font_brand_micro_)) return false;
     if (!mk_font(10.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_group_)) return false;
 
     font_title_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -58,6 +60,10 @@ bool MainWindow::init_d2d() {
     font_section_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_brand_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
     font_brand_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_brand_sub_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    font_brand_sub_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_brand_micro_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    font_brand_micro_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_group_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     return true;
 }
