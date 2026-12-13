@@ -15,7 +15,7 @@ inline constexpr UINT kHealthIntervalMs = 2000;
 
 inline constexpr DWORD kDwmUseImmersiveDarkMode = 20;
 inline constexpr DWORD kDwmWindowCornerPreference = 33;
-inline constexpr DWORD kDwmCornerRound = 2;
+inline constexpr DWORD kDwmCornerDoNotRound = 1;
 
 inline constexpr float kTitleH = 54.0f;
 inline constexpr float kRailW  = 256.0f;

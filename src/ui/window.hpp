@@ -13,6 +13,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace maxopt {
@@ -49,6 +50,12 @@ private:
         int param = 0;
     };
 
+    struct ClickPulse {
+        D2D1_RECT_F rect{};
+        double start_ms = 0.0;
+        D2D1_COLOR_F color{};
+    };
+
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handle_msg(UINT msg, WPARAM wp, LPARAM lp);
 
@@ -62,6 +69,9 @@ private:
     // Shared rendering helpers (window_render.cpp & window_modals.cpp)
     void fill_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col);
     void draw_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col);
+    void draw_hud_brackets(D2D1_RECT_F r, float len, D2D1_COLOR_F col, float stroke = 1.5f);
+    void draw_animated_checkmark(D2D1_POINT_2F center, float size, float progress, D2D1_COLOR_F col, float stroke = 1.8f);
+    void spawn_click_pulse(D2D1_RECT_F r, D2D1_COLOR_F col);
     void draw_text(const std::wstring& txt, IDWriteTextFormat* fmt, D2D1_RECT_F r, D2D1_COLOR_F col);
     void draw_btn(D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg,
                   int kind, int param, bool modal_open, float bottom_bar_h, D2D1_SIZE_F sz, bool clip_to_view = false);
@@ -70,7 +80,7 @@ private:
     void render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& items);
     void render_tooltip(D2D1_SIZE_F sz, bool modal_open);
 
-    void run_async(std::wstring busy_label, std::function<void()> fn, bool show_toast_on_done = true, int target_tweak_idx = -1);
+    void run_async(std::wstring busy_label, std::function<void()> fn, bool show_toast_on_done = true, int target_tweak_idx = -1, int target_repair_idx = -1, bool batch_celebration = false);
     void trigger_update_check(bool silent);
     void trigger_update_install();
 
@@ -161,18 +171,29 @@ private:
     int focused_tweak_idx_ = -1;
     std::vector<int> visible_tweak_indices_;
     uint64_t hovered_hit_key_ = 0;
+    uint64_t pressed_hit_key_ = 0;
     int hovered_card_idx_ = -1;
+    float view_transition_t_ = 1.0f;
     std::unordered_map<uint64_t, float> hover_alphas_;
     std::unordered_map<int, float> card_hover_alphas_;
+    std::vector<ClickPulse> click_pulses_;
 
     std::atomic<int> active_tweak_idx_{-1};
+    std::atomic<int> active_repair_idx_{-1};
     int flash_tweak_idx_ = -1;
     double flash_start_ms_ = 0.0;
+    int flash_repair_idx_ = -1;
+    double repair_flash_start_ms_ = 0.0;
+    std::atomic<bool> last_repair_ok_{true};
+    std::unordered_set<int> completed_repairs_;
+    double batch_flash_start_ms_ = -10000.0;
     std::wstring toast_text_;
     int toast_kind_ = 1; // 0=info, 1=success, 2=reboot/warn, 3=error
     double toast_start_ms_ = 0.0;
     std::atomic<bool> pending_toast_on_done_{false};
+    std::atomic<bool> pending_batch_flash_{false};
     int pending_flash_idx_ = -1;
+    int pending_repair_flash_idx_ = -1;
 
     std::atomic<bool> busy_{false};
     std::atomic<bool> closing_{false};

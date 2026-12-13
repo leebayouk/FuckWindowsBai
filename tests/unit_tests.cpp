@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.0.2");
-    CHECK(notes[2].version == L"v3.0.0");
+    CHECK(notes[0].version == L"v3.1.0");
+    CHECK(notes[2].version == L"v3.0.1");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -446,8 +446,26 @@ int main() {
           L"/Change /TN \"\\Microsoft\\Windows\\UpdateOrchestrator\\Report policies\" /Enable");
     CHECK(is_newer_version(L"3.0.1", L"v3.0.2"));
 
+    // UI animation & tactile completion math (v3.1.0)
+    CHECK(std::fabs(ease_out_cubic(0.0f) - 0.0f) < 0.001f);
+    CHECK(std::fabs(ease_out_cubic(1.0f) - 1.0f) < 0.001f);
+    CHECK(ease_out_cubic(0.5f) > 0.8f);
+    CHECK(std::fabs(compute_view_transition_offset(0.0f, 10.0f) - 10.0f) < 0.001f);
+    CHECK(std::fabs(compute_view_transition_offset(1.0f, 10.0f) - 0.0f) < 0.001f);
+    auto sw_mid = compute_completion_sweep(350.0, 1100.0);
+    CHECK(sw_mid.active && sw_mid.sweep_pos > 0.5f && sw_mid.sweep_alpha > 0.0f && sw_mid.border_alpha > 0.0f);
+    CHECK(!compute_completion_sweep(1200.0, 1100.0).active);
+    auto ck_early = compute_checkmark_segments(0.2f);
+    CHECK(ck_early.leg1 > 0.0f && ck_early.leg2 == 0.0f);
+    auto ck_late = compute_checkmark_segments(0.8f);
+    CHECK(ck_late.leg1 == 1.0f && ck_late.leg2 > 0.5f);
+    auto cp_mid = compute_click_pulse(100.0, 260.0);
+    CHECK(cp_mid.active && cp_mid.expand_px > 0.0f && cp_mid.alpha > 0.0f);
+    CHECK(!compute_click_pulse(300.0, 260.0).active);
+    CHECK(is_newer_version(L"3.0.2", L"v3.1.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 259 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 271 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

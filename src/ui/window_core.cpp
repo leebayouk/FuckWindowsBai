@@ -359,7 +359,7 @@ bool MainWindow::create(HINSTANCE inst) {
 
     BOOL dark = TRUE;
     DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
-    DWORD corner = kDwmCornerRound;
+    DWORD corner = kDwmCornerDoNotRound;
     DwmSetWindowAttribute(hwnd_, kDwmWindowCornerPreference, &corner, sizeof(corner));
 
     SetTimer(hwnd_, kHealthTimerId, kHealthIntervalMs, nullptr);
@@ -386,6 +386,12 @@ bool MainWindow::create(HINSTANCE inst) {
     return true;
 }
 
+void MainWindow::spawn_click_pulse(D2D1_RECT_F r, D2D1_COLOR_F col) {
+    if (click_pulses_.size() >= 8) click_pulses_.erase(click_pulses_.begin());
+    click_pulses_.push_back({r, qpc_now_ms(), col});
+    request_anim_frame();
+}
+
 double MainWindow::qpc_now_ms() const {
     LARGE_INTEGER now{};
     QueryPerformanceCounter(&now);
@@ -408,17 +414,24 @@ void MainWindow::reset_scroll_immediate() {
 bool MainWindow::step_animations(float dt_sec) {
     bool active = false;
 
+    // Smooth view transition (145ms crisp upward glide when switching tabs/sub-tabs)
+    if (view_transition_t_ < 1.0f) {
+        float dt = std::clamp(dt_sec, 0.0f, 0.05f);
+        view_transition_t_ = std::min(1.0f, view_transition_t_ + dt / 0.145f);
+        if (view_transition_t_ < 1.0f) active = true;
+    }
+
     // Smooth main & modal scrolling
     target_scroll_y_ = std::clamp(target_scroll_y_, 0.0f, std::max(0.0f, max_scroll_));
-    scroll_y_ = logic::exp_smooth(scroll_y_, target_scroll_y_, 22.0f, dt_sec, 0.25f);
-    if (std::fabs(scroll_y_ - target_scroll_y_) > 0.25f) active = true;
+    scroll_y_ = logic::exp_smooth(scroll_y_, target_scroll_y_, 18.0f, dt_sec, 0.2f);
+    if (std::fabs(scroll_y_ - target_scroll_y_) > 0.2f) active = true;
 
     modal_target_scroll_y_ = std::clamp(modal_target_scroll_y_, 0.0f, std::max(0.0f, modal_max_scroll_));
-    modal_scroll_y_ = logic::exp_smooth(modal_scroll_y_, modal_target_scroll_y_, 22.0f, dt_sec, 0.25f);
-    if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.25f) active = true;
+    modal_scroll_y_ = logic::exp_smooth(modal_scroll_y_, modal_target_scroll_y_, 18.0f, dt_sec, 0.2f);
+    if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.2f) active = true;
 
     // Smooth active left-rail bar slide
-    float target_nav_y = 190.0f + static_cast<float>(selected_nav_) * 48.0f + 8.0f;
+    float target_nav_y = 190.0f + static_cast<float>(selected_nav_) * 48.0f + 7.0f;
     if (nav_indicator_y_ < 0.0f) {
         nav_indicator_y_ = target_nav_y;
     } else {
@@ -479,19 +492,31 @@ bool MainWindow::step_animations(float dt_sec) {
     modal_sb_alpha_ = logic::exp_smooth(modal_sb_alpha_, modal_sb_target, 14.0f, dt_sec, 0.01f);
     if (modal_sb_recent || std::fabs(modal_sb_alpha_ - modal_sb_target) > 0.01f) active = true;
 
-    // Timed effects (toast, card flash, busy spinner, update progress)
+    // Timed effects (toast, card/repair completion sweeps, batch celebration, click pulses, busy spinner)
     bool toast_live = (!toast_text_.empty() && now_ms >= toast_start_ms_ && (now_ms - toast_start_ms_) < 4500.0);
     if (!toast_live && !toast_text_.empty()) toast_text_.clear();
-    bool flash_live = (flash_tweak_idx_ >= 0 && now_ms >= flash_start_ms_ && (now_ms - flash_start_ms_) < 1200.0);
+    bool flash_live = (flash_tweak_idx_ >= 0 && now_ms >= flash_start_ms_ && (now_ms - flash_start_ms_) < 1100.0);
     if (!flash_live && flash_tweak_idx_ >= 0) flash_tweak_idx_ = -1;
+    bool repair_flash_live = (flash_repair_idx_ >= 0 && now_ms >= repair_flash_start_ms_ && (now_ms - repair_flash_start_ms_) < 1100.0);
+    if (!repair_flash_live && flash_repair_idx_ >= 0) flash_repair_idx_ = -1;
+    bool batch_live = (now_ms >= batch_flash_start_ms_ && (now_ms - batch_flash_start_ms_) < 1300.0);
 
-    // Smooth hover color fades for buttons and tweak cards
+    for (auto it = click_pulses_.begin(); it != click_pulses_.end(); ) {
+        if (now_ms < it->start_ms || (now_ms - it->start_ms) >= 260.0) {
+            it = click_pulses_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    bool pulses_live = !click_pulses_.empty();
+
+    // Smooth hover color fades for buttons, nav items, tweak cards, and repair cards
     if (hovered_hit_key_ != 0 && hover_alphas_.find(hovered_hit_key_) == hover_alphas_.end()) {
         hover_alphas_[hovered_hit_key_] = 0.0f;
     }
     for (auto it = hover_alphas_.begin(); it != hover_alphas_.end(); ) {
         float target = (it->first == hovered_hit_key_) ? 1.0f : 0.0f;
-        it->second = logic::exp_smooth(it->second, target, 18.0f, dt_sec, 0.01f);
+        it->second = logic::exp_smooth(it->second, target, 20.0f, dt_sec, 0.01f);
         if (std::fabs(it->second - target) > 0.01f) {
             active = true;
             ++it;
@@ -502,12 +527,12 @@ bool MainWindow::step_animations(float dt_sec) {
         }
     }
 
-    if (hovered_card_idx_ >= 0 && card_hover_alphas_.find(hovered_card_idx_) == card_hover_alphas_.end()) {
+    if (hovered_card_idx_ != -1 && card_hover_alphas_.find(hovered_card_idx_) == card_hover_alphas_.end()) {
         card_hover_alphas_[hovered_card_idx_] = 0.0f;
     }
     for (auto it = card_hover_alphas_.begin(); it != card_hover_alphas_.end(); ) {
         float target = (it->first == hovered_card_idx_) ? 1.0f : 0.0f;
-        it->second = logic::exp_smooth(it->second, target, 16.0f, dt_sec, 0.01f);
+        it->second = logic::exp_smooth(it->second, target, 18.0f, dt_sec, 0.01f);
         if (std::fabs(it->second - target) > 0.01f) {
             active = true;
             ++it;
@@ -518,7 +543,7 @@ bool MainWindow::step_animations(float dt_sec) {
         }
     }
 
-    if (busy_.load() || update_progress_.load() >= 0.0f || toast_live || flash_live) {
+    if (busy_.load() || update_progress_.load() >= 0.0f || toast_live || flash_live || repair_flash_live || batch_live || pulses_live) {
         active = true;
     }
     return active;
@@ -562,7 +587,8 @@ void MainWindow::show_toast(const std::wstring& msg, int kind) {
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn, bool show_toast_on_done, int target_tweak_idx) {
+void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn, bool show_toast_on_done,
+                           int target_tweak_idx, int target_repair_idx, bool batch_celebration) {
     if (closing_.load() || busy_.exchange(true)) return;
     if (worker_.joinable()) worker_.join();
     {
@@ -570,16 +596,19 @@ void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn, bo
         busy_text_ = std::move(busy_label);
     }
     pending_toast_on_done_.store(show_toast_on_done);
+    pending_batch_flash_.store(batch_celebration);
     pending_flash_idx_ = target_tweak_idx;
+    pending_repair_flash_idx_ = target_repair_idx;
     active_tweak_idx_.store(target_tweak_idx);
+    active_repair_idx_.store(target_repair_idx);
     request_anim_frame();
-    InvalidateRect(hwnd_, nullptr, FALSE);
 
     worker_ = std::thread([this, task = std::move(fn)] {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
         task();
         CoUninitialize();
         active_tweak_idx_.store(-1);
+        active_repair_idx_.store(-1);
         busy_.store(false);
         if (!closing_.load() && hwnd_) {
             PostMessageW(hwnd_, WM_APP_REFRESH, 1, 0);
@@ -641,6 +670,7 @@ void MainWindow::switch_main_nav(int nav_idx) {
     if (nav_idx < 0 || nav_idx >= kNavCount) return;
     selected_nav_ = nav_idx;
     focused_tweak_idx_ = -1;
+    view_transition_t_ = 0.0f;
     reset_scroll_immediate();
     sub_underline_l_ = -1.0f;
     sub_underline_r_ = -1.0f;
@@ -663,6 +693,7 @@ void MainWindow::switch_main_nav(int nav_idx) {
 
 void MainWindow::switch_sub_tab(int sub_idx) {
     focused_tweak_idx_ = -1;
+    view_transition_t_ = 0.0f;
     reset_scroll_immediate();
     request_anim_frame();
     if (selected_nav_ == kNavPerf && sub_idx >= 0 && sub_idx < 4) {
@@ -933,12 +964,21 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
             }
+            pressed_hit_key_ = 0;
+            for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+                if (pt_in_rect(p, it->rect)) {
+                    pressed_hit_key_ = make_hit_key(it->kind, it->param);
+                    request_anim_frame();
+                    break;
+                }
+            }
             return 0;
         }
 
         case WM_CAPTURECHANGED:
             main_sb_dragging_ = false;
             modal_sb_dragging_ = false;
+            pressed_hit_key_ = 0;
             return 0;
 
         case WM_MOUSEMOVE:
@@ -954,7 +994,6 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 target_scroll_y_ = ns;
                 main_sb_active_ms_ = qpc_now_ms();
                 request_anim_frame();
-                InvalidateRect(hwnd_, nullptr, FALSE);
                 return 0;
             }
             if (modal_sb_dragging_) {
@@ -963,7 +1002,6 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 modal_target_scroll_y_ = ns;
                 modal_sb_active_ms_ = qpc_now_ms();
                 request_anim_frame();
-                InvalidateRect(hwnd_, nullptr, FALSE);
                 return 0;
             }
             request_anim_frame();
@@ -973,6 +1011,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             tracking_mouse_ = false;
             mouse_dip_ = {-1.0f, -1.0f};
             hovered_hit_key_ = 0;
+            pressed_hit_key_ = 0;
             hovered_card_idx_ = -1;
             request_anim_frame();
             return 0;
@@ -981,19 +1020,20 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             if (update_progress_.load() >= 0.0f) return 0;
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
             if (info_modal_idx_ >= 0) {
-                modal_target_scroll_y_ = logic::clamp_modal_scroll(modal_target_scroll_y_, static_cast<float>(delta) / 120.0f, 52.0f, modal_max_scroll_, 0.0f);
+                modal_target_scroll_y_ = logic::clamp_modal_scroll(modal_target_scroll_y_, static_cast<float>(delta) / 120.0f, 58.0f, modal_max_scroll_, 0.0f);
                 modal_sb_active_ms_ = qpc_now_ms();
                 request_anim_frame();
                 return 0;
             }
             if (confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) return 0;
-            target_scroll_y_ = logic::clamp_scroll(target_scroll_y_, static_cast<float>(delta) / 120.0f, 64.0f, max_scroll_);
+            target_scroll_y_ = logic::clamp_scroll(target_scroll_y_, static_cast<float>(delta) / 120.0f, 80.0f, max_scroll_);
             main_sb_active_ms_ = qpc_now_ms();
             request_anim_frame();
             return 0;
         }
 
         case WM_LBUTTONUP: {
+            pressed_hit_key_ = 0;
             if (main_sb_dragging_ || modal_sb_dragging_) {
                 main_sb_dragging_ = false;
                 modal_sb_dragging_ = false;
@@ -1099,6 +1139,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 39) { switch_sub_tab(h.param); return 0; }
                 if (h.kind == 55) {
                     accent_preset_ = std::clamp(h.param, 0, 3);
+                    spawn_click_pulse(h.rect, theme::kGreen);
                     theme::apply_accent_preset(accent_preset_);
                     save_ui_settings();
                     show_toast(std::wstring(L"Accent color set to ") + theme::accent_preset_name(accent_preset_), 1);
@@ -1119,6 +1160,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (busy_.load()) return 0;
 
                 if (h.kind == 2) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
                     int idx = h.param;
                     auto views = engine_.snapshot_views();
                     if (idx >= 0 && static_cast<size_t>(idx) < views.size() && views[static_cast<size_t>(idx)].is_optional) {
@@ -1131,6 +1173,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
                     }, true, idx);
                 } else if (h.kind == 3) {
+                    spawn_click_pulse(h.rect, theme::kSubtleText);
                     int idx = h.param;
                     run_async(L"Reverting tweak...", [this, idx] {
                         auto r = engine_.revert_one(static_cast<size_t>(idx));
@@ -1139,21 +1182,23 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 } else if (h.kind == 4) {
                     run_async(L"Creating restore point & snapshot...", [this] { engine_.create_snapshot(); });
                 } else if (h.kind == 5) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
                     run_async(L"Applying Vanguard-Safe Gaming preset...", [this] {
                         auto r = engine_.apply_all();
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
-                    });
+                    }, true, -1, -1, true);
                 } else if (h.kind == 6) {
                     run_async(L"Reverting all tweaks from snapshot...", [this] {
                         auto r = engine_.revert_all();
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
                     });
                 } else if (h.kind == 40) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
                     Category cat = static_cast<Category>(h.param);
                     run_async(std::wstring(L"Applying ") + category_label(cat) + L"...", [this, cat] {
                         auto r = engine_.apply_category(cat);
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
-                    });
+                    }, true, -1, -1, true);
                 } else if (h.kind == 41) {
                     Category cat = static_cast<Category>(h.param);
                     run_async(std::wstring(L"Reverting ") + category_label(cat) + L"...", [this, cat] {
@@ -1208,25 +1253,29 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 } else if (h.kind == 29) {
                     run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
                 } else if (h.kind == 43) {
+                    spawn_click_pulse(h.rect, theme::kAmber);
                     int idx = h.param;
                     run_async(L"Running troubleshooter repair...", [this, idx] {
                         auto r = engine_.run_troubleshooter(static_cast<size_t>(idx));
+                        last_repair_ok_.store(r.ok);
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
-                    });
+                    }, true, -1, idx, false);
                 } else if (h.kind == 44) {
                     engine_.open_windows_restore_ui();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                 } else if (h.kind == 46) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
                     run_async(L"Re-applying drifted tweaks...", [this] {
                         auto r = engine_.reapply_drifted();
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
-                    });
+                    }, true, -1, -1, true);
                 } else if (h.kind == 47) {
                     run_async(L"Refreshing live system health...", [this] {
                         engine_.refresh_health();
                     }, false, -1);
 
                 } else if (h.kind == 57) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
                     run_async(L"Cleaning GPU shader caches & crash dumps...", [this] {
                         engine_.run_shader_cache_clean();
                     });
@@ -1291,7 +1340,17 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     flash_tweak_idx_ = pending_flash_idx_;
                     flash_start_ms_ = qpc_now_ms();
                     pending_flash_idx_ = -1;
-                    request_anim_frame();
+                }
+                if (pending_repair_flash_idx_ >= 0) {
+                    flash_repair_idx_ = pending_repair_flash_idx_;
+                    repair_flash_start_ms_ = qpc_now_ms();
+                    if (last_repair_ok_.load()) {
+                        completed_repairs_.insert(flash_repair_idx_);
+                    }
+                    pending_repair_flash_idx_ = -1;
+                }
+                if (pending_batch_flash_.exchange(false)) {
+                    batch_flash_start_ms_ = qpc_now_ms();
                 }
                 if (pending_toast_on_done_.exchange(false)) {
                     std::wstring toast_msg = engine_.last_log();

@@ -1055,4 +1055,66 @@ inline std::wstring build_schtasks_toggle_args(std::wstring_view folder, std::ws
     return L"/Change /TN \"" + safe + L"\" " + (enable ? L"/Enable" : L"/Disable");
 }
 
+
+// 14. Smooth UI animation & completion feedback math (v3.1.0)
+inline float ease_out_cubic(float t) {
+    float c = std::clamp(t, 0.0f, 1.0f);
+    float inv = 1.0f - c;
+    return 1.0f - inv * inv * inv;
+}
+
+inline float compute_view_transition_offset(float t, float max_offset_px = 10.0f) {
+    return (1.0f - ease_out_cubic(t)) * std::max(0.0f, max_offset_px);
+}
+
+struct CompletionSweep {
+    bool active = false;
+    float sweep_pos = 0.0f;    // 0.0 -> 1.0 across card width
+    float sweep_alpha = 0.0f;  // fades out as sweep finishes
+    float border_alpha = 0.0f; // smooth border glow decay
+};
+
+inline CompletionSweep compute_completion_sweep(double elapsed_ms, double duration_ms = 1100.0) {
+    CompletionSweep out;
+    if (elapsed_ms < 0.0 || duration_ms <= 0.0 || elapsed_ms >= duration_ms) return out;
+    out.active = true;
+    float norm = static_cast<float>(elapsed_ms / duration_ms);
+    float sweep_t = std::clamp(norm / 0.65f, 0.0f, 1.0f);
+    out.sweep_pos = ease_out_cubic(sweep_t);
+    out.sweep_alpha = (sweep_t < 1.0f) ? (1.0f - sweep_t) * 0.42f : 0.0f;
+    out.border_alpha = 1.0f - ease_out_cubic(norm);
+    return out;
+}
+
+struct CheckmarkProgress {
+    float leg1 = 0.0f; // short downward stroke [0..1]
+    float leg2 = 0.0f; // long upward stroke [0..1]
+};
+
+inline CheckmarkProgress compute_checkmark_segments(float progress) {
+    float p = std::clamp(progress, 0.0f, 1.0f);
+    constexpr float kSplit = 0.38f;
+    if (p <= kSplit) {
+        return {ease_out_cubic(p / kSplit), 0.0f};
+    }
+    return {1.0f, ease_out_cubic((p - kSplit) / (1.0f - kSplit))};
+}
+
+struct ClickPulseState {
+    bool active = false;
+    float expand_px = 0.0f;
+    float alpha = 0.0f;
+};
+
+inline ClickPulseState compute_click_pulse(double elapsed_ms, double duration_ms = 260.0) {
+    ClickPulseState out;
+    if (elapsed_ms < 0.0 || duration_ms <= 0.0 || elapsed_ms >= duration_ms) return out;
+    out.active = true;
+    float t = static_cast<float>(elapsed_ms / duration_ms);
+    float e = ease_out_cubic(t);
+    out.expand_px = e * 6.0f;
+    out.alpha = (1.0f - e) * 0.65f;
+    return out;
+}
+
 } // namespace maxopt::logic

@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.1.0",
+            L"Tactical Sharp HUD UI Redesign & Tactile Fix Animations",
+            {
+                L"Unified the entire app into a sharp-cornered Dark Slate tactical HUD (zero rounded corners, DWM square frame, corner micro-brackets, subtle top bevels).",
+                L"Added tactile button press depth, expanding click pulses, active card laser scanners, completion light-sweeps, animated vector checkmarks, and FIXED repair badges.",
+                L"Added silky 145ms cubic-eased tab glide transitions, smoother 60-240Hz scroll inertia, progress bar batch shimmer, and upgraded tactical toasts & modals."
+            }
+        },
+        {
             L"v3.0.2",
             L"Fix Access Denied on SYSTEM-Protected Scheduled Tasks",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Fixed Ultra Custom-OS Process Strip disabling DevicesFlowUserSvc, CDPSvc/CDPUserSvc, and ConsentUxUserSvc which caused Settings -> Devices to close immediately.",
                 L"Added DevicesFlowUserSvc, CDPUserSvc, ConsentUxUserSvc, CDPSvc, DeviceAssociationService, and DsmSvc to the permanent service protection list.",
                 L"Added Troubleshooter Repair #31 to restore Settings -> Devices services, clear visibility blocks, and re-register Windows Settings."
-            }
-        },
-        {
-            L"v3.0.0",
-            L"Final Polish Release - Performance, UI & Stability Pass",
-            {
-                L"Eliminated double-VSync animation frames on hover, fixed borderless maximize clipping, and added batched baseline writes for faster presets.",
-                L"Fixed modal contrast bugs (Log path, About subtitle, What's New badges & card spacing), Restart button hover contrast, and Ctrl+F focus.",
-                L"Finalized one-time-run architecture: 62 optimization modules, 31 repairs, Monitor tab, Drift Auto-Reapply (--reapply-drifted), and tactical HUD."
             }
         }
     }};
