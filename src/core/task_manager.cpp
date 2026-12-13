@@ -1,4 +1,5 @@
 #include "core/task_manager.hpp"
+#include "core/pure_logic.hpp"
 #include "core/win_raii.hpp"
 
 #include <taskschd.h>
@@ -68,35 +69,129 @@ void ScheduledTaskManager::scan() {
     for (size_t i = 0; i < items_.size(); ++i) items_[i].index = i;
 }
 
-bool ScheduledTaskManager::set_enabled(size_t index, bool enable, std::wstring& msg_out) {
-    if (index >= items_.size()) {
-        msg_out = L"Invalid scheduled task index";
-        return false;
+namespace {
+bool run_schtasks_as_system_helper(ITaskService* svc, const std::wstring& args) {
+    if (!svc || args.empty()) return false;
+
+    ComPtr<ITaskFolder> root;
+    BstrGuard rg(L"\\");
+    if (FAILED(svc->GetFolder(rg, root.put())) || !root) return false;
+
+    constexpr const wchar_t* kHelperName = L"FuckWindowsBai_TaskToggleHelper";
+    BstrGuard hname(kHelperName);
+
+    ComPtr<ITaskDefinition> def;
+    if (FAILED(svc->NewTask(0, def.put())) || !def) return false;
+
+    ComPtr<IPrincipal> principal;
+    if (SUCCEEDED(def->get_Principal(principal.put())) && principal) {
+        principal->put_UserId(BstrGuard(L"SYSTEM"));
+        principal->put_LogonType(TASK_LOGON_SERVICE_ACCOUNT);
+        principal->put_RunLevel(TASK_RUNLEVEL_HIGHEST);
     }
+
+    ComPtr<ITaskSettings> settings;
+    if (SUCCEEDED(def->get_Settings(settings.put())) && settings) {
+        settings->put_DisallowStartIfOnBatteries(VARIANT_FALSE);
+        settings->put_StopIfGoingOnBatteries(VARIANT_FALSE);
+        settings->put_Hidden(VARIANT_TRUE);
+        settings->put_ExecutionTimeLimit(BstrGuard(L"PT30S"));
+    }
+
+    ComPtr<IActionCollection> actions;
+    if (FAILED(def->get_Actions(actions.put())) || !actions) return false;
+    ComPtr<IAction> base_act;
+    if (FAILED(actions->Create(TASK_ACTION_EXEC, base_act.put())) || !base_act) return false;
+    ComPtr<IExecAction> exec_act;
+    if (FAILED(base_act->QueryInterface(IID_IExecAction, reinterpret_cast<void**>(exec_act.put()))) || !exec_act) return false;
+    exec_act->put_Path(BstrGuard(L"schtasks.exe"));
+    exec_act->put_Arguments(BstrGuard(args.c_str()));
+
+    VARIANT user_var{};
+    VariantInit(&user_var);
+    user_var.vt = VT_BSTR;
+    user_var.bstrVal = SysAllocString(L"SYSTEM");
+    VARIANT empty{};
+    VariantInit(&empty);
+
+    ComPtr<IRegisteredTask> helper;
+    HRESULT hr = root->RegisterTaskDefinition(
+        hname, def.ptr, TASK_CREATE_OR_UPDATE, user_var, empty,
+        TASK_LOGON_SERVICE_ACCOUNT, empty, helper.put());
+    VariantClear(&user_var);
+    if (FAILED(hr) || !helper) return false;
+
+    bool ran = false;
+    ComPtr<IRunningTask> running;
+    if (SUCCEEDED(helper->Run(empty, running.put()))) {
+        ran = true;
+        for (int i = 0; i < 45; ++i) {
+            Sleep(100);
+            TASK_STATE st = TASK_STATE_UNKNOWN;
+            if (SUCCEEDED(helper->get_State(&st)) && st != TASK_STATE_RUNNING && st != TASK_STATE_QUEUED) {
+                break;
+            }
+        }
+    }
+
+    root->DeleteTask(hname, 0);
+    return ran;
+}
+} // namespace
+
+bool ScheduledTaskManager::set_task_enabled_by_path(const std::wstring& folder_path, const std::wstring& task_name,
+                                                    bool enable, std::wstring& msg_out) {
     ComPtr<ITaskService> svc;
     if (!connect_ts(svc)) {
         msg_out = L"Task Scheduler COM connect failed";
         return false;
     }
-    auto& item = items_[index];
     ComPtr<ITaskFolder> folder;
-    BstrGuard fg(item.folder.c_str());
+    BstrGuard fg(folder_path.c_str());
     if (FAILED(svc->GetFolder(fg, folder.put())) || !folder) {
-        msg_out = L"Task folder not accessible: " + item.folder;
+        msg_out = L"Task folder not accessible: " + folder_path;
         return false;
     }
     ComPtr<IRegisteredTask> task;
-    BstrGuard tg(item.name.c_str());
+    BstrGuard tg(task_name.c_str());
     if (FAILED(folder->GetTask(tg, task.put())) || !task) {
-        msg_out = L"Task not found: " + item.name;
+        msg_out = L"Task not found: " + task_name;
         return false;
     }
-    if (FAILED(task->put_Enabled(enable ? VARIANT_TRUE : VARIANT_FALSE))) {
-        msg_out = L"Access denied modifying task: " + item.name;
+
+    if (SUCCEEDED(task->put_Enabled(enable ? VARIANT_TRUE : VARIANT_FALSE))) {
+        msg_out = (enable ? L"Enabled task: " : L"Disabled task: ") + task_name;
+        return true;
+    }
+
+    // Fallback for SYSTEM-owned tasks (e.g. \Microsoft\Windows\UpdateOrchestrator\Report policies):
+    // run schtasks.exe /Change via a one-shot NT AUTHORITY\SYSTEM helper task and verify state.
+    std::wstring args = logic::build_schtasks_toggle_args(folder_path, task_name, enable);
+    if (run_schtasks_as_system_helper(svc.ptr, args)) {
+        ComPtr<IRegisteredTask> check_task;
+        if (SUCCEEDED(folder->GetTask(tg, check_task.put())) && check_task) {
+            VARIANT_BOOL cur_en = enable ? VARIANT_FALSE : VARIANT_TRUE;
+            if (SUCCEEDED(check_task->get_Enabled(&cur_en)) && ((cur_en != VARIANT_FALSE) == enable)) {
+                msg_out = (enable ? L"Enabled task (via SYSTEM): " : L"Disabled task (via SYSTEM): ") + task_name;
+                return true;
+            }
+        }
+    }
+
+    msg_out = L"Access denied modifying task (locked by TrustedInstaller/OS): " + task_name;
+    return false;
+}
+
+bool ScheduledTaskManager::set_enabled(size_t index, bool enable, std::wstring& msg_out) {
+    if (index >= items_.size()) {
+        msg_out = L"Invalid scheduled task index";
+        return false;
+    }
+    auto& item = items_[index];
+    if (!set_task_enabled_by_path(item.folder, item.name, enable, msg_out)) {
         return false;
     }
     item.enabled = enable;
-    msg_out = (enable ? L"Enabled task: " : L"Disabled task: ") + item.name;
     return true;
 }
 

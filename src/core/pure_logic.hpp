@@ -1027,4 +1027,32 @@ inline bool parse_auto_reapply_json(std::string_view json) {
     return json.substr(v, 4) == "true";
 }
 
+
+// 13. Scheduled Task path joining & schtasks.exe argument builder (for SYSTEM fallback)
+inline std::wstring join_task_path(std::wstring_view folder, std::wstring_view name) {
+    if (name.empty()) return {};
+    std::wstring out;
+    if (folder.empty() || folder == L"\\") {
+        out = L"\\";
+    } else {
+        if (folder.front() != L'\\') out.push_back(L'\\');
+        out.append(folder);
+        if (out.back() != L'\\') out.push_back(L'\\');
+    }
+    if (name.front() == L'\\') name.remove_prefix(1);
+    out.append(name);
+    return out;
+}
+
+inline std::wstring build_schtasks_toggle_args(std::wstring_view folder, std::wstring_view name, bool enable) {
+    std::wstring full = join_task_path(folder, name);
+    if (full.empty()) return {};
+    std::wstring safe;
+    safe.reserve(full.size());
+    for (wchar_t ch : full) {
+        if (ch != L'"' && ch >= 32) safe.push_back(ch);
+    }
+    return L"/Change /TN \"" + safe + L"\" " + (enable ? L"/Enable" : L"/Disable");
+}
+
 } // namespace maxopt::logic

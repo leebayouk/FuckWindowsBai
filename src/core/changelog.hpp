@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.0.2",
+            L"Fix Access Denied on SYSTEM-Protected Scheduled Tasks",
+            {
+                L"Added an automatic NT AUTHORITY\\SYSTEM one-shot helper fallback in Task Manager when direct COM put_Enabled returns Access Denied.",
+                L"Fixes disabling/enabling UpdateOrchestrator tasks (Report policies, Schedule Scan, Schedule Scan Static Task, USO_UxBroker, etc.).",
+                L"Wired the same SYSTEM fallback into Windows Update Disabler so UpdateOrchestrator tasks toggle cleanly without Access Denied."
+            }
+        },
+        {
             L"v3.0.1",
             L"Fix Windows Settings -> Devices Crash & Protected Device Services",
             {
@@ -30,16 +39,7 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
             {
                 L"Eliminated double-VSync animation frames on hover, fixed borderless maximize clipping, and added batched baseline writes for faster presets.",
                 L"Fixed modal contrast bugs (Log path, About subtitle, What's New badges & card spacing), Restart button hover contrast, and Ctrl+F focus.",
-                L"Finalized one-time-run architecture: 62 optimization modules, 30 repairs, Monitor tab, Drift Auto-Reapply (--reapply-drifted), and tactical HUD."
-            }
-        },
-        {
-            L"v2.9.3",
-            L"30-Fix Comprehensive Troubleshooter Expansion",
-            {
-                L"Expanded Troubleshooter from 14 to 30 repairs covering Wi-Fi/Hotspot, Clock/NTP, Sleep/Power, Game Bar, Notifications, OneDrive, and Webcam/Mic.",
-                L"Added recovery fixes for Pagefile/OOM, Disk/NVMe mounts, VPN/Firewall/LAN, RDP & WMI salvage, Mouse/Keyboard defaults, and Icon/Thumb cache.",
-                L"Added dedicated Easy Anti-Cheat (EAC)/BattlEye/Ricochet recovery and Steam/Riot/Epic launcher config & HTML cache restoration."
+                L"Finalized one-time-run architecture: 62 optimization modules, 31 repairs, Monitor tab, Drift Auto-Reapply (--reapply-drifted), and tactical HUD."
             }
         }
     }};

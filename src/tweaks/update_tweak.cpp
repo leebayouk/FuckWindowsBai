@@ -1,9 +1,9 @@
 #include "tweaks/update_tweak.hpp"
 #include "core/service_util.hpp"
+#include "core/task_manager.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
 
-#include <taskschd.h>
 
 namespace maxopt {
 
@@ -30,23 +30,12 @@ constexpr const wchar_t* kWuTasks[] = {
 };
 
 size_t set_wu_tasks(bool enable) {
-    ComPtr<ITaskService> svc;
-    if (FAILED(CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_ITaskService,
-                                reinterpret_cast<void**>(svc.put()))) || !svc) return 0;
-    VARIANT empty{};
-    VariantInit(&empty);
-    if (FAILED(svc->Connect(empty, empty, empty, empty))) return 0;
-
-    ComPtr<ITaskFolder> folder;
-    BstrGuard fpath(L"\\Microsoft\\Windows\\UpdateOrchestrator");
-    if (FAILED(svc->GetFolder(fpath, folder.put())) || !folder) return 0;
-
     size_t changed = 0;
     for (const wchar_t* name : kWuTasks) {
-        ComPtr<IRegisteredTask> task;
-        BstrGuard tname(name);
-        if (FAILED(folder->GetTask(tname, task.put())) || !task) continue;
-        if (SUCCEEDED(task->put_Enabled(enable ? VARIANT_TRUE : VARIANT_FALSE))) ++changed;
+        std::wstring msg;
+        if (ScheduledTaskManager::set_task_enabled_by_path(L"\\Microsoft\\Windows\\UpdateOrchestrator", name, enable, msg)) {
+            ++changed;
+        }
     }
     return changed;
 }

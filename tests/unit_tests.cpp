@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.0.1");
-    CHECK(notes[2].version == L"v2.9.3");
+    CHECK(notes[0].version == L"v3.0.2");
+    CHECK(notes[2].version == L"v3.0.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -436,8 +436,18 @@ int main() {
     CHECK(is_protected_service_name(L"ConsentUxUserSvc_4a9f2"));
     CHECK(is_newer_version(L"3.0.0", L"v3.0.1"));
 
+    // Scheduled Task SYSTEM fallback path & schtasks.exe argument builder (v3.0.2)
+    CHECK(join_task_path(L"\\Microsoft\\Windows\\UpdateOrchestrator", L"Report policies") == L"\\Microsoft\\Windows\\UpdateOrchestrator\\Report policies");
+    CHECK(join_task_path(L"\\", L"MyTask") == L"\\MyTask");
+    CHECK(join_task_path(L"\\Microsoft\\Windows\\UpdateOrchestrator\\", L"USO_UxBroker") == L"\\Microsoft\\Windows\\UpdateOrchestrator\\USO_UxBroker");
+    CHECK(build_schtasks_toggle_args(L"\\Microsoft\\Windows\\UpdateOrchestrator", L"Report policies", false) ==
+          L"/Change /TN \"\\Microsoft\\Windows\\UpdateOrchestrator\\Report policies\" /Disable");
+    CHECK(build_schtasks_toggle_args(L"\\Microsoft\\Windows\\UpdateOrchestrator", L"Report policies", true) ==
+          L"/Change /TN \"\\Microsoft\\Windows\\UpdateOrchestrator\\Report policies\" /Enable");
+    CHECK(is_newer_version(L"3.0.1", L"v3.0.2"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 253 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 259 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";
