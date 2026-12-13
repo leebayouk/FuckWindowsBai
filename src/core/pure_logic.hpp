@@ -217,14 +217,14 @@ inline bool is_protected_service_name(std::wstring_view svc) {
         L"Dhcp", L"Dnscache", L"NlaSvc", L"WinDefend", L"SecurityHealthService",
         L"AppXSvc", L"InstallService", L"GamingServices", L"GamingServicesNet",
         L"TrustedInstaller", L"RpcSs", L"DcomLaunch", L"PlugPlay", L"AudioSrv",
-        L"W32Time", L"Winmgmt"
+        L"W32Time", L"Winmgmt", L"CDPSvc", L"DeviceAssociationService", L"DsmSvc"
     };
     for (auto p : kProtected) {
         if (iequals_wide(svc, p)) return true;
     }
-    // Protect Snip & Sketch (Win+Shift+S) capture service and Clipboard History per-user hosts
+    // Protect Snip & Sketch, Clipboard History, and Windows Settings -> Devices per-user hosts
     static constexpr std::wstring_view kProtectedPerUser[] = {
-        L"CaptureService", L"cbdhsvc"
+        L"CaptureService", L"cbdhsvc", L"DevicesFlowUserSvc", L"CDPUserSvc", L"ConsentUxUserSvc"
     };
     for (auto base : kProtectedPerUser) {
         if (matches_per_user_service_instance(svc, base)) return true;
@@ -652,7 +652,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
             switch (param) {
                 case 0: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations (Ctrl+1).";
                 case 1: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Ctrl+2).";
-                case 2: return L"System Tools: Startup Manager, AppX Browser, Scheduled Tasks, 30-Fix Troubleshooter & Monitor (Ctrl+3).";
+                case 2: return L"System Tools: Startup Manager, AppX Browser, Scheduled Tasks, 31-Fix Troubleshooter & Monitor (Ctrl+3).";
                 case 3: return L"Profiles & Backups: Smart Preset, Drift Auto-Reapply, Accent Themes, JSON Profiles, Restore Points & Log (Ctrl+4).";
                 default: return {};
             }
@@ -691,7 +691,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 0: return L"Toggle Registry Run apps and Auto-Start services (synced with Windows Task Manager).";
                     case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
-                    case 3: return L"30 one-click repairs for VAN-81, EAC/BattlEye, Wi-Fi, VPN, Clock, Game Bar, Webcam/Mic, Pagefile, GPU/MPO, Audio, Launchers & SFC.";
+                    case 3: return L"31 one-click repairs for Settings->Devices crash, VAN-81, EAC/BattlEye, Wi-Fi, VPN, Clock, Game Bar, Webcam/Mic, GPU/MPO, Audio & SFC.";
                     case 4: return L"GPU shader cache & crash-dump cleaner, live ping & jitter monitor, and top background RAM inspector.";
                     default: return {};
                 }

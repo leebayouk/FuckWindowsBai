@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.0.0");
-    CHECK(notes[2].version == L"v2.9.2");
+    CHECK(notes[0].version == L"v3.0.1");
+    CHECK(notes[2].version == L"v2.9.3");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -426,8 +426,18 @@ int main() {
     CHECK(parse_accent_preset_json(ui_json_off) == 1 && !parse_auto_reapply_json(ui_json_off));
     CHECK(!tooltip_for_hit(64, 0, 3).empty() && !tooltip_for_hit(65, 0, 3).empty());
 
+    // Settings -> Devices protected service guards (v3.0.1)
+    CHECK(is_protected_service_name(L"CDPSvc"));
+    CHECK(is_protected_service_name(L"DeviceAssociationService"));
+    CHECK(is_protected_service_name(L"DsmSvc"));
+    CHECK(is_protected_service_name(L"DevicesFlowUserSvc"));
+    CHECK(is_protected_service_name(L"DevicesFlowUserSvc_4a9f2"));
+    CHECK(is_protected_service_name(L"CDPUserSvc_4a9f2"));
+    CHECK(is_protected_service_name(L"ConsentUxUserSvc_4a9f2"));
+    CHECK(is_newer_version(L"3.0.0", L"v3.0.1"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 245 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 253 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

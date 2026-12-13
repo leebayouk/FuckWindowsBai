@@ -315,6 +315,13 @@ Troubleshooter::Troubleshooter() {
             L"Use this if Steam, Riot Client, or Epic Games Launcher hangs on login or shows a blank screen after app tweaks.",
             L"Restores .fwb.bak config backups (Discord/Riot/Epic), re-enables Steam WebHelper GPU acceleration, and clears stale HTML cache.",
             false
+        },
+        {
+            30, L"fix_settings_devices",
+            L"Fix Windows Settings -> Devices (Bluetooth & Devices) Crashing on Open",
+            L"Use this if opening Devices or Bluetooth & devices in Windows Settings pops up and immediately closes.",
+            L"Restores & starts DevicesFlowUserSvc, CDPUserSvc, ConsentUxUserSvc, BluetoothUserService, CDPSvc, DeviceAssociationService, DsmSvc & bthserv, and re-registers Settings.",
+            true
         }
     };
 }
@@ -775,6 +782,39 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
                 ++fixed;
             }
             return {true, false, L"Restored launcher configs/GPU acceleration and cleared Steam HTML cache (" + std::to_wstring(fixed) + L" actions)"};
+        }
+        case 30: { // Windows Settings -> Devices / Bluetooth & Devices crash recovery
+            // 1. Restore per-user service templates and active _xxxxx user instances required by Settings -> Devices
+            restore_per_user_service_family(L"DevicesFlowUserSvc", SERVICE_DEMAND_START);
+            restore_per_user_service_family(L"CDPUserSvc", SERVICE_AUTO_START);
+            restore_per_user_service_family(L"ConsentUxUserSvc", SERVICE_DEMAND_START);
+            restore_per_user_service_family(L"BluetoothUserService", SERVICE_DEMAND_START);
+
+            // 2. Restore and start core system device broker services
+            int ok = 0;
+            for (const wchar_t* s : {L"CDPSvc", L"ShellHWDetection"}) {
+                if (service_util::set_service_start_type(s, SERVICE_AUTO_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+            for (const wchar_t* s : {L"DeviceAssociationService", L"DsmSvc", L"DeviceInstall", L"bthserv"}) {
+                if (service_util::set_service_start_type(s, SERVICE_DEMAND_START, false).ok) {
+                    start_service_best_effort(s);
+                    ++ok;
+                }
+            }
+
+            // 3. Clear any SettingsPageVisibility policy restrictions and re-register Settings app
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", L"SettingsPageVisibility");
+            reg::delete_value(HKEY_CURRENT_USER,  L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", L"SettingsPageVisibility");
+            run_hidden_ps(
+                L"Get-AppxPackage windows.immersivecontrolpanel -ErrorAction SilentlyContinue | ForEach-Object { "
+                L"  Add-AppxPackage -DisableDevelopmentMode -Register ($_.InstallLocation + '\\AppXManifest.xml') -ErrorAction SilentlyContinue "
+                L"}",
+                25000);
+            return {true, true, L"Restored Settings -> Devices services (" + std::to_wstring(ok) +
+                                L"/6 core + per-user hosts) and re-registered Settings (reboot if Devices still needs a session refresh)"};
         }
         default:
             return {false, false, L"Unknown troubleshooter action"};

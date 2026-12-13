@@ -2,7 +2,7 @@
 
 # FuckWindowsBai
 
-**Native C++20 Windows 10/11 Gaming Optimizer, Debloater & 30-Fix Troubleshooter**
+**Native C++20 Windows 10/11 Gaming Optimizer, Debloater & 31-Fix Troubleshooter**
 
 *One-time run. Zero background residency. Zero Electron overhead. Vanguard & EAC Safe. 100% reversible.*
 
@@ -26,7 +26,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 - **D3D11 DXGI Flip-Model UI:** Hardware-accelerated Direct2D + DirectWrite interface with VSync QPC frame timing, 0% idle CPU, smooth scrolling, slim auto-fading draggable scrollbars, smooth hover/modal/progress animations, a sharp tactical HUD brand header, and 4 customizable Dark Slate accent themes.
 - **62 Targeted Optimization Modules:** Covers CPU scheduling, kernel latency, vendor-specific GPU tuning (auto-filtered via live PCI detection for NVIDIA or AMD), NIC/TCP tuning, RAM/storage I/O, Windows debloating, and Daily Apps (Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic).
 - **Hardware-Aware Smart Preset:** Automatically detects battery-powered laptops, 8 GB RAM systems, and SSD/NVMe drives so one-click optimization skips tweaks that hurt battery life or low-RAM stability.
-- **30 One-Click Troubleshooter Repairs:** Instantly recover Snip & Sketch (`Win+Shift+S`), Discord/Steam/Spotify video playback, Microsoft Store/Xbox, Audio, Network/Winsock, Wi-Fi/Hotspot, Clock/NTP, Sleep/Power Plans, Xbox Game Bar, Notifications, OneDrive, Context Menu, Webcam/Mic privacy, Pagefile/OOM, Disk/NVMe, VPN/Firewall/LAN, RDP/WMI, Mouse/Keyboard defaults, Icon/Thumb cache, GPU/MPO/HAGS, USB power, Defender, VALORANT `VAN -81` / Riot Vanguard (`vgc`), Easy Anti-Cheat (`EAC`)/BattlEye, Steam/Riot/Epic launchers, and DISM + SFC.
+- **31 One-Click Troubleshooter Repairs:** Instantly recover Settings -> Devices crash, Snip & Sketch (`Win+Shift+S`), Discord/Steam/Spotify video playback, Microsoft Store/Xbox, Audio, Network/Winsock, Wi-Fi/Hotspot, Clock/NTP, Sleep/Power Plans, Xbox Game Bar, Notifications, OneDrive, Context Menu, Webcam/Mic privacy, Pagefile/OOM, Disk/NVMe, VPN/Firewall/LAN, RDP/WMI, Mouse/Keyboard defaults, Icon/Thumb cache, GPU/MPO/HAGS, USB power, Defender, VALORANT `VAN -81` / Riot Vanguard (`vgc`), Easy Anti-Cheat (`EAC`)/BattlEye, Steam/Riot/Epic launchers, and DISM + SFC.
 - **Post-Windows-Update Drift Recovery:** Tracks your applied baseline (`applied_baseline.json`), flags Windows Update resets with a top-bar amber `Drift: N` pill, and supports one-click **Re-Apply Drifted**, **Auto-Reapply on Launch**, or an optional one-shot **Auto-Reapply at Logon** scheduled task (`FuckWindowsBai.exe --reapply-drifted`) that silently restores drifted tweaks and exits immediately.
 - **Full Snapshot Rollback & Built-In Auto-Updater:** Snapshots registry values, service start types, and app configs before changes, supports Windows System Restore Points and portable JSON profiles, and updates directly from GitHub Releases with an animated progress overlay.
 
@@ -38,7 +38,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 | :--- | :---: | :--- |
 | **Performance** | `Ctrl+1` | **CPU & Kernel** (Power Plan, Boost Ramp, MMCSS, Timer Resolution, BCD, IFEO, Mitigations) · **GPU & Input** (Live PCI NVIDIA/AMD tuning, MSI Mode, IRQ Affinity, Input/Audio/USB latency) · **Network** (NIC Offloads, TCP/QoS, RSC/LSO, RSS, AFD/NDU, DNS Benchmark, Stack Reset) · **Memory & Storage** (Svchost, Standby Purge, Compression, NVMe Sleep Off, TRIM, Temp Cleanup) |
 | **Debloat** | `Ctrl+2` | **MS Apps & Shell** (Consumer AppX, Copilot, Ads, Visuals, Explorer, Classic Context Menu) · **Services & Tasks** (Telemetry Services, Ultra Process Strip, Scheduled Tasks, WER/ETW) · **Defender & Updates** (Gaming Exclusions + optional manual controls) · **Daily Apps** (Discord Clean Exit, Steam WebHelper, Chromium Policies, Spotify, Riot/Epic, App Cache Cleaner) |
-| **System Tools** | `Ctrl+3` | **Live System Health Readout** (Timer Resolution via `NtQueryTimerResolution`, Free RAM, Active Power Plan, Process Count) · **Startup** (Task Manager synced) · **AppX** (Store package browser) · **Tasks** (Scheduled Task toggles) · **Repairs** (30 one-click troubleshooter fixes + System Restore) · **Monitor** (GPU Shader Cache & Crash-Dump Cleaner, 4-sample ICMP Ping & Jitter Monitor, Top Background RAM Inspector) |
+| **System Tools** | `Ctrl+3` | **Live System Health Readout** (Timer Resolution via `NtQueryTimerResolution`, Free RAM, Active Power Plan, Process Count) · **Startup** (Task Manager synced) · **AppX** (Store package browser) · **Tasks** (Scheduled Task toggles) · **Repairs** (31 one-click troubleshooter fixes + System Restore) · **Monitor** (GPU Shader Cache & Crash-Dump Cleaner, 4-sample ICMP Ping & Jitter Monitor, Top Background RAM Inspector) |
 | **Profiles & Backups** | `Ctrl+4` | **Hardware-Aware Smart Preset** & **Safe Gaming Optimization** progress bar · **Tweak Drift Detector & Auto-Reapply** (Re-Apply Drifted, Auto-Reapply at Logon, Auto-Reapply on Launch) · **Accent Color Presets** (Emerald, Steel Blue, Amber, Monochrome) · **JSON Profile Export/Import** · **System Restore & Rollback Snapshots** · **Persistent Session Action Log** |
 
 ### Keyboard Shortcuts & CLI
@@ -55,7 +55,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 
 ## Quick Start
 
-1. Download **`FuckWindowsBai-v3.0.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
+1. Download **`FuckWindowsBai-v3.0.1-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
 2. Extract `FuckWindowsBai.exe` to any folder and run it (Administrator elevation is requested automatically).
 3. *(Recommended)* Open **Profiles & Backups (`Ctrl+4`)** and click **Create Restore Point**.
 4. Click **Apply Safe Preset** or tune individual categories under **Performance** and **Debloat**. Click **`?`** on any card for a full 4-section guide (What It Does, When Enabled, When Disabled, Safety & Requirements).
@@ -66,7 +66,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 ## Safety & Reversibility
 
 - **Vanguard, EAC & BattlEye Safe:** Default recommended tweaks never disable `vgc`/`vgk`, `EasyAntiCheat`, `BEService`, kernel integrity, TPM, or Secure Boot. Optional aggressive tweaks are flagged in amber (`Caution`), excluded from **Apply Safe Preset**, and require confirmation.
-- **Daily Workflow Protected:** `CaptureService` (`Win+Shift+S`), `cbdhsvc` (Clipboard History), `W32Time`, `Winmgmt`, and Discord Hardware Acceleration (for smooth clip playback) are preserved automatically.
+- **Daily Workflow Protected:** `DevicesFlowUserSvc` / `CDPSvc` (Windows Settings -> Devices), `CaptureService` (`Win+Shift+S`), `cbdhsvc` (Clipboard History), `W32Time`, `Winmgmt`, and Discord Hardware Acceleration (for smooth clip playback) are preserved automatically.
 - **One-Click Undo:** Every tweak has an individual **Revert** button, every sub-tab has **Revert Category**, and **Profiles & Backups** includes **Revert All Tweaks** plus **Open System Restore** (`rstrui.exe`).
 
 ---

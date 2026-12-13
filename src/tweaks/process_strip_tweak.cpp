@@ -10,14 +10,13 @@ namespace maxopt {
 
 namespace {
 constexpr const wchar_t* kPerUserTemplates[] = {
-    L"CDPUserSvc", L"OneSyncSvc", L"UserDataSvc", L"UnistoreSvc",
+    L"OneSyncSvc", L"UserDataSvc", L"UnistoreSvc",
     L"PimIndexMaintenanceSvc", L"BcastDVRUserService",
-    L"DevicesFlowUserSvc", L"PrintWorkflowUserSvc", L"MessagingService",
-    L"ConsentUxUserSvc", L"PenService"
+    L"PrintWorkflowUserSvc", L"MessagingService", L"PenService"
 };
 
 constexpr const wchar_t* kExtraIdleServices[] = {
-    L"CDPSvc", L"DusmSvc", L"SSDPSRV", L"upnphost", L"FDResPub", L"fdPHost",
+    L"DusmSvc", L"SSDPSRV", L"upnphost", L"FDResPub", L"fdPHost",
     L"StiSvc", L"SensorService", L"SensrSvc", L"SensorDataService",
     L"CscService", L"fhsvc", L"WpcMonSvc", L"AJRouter", L"icssvc",
     L"vmickvpexchange", L"vmicguestinterface", L"vmicshutdown",
@@ -131,6 +130,12 @@ TweakResult CustomOsProcessStripTweak::revert(SnapshotManager& snap) {
     };
 
     for (const wchar_t* s : kPerUserTemplates) restore_svc(s);
+    UniqueScHandle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE));
+    if (scm) {
+        for (const auto& inst : collect_matching_per_user_instances(scm.h)) {
+            restore_svc(inst.c_str());
+        }
+    }
     for (const wchar_t* s : kExtraIdleServices) restore_svc(s);
     for (const auto& r : kPrelaunchRules) {
         auto rec = snap.find_reg(r.root, r.subkey, r.value);

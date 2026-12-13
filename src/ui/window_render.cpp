@@ -555,7 +555,7 @@ void MainWindow::render() {
             draw_tweak_card(tv);
         }
     }
-    // ==================== 2. SYSTEM TOOLS (Health + Startup, AppX, Tasks, 30-Fix Troubleshooter, Monitor) ====================
+    // ==================== 2. SYSTEM TOOLS (Health + Startup, AppX, Tasks, 31-Fix Troubleshooter, Monitor) ====================
     else if (selected_nav_ == kNavTools) {
         // Live System Health & Latency Readout strip
         float ly = kTitleH + content_y - snapped_scroll_y;

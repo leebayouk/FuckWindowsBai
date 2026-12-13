@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.0.1",
+            L"Fix Windows Settings -> Devices Crash & Protected Device Services",
+            {
+                L"Fixed Ultra Custom-OS Process Strip disabling DevicesFlowUserSvc, CDPSvc/CDPUserSvc, and ConsentUxUserSvc which caused Settings -> Devices to close immediately.",
+                L"Added DevicesFlowUserSvc, CDPUserSvc, ConsentUxUserSvc, CDPSvc, DeviceAssociationService, and DsmSvc to the permanent service protection list.",
+                L"Added Troubleshooter Repair #31 to restore Settings -> Devices services, clear visibility blocks, and re-register Windows Settings."
+            }
+        },
+        {
             L"v3.0.0",
             L"Final Polish Release - Performance, UI & Stability Pass",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Expanded Troubleshooter from 14 to 30 repairs covering Wi-Fi/Hotspot, Clock/NTP, Sleep/Power, Game Bar, Notifications, OneDrive, and Webcam/Mic.",
                 L"Added recovery fixes for Pagefile/OOM, Disk/NVMe mounts, VPN/Firewall/LAN, RDP & WMI salvage, Mouse/Keyboard defaults, and Icon/Thumb cache.",
                 L"Added dedicated Easy Anti-Cheat (EAC)/BattlEye/Ricochet recovery and Steam/Riot/Epic launcher config & HTML cache restoration."
-            }
-        },
-        {
-            L"v2.9.2",
-            L"Sharp Tactical HUD Brand Card & Automatic Drift Recovery",
-            {
-                L"Redesigned the sidebar brand header into a sharp tactical HUD plate with corner brackets, grid ticks, emblem halo, and accent theme support.",
-                L"Added headless --reapply-drifted mode, optional one-shot Auto-Reapply at Logon task (30s delay), and Auto-Reapply on Launch toggle.",
-                L"Streamlined into a pure one-time-run optimizer with zero background threads or tray residency."
             }
         }
     }};
