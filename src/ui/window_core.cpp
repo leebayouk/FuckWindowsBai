@@ -33,6 +33,11 @@ MainWindow::~MainWindow() {
     closing_.store(true);
     if (worker_.joinable()) worker_.join();
     discard_device_resources();
+    custom_font_collection_.reset();
+    if (dw_factory_ && mem_font_loader_) {
+        dw_factory_->UnregisterFontFileLoader(mem_font_loader_.ptr);
+    }
+    mem_font_loader_.reset();
 }
 
 bool MainWindow::init_d2d() {
@@ -41,27 +46,72 @@ bool MainWindow::init_d2d() {
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
                                    reinterpret_cast<IUnknown**>(dw_factory_.put())))) return false;
 
-    // Pick the cleanest modern geometric/UI sans-serif installed on Windows 10/11
-    ComPtr<IDWriteFontCollection> sys_fonts;
-    dw_factory_->GetSystemFontCollection(sys_fonts.put(), FALSE);
-    auto pick_font = [&](std::initializer_list<const wchar_t*> candidates) -> const wchar_t* {
-        if (sys_fonts) {
-            for (const wchar_t* name : candidates) {
-                UINT32 idx = 0;
-                BOOL exists = FALSE;
-                if (SUCCEEDED(sys_fonts->FindFamilyName(name, &idx, &exists)) && exists) {
-                    return name;
+    // Load bundled Lato (Regular, Semibold, Bold) from EXE RCDATA via DirectWrite 5
+    ComPtr<IDWriteFactory5> dw5;
+    if (SUCCEEDED(dw_factory_->QueryInterface(__uuidof(IDWriteFactory5), reinterpret_cast<void**>(dw5.put()))) && dw5) {
+        ComPtr<IDWriteInMemoryFontFileLoader> loader;
+        ComPtr<IDWriteFontSetBuilder1> builder;
+        if (SUCCEEDED(dw5->CreateInMemoryFontFileLoader(loader.put())) && loader &&
+            SUCCEEDED(dw5->RegisterFontFileLoader(loader.ptr)) &&
+            SUCCEEDED(dw5->CreateFontSetBuilder(builder.put())) && builder) {
+            auto add_res_font = [&](int res_id) -> bool {
+                HRSRC hr = FindResourceW(nullptr, MAKEINTRESOURCEW(res_id), RT_RCDATA);
+                if (!hr) return false;
+                HGLOBAL hg = LoadResource(nullptr, hr);
+                if (!hg) return false;
+                const void* data = LockResource(hg);
+                DWORD sz = SizeofResource(nullptr, hr);
+                if (!data || sz == 0) return false;
+                ComPtr<IDWriteFontFile> ff;
+                if (FAILED(loader->CreateInMemoryFontFileReference(dw5.ptr, data, sz, nullptr, ff.put())) || !ff) {
+                    return false;
                 }
+                return SUCCEEDED(builder->AddFontFile(ff.ptr));
+            };
+            bool has_reg = add_res_font(IDR_FONT_REGULAR);
+            add_res_font(IDR_FONT_SEMIBOLD);
+            add_res_font(IDR_FONT_BOLD);
+            ComPtr<IDWriteFontSet> fset;
+            if (has_reg &&
+                SUCCEEDED(builder->CreateFontSet(fset.put())) && fset &&
+                SUCCEEDED(dw5->CreateFontCollectionFromFontSet(fset.ptr, custom_font_collection_.put())) &&
+                custom_font_collection_) {
+                mem_font_loader_ = std::move(loader);
+            } else {
+                dw5->UnregisterFontFileLoader(loader.ptr);
             }
         }
-        return L"Segoe UI";
-    };
-    const wchar_t* display_family = pick_font({L"Inter", L"Segoe UI Variable Display", L"Bahnschrift", L"Segoe UI"});
-    const wchar_t* body_family    = pick_font({L"Inter", L"Segoe UI Variable Text", L"Bahnschrift", L"Segoe UI"});
+    }
+
+    IDWriteFontCollection* font_col = nullptr;
+    const wchar_t* display_family = L"Segoe UI";
+    const wchar_t* body_family    = L"Segoe UI";
+    if (custom_font_collection_) {
+        font_col       = custom_font_collection_.ptr;
+        display_family = L"Lato";
+        body_family    = L"Lato";
+    } else {
+        ComPtr<IDWriteFontCollection> sys_fonts;
+        dw_factory_->GetSystemFontCollection(sys_fonts.put(), FALSE);
+        auto pick_font = [&](std::initializer_list<const wchar_t*> candidates) -> const wchar_t* {
+            if (sys_fonts) {
+                for (const wchar_t* name : candidates) {
+                    UINT32 idx = 0;
+                    BOOL exists = FALSE;
+                    if (SUCCEEDED(sys_fonts->FindFamilyName(name, &idx, &exists)) && exists) {
+                        return name;
+                    }
+                }
+            }
+            return L"Segoe UI";
+        };
+        display_family = pick_font({L"Inter", L"Segoe UI Variable Display", L"Segoe UI"});
+        body_family    = pick_font({L"Inter", L"Segoe UI Variable Text", L"Segoe UI"});
+    }
 
     auto mk_font = [&](const wchar_t* family, float size, DWRITE_FONT_WEIGHT w, ComPtr<IDWriteTextFormat>& out) {
         return SUCCEEDED(dw_factory_->CreateTextFormat(
-            family, nullptr, w, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+            family, font_col, w, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
             size, L"en-us", out.put()));
     };
     if (!mk_font(display_family, 15.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_title_)) return false;

@@ -1,8 +1,11 @@
 #include <winres.h>
 #include "../src/core/version.hpp"
 
-IDI_APP_ICON ICON "app.ico"
-IDR_APP_LOGO RCDATA "logo.png"
+IDI_APP_ICON      ICON   "app.ico"
+IDR_APP_LOGO      RCDATA "logo.png"
+IDR_FONT_REGULAR  RCDATA "Lato-Regular.ttf"
+IDR_FONT_SEMIBOLD RCDATA "Lato-Semibold.ttf"
+IDR_FONT_BOLD     RCDATA "Lato-Bold.ttf"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 3,5,0,0

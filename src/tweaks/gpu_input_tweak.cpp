@@ -29,9 +29,6 @@ const DwordEntry kGpuRules[] = {
 };
 
 const StrEntry kInputStrRules[] = {
-    {HKEY_CURRENT_USER, L"Control Panel\\Mouse", L"MouseSpeed", L"0"},
-    {HKEY_CURRENT_USER, L"Control Panel\\Mouse", L"MouseThreshold1", L"0"},
-    {HKEY_CURRENT_USER, L"Control Panel\\Mouse", L"MouseThreshold2", L"0"},
     {HKEY_CURRENT_USER, L"Control Panel\\Keyboard", L"KeyboardDelay", L"0"},
     {HKEY_CURRENT_USER, L"Control Panel\\Keyboard", L"KeyboardSpeed", L"31"}
 };
@@ -103,30 +100,23 @@ TweakResult InputLatencyTweak::apply(SnapshotManager& snap) {
         snap.record_reg_dword(r.root, r.subkey, r.value);
         if (reg::write_dword(r.root, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
     }
-    int mouse_params[3] = {0, 0, 0};
-    SystemParametersInfoW(SPI_SETMOUSE, 0, mouse_params, SPIF_SENDCHANGE);
-    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/7 mouse/keyboard raw input tweaks (reboot for HID queue)"};
+    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/4 keyboard & HID queue tweaks (Enhance Pointer Precision untouched; reboot for HID queue)"};
 }
 
 TweakResult InputLatencyTweak::revert(SnapshotManager& snap) {
-    const wchar_t* stock_defaults[] = {L"1", L"6", L"10", L"1", L"31"};
-    int mouse_params[3] = {6, 10, 1};
+    const wchar_t* stock_defaults[] = {L"1", L"31"};
     for (size_t i = 0; i < sizeof(kInputStrRules) / sizeof(kInputStrRules[0]); ++i) {
         const auto& r = kInputStrRules[i];
         auto rec = snap.find_reg(r.root, r.subkey, r.value);
         std::wstring val = (rec && rec->existed) ? rec->str_val : stock_defaults[i];
         reg::write_string(r.root, r.subkey, r.value, val);
-        if (i == 0) mouse_params[2] = _wtoi(val.c_str());
-        else if (i == 1) mouse_params[0] = _wtoi(val.c_str());
-        else if (i == 2) mouse_params[1] = _wtoi(val.c_str());
     }
-    SystemParametersInfoW(SPI_SETMOUSE, 0, mouse_params, SPIF_SENDCHANGE);
     for (const auto& r : kInputDwordRules) {
         auto rec = snap.find_reg(r.root, r.subkey, r.value);
         if (rec && rec->existed) reg::write_dword(r.root, r.subkey, r.value, rec->dword_val);
         else reg::write_dword(r.root, r.subkey, r.value, 100);
     }
-    return {true, true, L"Restored mouse/keyboard settings from snapshot"};
+    return {true, true, L"Restored keyboard & HID queue settings from snapshot"};
 }
 
 } // namespace maxopt

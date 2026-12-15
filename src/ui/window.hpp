@@ -7,7 +7,7 @@
 #include <d2d1_1.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
-#include <dwrite.h>
+#include <dwrite_3.h>
 #include <atomic>
 #include <functional>
 #include <mutex>
@@ -223,6 +223,8 @@ private:
     ComPtr<ID2D1SolidColorBrush> brush_;
     ComPtr<ID2D1Bitmap> logo_bmp_;
     ComPtr<IDWriteFactory> dw_factory_;
+    ComPtr<IDWriteInMemoryFontFileLoader> mem_font_loader_;
+    ComPtr<IDWriteFontCollection1> custom_font_collection_;
     ComPtr<IDWriteTextFormat> font_title_;
     ComPtr<IDWriteTextFormat> font_body_;
     ComPtr<IDWriteTextFormat> font_small_;
