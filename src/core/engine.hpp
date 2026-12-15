@@ -45,8 +45,10 @@ public:
     TweakResult create_snapshot();
     TweakResult apply_one(size_t index);
     TweakResult revert_one(size_t index);
+    TweakResult apply_balanced_preset();
     TweakResult apply_all();
     TweakResult revert_all();
+    bool has_backup_snapshot() const;
     TweakResult apply_category(Category cat);
     TweakResult revert_category(Category cat);
 

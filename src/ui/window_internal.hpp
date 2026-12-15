@@ -24,17 +24,39 @@ inline constexpr float kRebootH = 34.0f;
 inline constexpr float kMinWinW = 1040.0f;
 inline constexpr float kMinWinH = 620.0f;
 
-inline constexpr int kNavCount    = 4;
+inline constexpr int kNavCount    = 5;
 inline constexpr int kNavPerf     = 0;
 inline constexpr int kNavDebloat  = 1;
 inline constexpr int kNavTools    = 2;
 inline constexpr int kNavProfiles = 3;
+inline constexpr int kNavHome     = 4;
+
+// Visual rail order: Home (Ctrl+1) at top, followed by Performance..Profiles (Ctrl+2..5)
+inline constexpr int kNavDisplayOrder[kNavCount] = {
+    kNavHome, kNavPerf, kNavDebloat, kNavTools, kNavProfiles
+};
+
+inline int nav_display_pos(int nav_id) {
+    for (int i = 0; i < kNavCount; ++i) {
+        if (kNavDisplayOrder[i] == nav_id) return i;
+    }
+    return 0;
+}
 
 inline constexpr const wchar_t* kNavLabels[kNavCount] = {
     L"Performance",
     L"Debloat",
     L"System Tools",
-    L"Profiles & Backups"
+    L"Profiles & Backups",
+    L"Quick Start"
+};
+
+inline constexpr const wchar_t* kRepairFilterLabels[5] = {
+    L"All",
+    L"Games & Anti-Cheat",
+    L"Internet & Downloads",
+    L"Windows & Settings",
+    L"Audio, USB & GPU"
 };
 
 inline constexpr const wchar_t* kPerfSubLabels[4] = {

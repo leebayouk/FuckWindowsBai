@@ -45,7 +45,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 
 | Input | Action |
 | :---: | :--- |
-| `Ctrl+1` – `Ctrl+4` | Switch between **Performance**, **Debloat**, **System Tools**, and **Profiles & Backups** |
+| `Ctrl+1` – `Ctrl+5` | Switch between **Quick Start**, **Performance**, **Debloat**, **System Tools**, and **Profiles & Backups** |
 | `Ctrl+F` | Focus global top-bar search across all modules |
 | `Up` / `Down` / `Enter` / `Space` | Navigate visible tweak cards, apply focused tweak, or open its `?` guide |
 | `Esc` | Clear search/filter view or close any open modal |
@@ -55,7 +55,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 
 ## Quick Start
 
-1. Download **`FuckWindowsBai-v3.1.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
+1. Download **`FuckWindowsBai-v3.2.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
 2. Extract `FuckWindowsBai.exe` to any folder and run it (Administrator elevation is requested automatically).
 3. *(Recommended)* Open **Profiles & Backups (`Ctrl+4`)** and click **Create Restore Point**.
 4. Click **Apply Safe Preset** or tune individual categories under **Performance** and **Debloat**. Click **`?`** on any card for a full 4-section guide (What It Does, When Enabled, When Disabled, Safety & Requirements).

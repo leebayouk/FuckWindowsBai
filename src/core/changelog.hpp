@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.2.0",
+            L"Beginner-Friendly Quick Start Home, Simple Mode & Troubleshooter Filters",
+            {
+                L"Added Quick Start Home as the default landing tab (Ctrl+1) with a guided 3-step setup strip (Backup -> Optimize -> Reboot) and goal-based presets (Balanced Gaming vs Competitive).",
+                L"Added a Simple vs Advanced Mode toggle in the top bar (persisted in ui_settings.json) that hides Caution/Optional tweaks and shows plain impact tags and sub-tab summaries.",
+                L"Added symptom category filter chips (Games & Anti-Cheat, Internet & Downloads, Windows & Settings, Audio/USB/GPU) and a live search box to the 31-Fix Troubleshooter."
+            }
+        },
+        {
             L"v3.1.0",
             L"Tactical Sharp HUD UI Redesign & Tactile Fix Animations",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Added an automatic NT AUTHORITY\\SYSTEM one-shot helper fallback in Task Manager when direct COM put_Enabled returns Access Denied.",
                 L"Fixes disabling/enabling UpdateOrchestrator tasks (Report policies, Schedule Scan, Schedule Scan Static Task, USO_UxBroker, etc.).",
                 L"Wired the same SYSTEM fallback into Windows Update Disabler so UpdateOrchestrator tasks toggle cleanly without Access Denied."
-            }
-        },
-        {
-            L"v3.0.1",
-            L"Fix Windows Settings -> Devices Crash & Protected Device Services",
-            {
-                L"Fixed Ultra Custom-OS Process Strip disabling DevicesFlowUserSvc, CDPSvc/CDPUserSvc, and ConsentUxUserSvc which caused Settings -> Devices to close immediately.",
-                L"Added DevicesFlowUserSvc, CDPUserSvc, ConsentUxUserSvc, CDPSvc, DeviceAssociationService, and DsmSvc to the permanent service protection list.",
-                L"Added Troubleshooter Repair #31 to restore Settings -> Devices services, clear visibility blocks, and re-register Windows Settings."
             }
         }
     }};

@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.1.0");
-    CHECK(notes[2].version == L"v3.0.1");
+    CHECK(notes[0].version == L"v3.2.0");
+    CHECK(notes[2].version == L"v3.0.2");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -464,8 +464,28 @@ int main() {
     CHECK(!compute_click_pulse(300.0, 260.0).active);
     CHECK(is_newer_version(L"3.0.2", L"v3.1.0"));
 
+    // Newbie-friendly Quick Start, Simple/Advanced mode, Balanced preset & Troubleshooter filter (v3.2.0)
+    CHECK(should_skip_tweak_for_balanced_preset(L"net_rsc_lso"));
+    CHECK(should_skip_tweak_for_balanced_preset(L"mem_compression_off"));
+    CHECK(should_skip_tweak_for_balanced_preset(L"amd_driver_latency"));
+    CHECK(!should_skip_tweak_for_balanced_preset(L"power_plan"));
+    CHECK(should_skip_tweak_for_hardware(L"mem_compression_off", false, true));
+    CHECK(tweak_impact_tag(2, L"dns_benchmark_switch") == L"Lower Ping");
+    CHECK(tweak_impact_tag(3, L"standby_purge") == L"Saves RAM");
+    CHECK(!subtab_plain_summary(0, 2).empty() && !subtab_plain_summary(1, 1).empty());
+    CHECK(repair_category_for_id(L"fix_vanguard_anticheat") == 1);
+    CHECK(repair_category_for_id(L"fix_network") == 2);
+    CHECK(repair_category_for_id(L"fix_settings_devices") == 3);
+    CHECK(repair_category_for_id(L"fix_gpu_display") == 4);
+    CHECK(matches_repair_filter(L"fix_network", L"Fix Internet", L"slow download", L"reset", 2, L"download"));
+    CHECK(!matches_repair_filter(L"fix_network", L"Fix Internet", L"slow download", L"reset", 1, L"download"));
+    std::string adv_json = serialize_ui_settings_json(1, true, true);
+    CHECK(parse_accent_preset_json(adv_json) == 1 && parse_auto_reapply_json(adv_json) && parse_advanced_mode_json(adv_json));
+    CHECK(!tooltip_for_hit(1, 4, 4).empty() && !tooltip_for_hit(66, 0, 4).empty() && !tooltip_for_hit(70, 0, 2).empty());
+    CHECK(is_newer_version(L"3.1.0", L"v3.2.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 271 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 288 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

@@ -408,6 +408,50 @@ TweakResult OptimizerEngine::revert_one(size_t index) {
     return res;
 }
 
+bool OptimizerEngine::has_backup_snapshot() const {
+    std::lock_guard lock(mtx_);
+    return snap_.has_entries();
+}
+
+TweakResult OptimizerEngine::apply_balanced_preset() {
+    std::wstring rp_status;
+    snap_.create_restore_point(L"FuckWindowsBai Balanced Gaming Preset", rp_status);
+
+    bool on_bat = false;
+    bool low_ram = false;
+    {
+        std::lock_guard lock(mtx_);
+        on_bat = sys_info_.on_battery;
+        low_ram = sys_info_.low_ram;
+    }
+    size_t ok = 0;
+    size_t total_rec = 0;
+    size_t skipped = 0;
+    bool reboot = false;
+    for (size_t i = 0; i < tweaks_.size(); ++i) {
+        if (tweaks_[i]->is_optional() ||
+            logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram) ||
+            logic::should_skip_tweak_for_balanced_preset(tweaks_[i]->id())) {
+            ++skipped;
+            continue;
+        }
+        ++total_rec;
+        auto r = tweaks_[i]->apply(snap_);
+        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id()), false); }
+        if (r.reboot_needed) reboot = true;
+    }
+    { std::lock_guard lock(mtx_); save_baseline_ids(); }
+    std::wstring path;
+    snap_.save_to_disk(path);
+    inspect_all();
+
+    std::wstring msg = L"Balanced Gaming Preset: applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total_rec) +
+                       L" safest tweaks (Memory Compression & full download speeds preserved)" +
+                       (reboot ? L" - Reboot recommended" : L"");
+    set_log(msg);
+    return {ok > 0, reboot, msg};
+}
+
 TweakResult OptimizerEngine::apply_all() {
     std::wstring rp_status;
     snap_.create_restore_point(L"FuckWindowsBai Max Safe Preset", rp_status);

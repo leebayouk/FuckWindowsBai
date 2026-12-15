@@ -288,6 +288,7 @@ void MainWindow::load_ui_settings() {
     if (!in) {
         theme::apply_accent_preset(0);
         auto_reapply_on_launch_ = false;
+        advanced_mode_ = false;
         return;
     }
     std::ostringstream ss;
@@ -295,13 +296,14 @@ void MainWindow::load_ui_settings() {
     std::string raw = ss.str();
     accent_preset_ = logic::parse_accent_preset_json(raw);
     auto_reapply_on_launch_ = logic::parse_auto_reapply_json(raw);
+    advanced_mode_ = logic::parse_advanced_mode_json(raw);
     theme::apply_accent_preset(accent_preset_);
 }
 
 void MainWindow::save_ui_settings() const {
     std::ofstream out(ui_settings_file_path(), std::ios::binary | std::ios::trunc);
     if (!out) return;
-    out << logic::serialize_ui_settings_json(accent_preset_, auto_reapply_on_launch_);
+    out << logic::serialize_ui_settings_json(accent_preset_, auto_reapply_on_launch_, advanced_mode_);
 }
 
 void MainWindow::check_first_run_whats_new() {
@@ -431,7 +433,7 @@ bool MainWindow::step_animations(float dt_sec) {
     if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.2f) active = true;
 
     // Smooth active left-rail bar slide
-    float target_nav_y = 190.0f + static_cast<float>(selected_nav_) * 48.0f + 7.0f;
+    float target_nav_y = 190.0f + static_cast<float>(nav_display_pos(selected_nav_)) * 48.0f + 7.0f;
     if (nav_indicator_y_ < 0.0f) {
         nav_indicator_y_ = target_nav_y;
     } else {
@@ -676,6 +678,7 @@ void MainWindow::switch_main_nav(int nav_idx) {
     sub_underline_r_ = -1.0f;
     search_focused_ = false;
     ping_host_focused_ = false;
+    repair_search_focused_ = false;
     search_query_.clear();
     filter_mode_ = 0;
     request_anim_frame();
@@ -702,6 +705,7 @@ void MainWindow::switch_sub_tab(int sub_idx) {
         debloat_sub_ = sub_idx;
     } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 5) {
         ping_host_focused_ = false;
+        repair_search_focused_ = false;
         tools_sub_ = sub_idx;
         if (tools_sub_ == 1 && engine_.snapshot_appx().empty() && !busy_.load()) {
             run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
@@ -817,8 +821,19 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
-                if (ping_host_focused_) {
+                if (repair_search_focused_ || !repair_query_.empty() || repair_filter_ != 0) {
+                    if (selected_nav_ == kNavTools && tools_sub_ == 3) {
+                        repair_search_focused_ = false;
+                        repair_query_.clear();
+                        repair_filter_ = 0;
+                        reset_scroll_immediate();
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        return 0;
+                    }
+                }
+                if (ping_host_focused_ || repair_search_focused_) {
                     ping_host_focused_ = false;
+                    repair_search_focused_ = false;
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
@@ -836,17 +851,18 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (wp == 'F') {
                     search_focused_ = true;
                     ping_host_focused_ = false;
+                    repair_search_focused_ = false;
                     reset_scroll_immediate();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
-                int nav_idx = logic::map_ctrl_digit_to_nav(static_cast<unsigned int>(wp), kNavCount);
-                if (nav_idx >= 0) {
-                    switch_main_nav(nav_idx);
+                int slot = logic::map_ctrl_digit_to_nav(static_cast<unsigned int>(wp), kNavCount);
+                if (slot >= 0) {
+                    switch_main_nav(kNavDisplayOrder[slot]);
                     return 0;
                 }
             }
-            if (!ctrl && !any_modal && !ping_host_focused_ && !visible_tweak_indices_.empty()) {
+            if (!ctrl && !any_modal && !ping_host_focused_ && !repair_search_focused_ && !visible_tweak_indices_.empty()) {
                 if (wp == VK_DOWN || wp == VK_UP) {
                     int delta = (wp == VK_DOWN) ? 1 : -1;
                     focused_tweak_idx_ = logic::step_list_selection(visible_tweak_indices_, focused_tweak_idx_, delta);
@@ -910,6 +926,14 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     } else if (ch >= 33 && ch < 127 && ping_host_input_.size() < 48) {
                         ping_host_input_.push_back(ch);
                     }
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                } else if (repair_search_focused_) {
+                    if (ch == L'\b') {
+                        if (!repair_query_.empty()) repair_query_.pop_back();
+                    } else if (ch >= 32 && ch < 127 && repair_query_.size() < 40) {
+                        repair_query_.push_back(ch);
+                    }
+                    reset_scroll_immediate();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                 } else if (search_focused_) {
                     if (ch == L'\b') {
@@ -1119,6 +1143,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             search_focused_ = false;
+            ping_host_focused_ = false;
+            repair_search_focused_ = false;
             for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
                 const auto& h = *it;
                 if (!pt_in_rect(p, h.rect)) continue;
@@ -1157,6 +1183,46 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
+                if (h.kind == 66) {
+                    advanced_mode_ = !advanced_mode_;
+                    save_ui_settings();
+                    spawn_click_pulse(h.rect, advanced_mode_ ? theme::kAmber : theme::kGreen);
+                    show_toast(advanced_mode_
+                                   ? L"Advanced Mode: showing all 62 modules including Caution/Optional tweaks"
+                                   : L"Simple Mode: hiding Caution/Optional tweaks and showing plain impact tags",
+                               advanced_mode_ ? 2 : 1);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 68) {
+                    switch_main_nav(kNavTools);
+                    switch_sub_tab(3);
+                    return 0;
+                }
+                if (h.kind == 69) {
+                    switch_main_nav(kNavTools);
+                    switch_sub_tab(4);
+                    return 0;
+                }
+                if (h.kind == 70) {
+                    repair_filter_ = std::clamp(h.param, 0, 4);
+                    reset_scroll_immediate();
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 71) {
+                    repair_search_focused_ = true;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 72) {
+                    repair_query_.clear();
+                    repair_filter_ = 0;
+                    reset_scroll_immediate();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
                 if (busy_.load()) return 0;
 
                 if (h.kind == 2) {
@@ -1181,6 +1247,12 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     }, true, idx);
                 } else if (h.kind == 4) {
                     run_async(L"Creating restore point & snapshot...", [this] { engine_.create_snapshot(); });
+                } else if (h.kind == 67) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
+                    run_async(L"Applying Balanced Gaming (Safest) preset...", [this] {
+                        auto r = engine_.apply_balanced_preset();
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true, -1, -1, true);
                 } else if (h.kind == 5) {
                     spawn_click_pulse(h.rect, theme::kGreen);
                     run_async(L"Applying Vanguard-Safe Gaming preset...", [this] {

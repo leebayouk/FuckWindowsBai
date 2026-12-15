@@ -653,7 +653,8 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                 case 0: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations (Ctrl+1).";
                 case 1: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Ctrl+2).";
                 case 2: return L"System Tools: Startup Manager, AppX Browser, Scheduled Tasks, 31-Fix Troubleshooter & Monitor (Ctrl+3).";
-                case 3: return L"Profiles & Backups: Smart Preset, Drift Auto-Reapply, Accent Themes, JSON Profiles, Restore Points & Log (Ctrl+4).";
+                case 3: return L"Profiles & Backups: Smart Preset, Drift Auto-Reapply, Accent Themes, JSON Profiles, Restore Points & Log (Ctrl+5).";
+                case 4: return L"Quick Start Home: Guided 3-step setup, goal-based presets, and instant access to repairs (Ctrl+1).";
                 default: return {};
             }
         case 4:  return L"Creates a Windows System Restore Point and saves a local JSON rollback snapshot.";
@@ -715,6 +716,13 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 63: return L"Terminate this non-system background process immediately.";
         case 64: return L"Registers a one-shot Windows logon task (30s delay, Highest privileges) that silently re-applies drifted tweaks and exits immediately.";
         case 65: return L"Automatically re-applies any tweaks Windows reset whenever you open FuckWindowsBai.";
+        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 62 modules.";
+        case 67: return L"Balanced Gaming (Safest): Optimizes Windows while keeping Memory Compression, full IDM download speeds, and stock GPU/DX12 defaults.";
+        case 68: return L"Jump straight to the 31-Fix Troubleshooter to repair Settings, anti-cheat, audio, network, or video playback.";
+        case 69: return L"Jump straight to System Monitor for GPU shader cache cleaning, live ping/jitter tests, and background RAM inspection.";
+        case 70: return L"Filter the 31 one-click repairs by symptom category.";
+        case 71: return L"Type a symptom (for example: slow download, settings, audio, van-81) to filter repairs.";
+        case 72: return L"Clear the Troubleshooter search text and show all repairs.";
         default: return {};
     }
 }
@@ -894,12 +902,13 @@ inline float compute_scroll_from_thumb_y(float pointer_y, float drag_offset_y, f
 // 7. Hardware-Aware Smart Preset: skips tweaks that hurt battery laptops or 8 GB RAM systems
 inline bool should_skip_tweak_for_hardware(std::wstring_view tweak_id, bool on_battery, bool low_ram) {
     if (on_battery) {
-        if (iequals_wide(tweak_id, L"power_plan") || iequals_wide(tweak_id, L"cpu_deep_idle")) {
+        if (iequals_wide(tweak_id, L"power_plan") || iequals_wide(tweak_id, L"cpu_deep_idle") ||
+            iequals_wide(tweak_id, L"cpu_power_deep")) {
             return true;
         }
     }
     if (low_ram) {
-        if (iequals_wide(tweak_id, L"mem_compression")) {
+        if (iequals_wide(tweak_id, L"mem_compression") || iequals_wide(tweak_id, L"mem_compression_off")) {
             return true;
         }
     }
@@ -1011,10 +1020,21 @@ inline bool has_cli_flag(std::wstring_view cmd_line, std::wstring_view flag) {
 }
 
 // 12. UI settings JSON (accent_preset + auto_reapply_on_launch)
-inline std::string serialize_ui_settings_json(int preset_idx, bool auto_reapply_on_launch) {
+inline std::string serialize_ui_settings_json(int preset_idx, bool auto_reapply_on_launch, bool advanced_mode = false) {
     int clamped = std::clamp(preset_idx, 0, 3);
     return "{\n  \"accent_preset\": " + std::to_string(clamped) +
-           ",\n  \"auto_reapply_on_launch\": " + (auto_reapply_on_launch ? "true" : "false") + "\n}\n";
+           ",\n  \"auto_reapply_on_launch\": " + (auto_reapply_on_launch ? "true" : "false") +
+           ",\n  \"advanced_mode\": " + (advanced_mode ? "true" : "false") + "\n}\n";
+}
+
+inline bool parse_advanced_mode_json(std::string_view json) {
+    size_t k = json.find("\"advanced_mode\"");
+    if (k == std::string_view::npos) return false;
+    size_t colon = json.find(':', k);
+    if (colon == std::string_view::npos) return false;
+    size_t v = colon + 1;
+    while (v < json.size() && (json[v] == ' ' || json[v] == '\t')) ++v;
+    return json.substr(v, 4) == "true";
 }
 
 inline bool parse_auto_reapply_json(std::string_view json) {
@@ -1115,6 +1135,104 @@ inline ClickPulseState compute_click_pulse(double elapsed_ms, double duration_ms
     out.expand_px = e * 6.0f;
     out.alpha = (1.0f - e) * 0.65f;
     return out;
+}
+
+
+// 15. Goal-Based Balanced Gaming Preset filter (keeps Memory Compression, full IDM speeds & stock DX12/GPU defaults)
+inline bool should_skip_tweak_for_balanced_preset(std::wstring_view tweak_id) {
+    static constexpr std::wstring_view kCompetitiveOnly[] = {
+        L"nic_latency", L"net_rsc_lso", L"net_rss_multicore", L"net_ndu_afd_udp",
+        L"mem_compression_off", L"mem_compression", L"kernel_io",
+        L"amd_driver_latency", L"gpu_latency", L"bcd_dynamic_tick"
+    };
+    for (auto id : kCompetitiveOnly) {
+        if (iequals_wide(tweak_id, id)) return true;
+    }
+    return false;
+}
+
+// 16. Plain-English impact tag for tweak cards in Simple Mode
+inline std::wstring_view tweak_impact_tag(int category_int, std::wstring_view tweak_id) {
+    if (contains_ci_wide(tweak_id, L"dns") || contains_ci_wide(tweak_id, L"net_") ||
+        contains_ci_wide(tweak_id, L"nic_") || contains_ci_wide(tweak_id, L"tcp_")) {
+        return L"Lower Ping";
+    }
+    if (contains_ci_wide(tweak_id, L"ram") || contains_ci_wide(tweak_id, L"mem_") ||
+        contains_ci_wide(tweak_id, L"standby") || contains_ci_wide(tweak_id, L"svchost") ||
+        contains_ci_wide(tweak_id, L"cache") || contains_ci_wide(tweak_id, L"cleanup")) {
+        return L"Saves RAM";
+    }
+    switch (category_int) {
+        case 0: return L"+FPS / Latency";
+        case 1: return L"+FPS / Input";
+        case 2: return L"Lower Ping";
+        case 3: return L"Saves RAM";
+        case 4: return L"Cleaner OS";
+        case 5: return L"Fewer Procs";
+        case 6: return L"Less CPU";
+        case 7: return L"App Speed";
+        default: return L"Optimize";
+    }
+}
+
+// 17. Plain-English one-line summary under Performance & Debloat sub-tabs
+inline std::wstring_view subtab_plain_summary(int main_nav, int sub_tab) {
+    if (main_nav == 0) {
+        switch (sub_tab) {
+            case 0: return L"CPU & Kernel: Boosts frame pacing and CPU responsiveness. Tip: Skip Kernel I/O if heavy DX12 games max out RAM.";
+            case 1: return L"GPU & Input: Lowers display and mouse latency. Tip: Revert GPU/AMD overrides if a DX12 game hits 100% VRAM.";
+            case 2: return L"Network: Lowers online game ping. Note: Disabling RSC/LSO and TcpAckFrequency can reduce IDM bulk download speeds.";
+            case 3: return L"Memory & Storage: Frees standby RAM and trims SSDs. Tip: Keep Memory Compression ON if you play heavy DX12 games.";
+            default: return {};
+        }
+    }
+    if (main_nav == 1) {
+        switch (sub_tab) {
+            case 0: return L"MS Apps & Shell: Strips preinstalled bloat, Copilot, and Windows ads while keeping Settings, Snip & Sketch, and Store safe.";
+            case 1: return L"Services & Tasks: Cuts idle background processes safely without breaking Riot Vanguard, EAC, Audio, or Settings -> Devices.";
+            case 2: return L"Defender & Updates: Adds safe gaming exclusions to stop Defender scans mid-match (full disablers are hidden in Simple Mode).";
+            case 3: return L"Daily Apps: Stops Discord, Steam, Spotify, and launchers from wasting RAM in the background while keeping clips working.";
+            default: return {};
+        }
+    }
+    return {};
+}
+
+// 18. Troubleshooter symptom category classifier & filter
+// Filter modes: 0=All, 1=Games & Anti-Cheat, 2=Internet & Downloads, 3=Windows & Settings, 4=Audio, USB & GPU
+inline int repair_category_for_id(std::wstring_view id) {
+    if (iequals_wide(id, L"fix_vanguard_anticheat") || iequals_wide(id, L"fix_eac_battleye_anticheat") ||
+        iequals_wide(id, L"fix_steam_riot_epic_launchers") || iequals_wide(id, L"fix_store_xbox") ||
+        iequals_wide(id, L"fix_xbox_gamebar_capture") || iequals_wide(id, L"fix_discord_spotify_video") ||
+        iequals_wide(id, L"fix_memory_pagefile_crash")) {
+        return 1; // Games & Anti-Cheat
+    }
+    if (iequals_wide(id, L"fix_network") || iequals_wide(id, L"fix_wifi_hotspot") ||
+        iequals_wide(id, L"fix_vpn_firewall_lan") || iequals_wide(id, L"fix_clock_time_sync") ||
+        iequals_wide(id, L"fix_onedrive_cloud")) {
+        return 2; // Internet & Downloads
+    }
+    if (iequals_wide(id, L"fix_audio") || iequals_wide(id, L"fix_gpu_display") ||
+        iequals_wide(id, L"fix_usb_input") || iequals_wide(id, L"fix_webcam_mic_privacy") ||
+        iequals_wide(id, L"fix_mouse_keyboard_accel") || iequals_wide(id, L"fix_disk_storage_nvme")) {
+        return 4; // Audio, USB & GPU
+    }
+    return 3; // Windows & Settings (default)
+}
+
+inline bool matches_repair_filter(std::wstring_view id, std::wstring_view title,
+                                  std::wstring_view symptom, std::wstring_view fix_detail,
+                                  int filter_cat, std::wstring_view query) {
+    if (filter_cat > 0 && repair_category_for_id(id) != filter_cat) return false;
+    if (!query.empty()) {
+        if (!contains_ci_wide(title, query) &&
+            !contains_ci_wide(symptom, query) &&
+            !contains_ci_wide(fix_detail, query) &&
+            !contains_ci_wide(id, query)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace maxopt::logic

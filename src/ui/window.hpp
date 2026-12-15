@@ -46,7 +46,9 @@ private:
         // 55=accent_preset, 57=clean_shader_cache,
         // 58=ping_preset, 59=ping_host_input, 60=ping_run_custom,
         // 61=proc_refresh, 62=proc_lower_prio, 63=proc_kill,
-        // 64=toggle_auto_reapply_logon, 65=toggle_auto_reapply_launch
+        // 64=toggle_auto_reapply_logon, 65=toggle_auto_reapply_launch,
+        // 66=toggle_advanced_mode, 67=apply_balanced_preset, 68=jump_repairs, 69=jump_monitor,
+        // 70=repair_filter_chip, 71=repair_search_box, 72=repair_search_clear
         int param = 0;
     };
 
@@ -106,7 +108,7 @@ private:
     HWND hwnd_ = nullptr;
 
     UINT dpi_ = 96;
-    int selected_nav_ = 0;    // 0=Performance, 1=Debloat, 2=System Tools, 3=Profiles & Backups
+    int selected_nav_ = 4;    // 4=Quick Start Home (default), 0=Performance, 1=Debloat, 2=System Tools, 3=Profiles & Backups
     int perf_sub_ = 0;        // 0=CPU & Kernel, 1=GPU & Input, 2=Network, 3=Memory & Storage
     int debloat_sub_ = 0;     // 0=MS Apps & Shell, 1=Services & Tasks, 2=Defender & Updates, 3=Daily Apps
     int tools_sub_ = 0;       // 0=Startup, 1=AppX, 2=Tasks, 3=Repairs, 4=Monitor
@@ -117,6 +119,10 @@ private:
     // Accent color preset & Live Ping Monitor inline input state
     int accent_preset_ = 0;
     bool auto_reapply_on_launch_ = false;
+    bool advanced_mode_ = false;
+    int repair_filter_ = 0;
+    std::wstring repair_query_;
+    bool repair_search_focused_ = false;
     std::wstring ping_host_input_ = L"1.1.1.1";
     bool ping_host_focused_ = false;
 
