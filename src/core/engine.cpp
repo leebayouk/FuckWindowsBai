@@ -324,6 +324,10 @@ TweakResult OptimizerEngine::create_snapshot() {
     snap_.create_restore_point(L"FuckWindowsBai Pre-Optimization", rp_status);
     std::wstring path;
     snap_.save_to_disk(path);
+    {
+        std::lock_guard lock(mtx_);
+        backup_created_ = true;
+    }
     std::wstring msg = rp_status + L" | JSON: " + path;
     set_log(msg);
     return {true, false, msg};
@@ -410,7 +414,7 @@ TweakResult OptimizerEngine::revert_one(size_t index) {
 
 bool OptimizerEngine::has_backup_snapshot() const {
     std::lock_guard lock(mtx_);
-    return snap_.has_entries();
+    return backup_created_ || snap_.has_snapshot();
 }
 
 TweakResult OptimizerEngine::apply_balanced_preset() {

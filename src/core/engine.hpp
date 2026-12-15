@@ -120,6 +120,7 @@ private:
     std::vector<ProcessInspectItem> top_procs_;
     PingMonitorResult last_ping_;
     bool auto_reapply_logon_ = false;
+    bool backup_created_ = false;
 };
 
 } // namespace maxopt
