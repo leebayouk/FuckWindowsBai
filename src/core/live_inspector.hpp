@@ -25,6 +25,7 @@ struct PingMonitorResult {
     std::wstring target_label;
     std::wstring target_host;
     logic::PingStats stats;
+    std::vector<int> samples_ms;
     std::wstring summary_line;
 };
 

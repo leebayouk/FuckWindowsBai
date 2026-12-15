@@ -11,32 +11,36 @@ inline D2D1_COLOR_F hex(UINT32 rgb, float alpha = 1.0f) {
         alpha);
 }
 
-// Minimalist Dark Slate UI surfaces & readable typography
-inline const D2D1_COLOR_F kBg           = hex(0x0E1217);
-inline const D2D1_COLOR_F kRail         = hex(0x12171E);
-inline const D2D1_COLOR_F kCard         = hex(0x161D26);
-inline const D2D1_COLOR_F kCardHover    = hex(0x1C2531);
-inline const D2D1_COLOR_F kBtnPrimary   = hex(0x1F2937);
-inline const D2D1_COLOR_F kBtnPressed   = hex(0x10161E);
-inline const D2D1_COLOR_F kBorder       = hex(0x232D3B);
-inline const D2D1_COLOR_F kBorderStrong = hex(0x364458);
-inline const D2D1_COLOR_F kTopHighlight = hex(0xFFFFFF, 0.04f);
-inline const D2D1_COLOR_F kText         = hex(0xF1F5F9);
-inline const D2D1_COLOR_F kMuted        = hex(0x8B9BB0);
-inline const D2D1_COLOR_F kSubtleText   = hex(0xCBD5E1);
+// Minimalist Dark Slate UI surfaces with clean dark-mode elevation stepping
+inline const D2D1_COLOR_F kBg            = hex(0x0E1217);
+inline const D2D1_COLOR_F kRail          = hex(0x12171E);
+inline const D2D1_COLOR_F kCard          = hex(0x161D26);
+inline const D2D1_COLOR_F kCardHover     = hex(0x1C2531);
+inline const D2D1_COLOR_F kElevated      = hex(0x1B2330);
+inline const D2D1_COLOR_F kElevatedHover = hex(0x232E3E);
+inline const D2D1_COLOR_F kToggleOffBg   = hex(0x232D3B);
+inline const D2D1_COLOR_F kBtnPrimary    = hex(0x1F2937);
+inline const D2D1_COLOR_F kBtnPressed    = hex(0x10161E);
+inline const D2D1_COLOR_F kBorder        = hex(0x232D3B);
+inline const D2D1_COLOR_F kBorderStrong  = hex(0x364458);
+inline const D2D1_COLOR_F kHairline      = hex(0xFFFFFF, 0.08f);
+inline const D2D1_COLOR_F kTopHighlight  = hex(0xFFFFFF, 0.05f);
+inline const D2D1_COLOR_F kText          = hex(0xF1F5F9);
+inline const D2D1_COLOR_F kMuted         = hex(0x8B9BB0);
+inline const D2D1_COLOR_F kSubtleText    = hex(0xCBD5E1);
 
 // Active accent colors (customizable via Accent Color Presets, default: Emerald)
-inline D2D1_COLOR_F kGreen              = hex(0x10B981);
-inline D2D1_COLOR_F kGreenSolid         = hex(0x14B87E);
-inline D2D1_COLOR_F kGreenSolidHover    = hex(0x1AD08E);
-inline D2D1_COLOR_F kGreenBg            = hex(0x102822);
-inline D2D1_COLOR_F kGreenHover         = hex(0x16382E);
+inline D2D1_COLOR_F kGreen               = hex(0x10B981);
+inline D2D1_COLOR_F kGreenSolid          = hex(0x14B87E);
+inline D2D1_COLOR_F kGreenSolidHover     = hex(0x1AD08E);
+inline D2D1_COLOR_F kGreenBg             = hex(0x102822);
+inline D2D1_COLOR_F kGreenHover          = hex(0x16382E);
 
 // Semantic warning & error colors
-inline const D2D1_COLOR_F kAmber        = hex(0xF59E0B);
-inline const D2D1_COLOR_F kAmberBg      = hex(0x251C10);
-inline const D2D1_COLOR_F kRed          = hex(0xEF4444);
-inline const D2D1_COLOR_F kRedBg        = hex(0x281417);
+inline const D2D1_COLOR_F kAmber         = hex(0xF59E0B);
+inline const D2D1_COLOR_F kAmberBg       = hex(0x251C10);
+inline const D2D1_COLOR_F kRed           = hex(0xEF4444);
+inline const D2D1_COLOR_F kRedBg         = hex(0x281417);
 
 inline const wchar_t* accent_preset_name(int idx) {
     switch (idx) {

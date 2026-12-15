@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.7.0");
-    CHECK(notes[2].version == L"v3.5.0");
+    CHECK(notes[0].version == L"v3.8.0");
+    CHECK(notes[2].version == L"v3.6.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -577,8 +577,54 @@ int main() {
           !tooltip_for_hit(80, 0, 2).empty() && !tooltip_for_hit(81, 0, 2).empty());
     CHECK(is_newer_version(L"3.6.0", L"v3.7.0"));
 
+    // v3.8.0: Full UI settings JSON, window geometry clamping, sparkline normalization,
+    // Command Palette scoring, batch progress formatting & tooltips 82..87
+    {
+        UiSettingsData s;
+        s.accent_preset = 2;
+        s.auto_reapply_on_launch = true;
+        s.advanced_mode = true;
+        s.mica_backdrop = true;
+        s.reduced_motion = true;
+        s.has_reduced_motion = true;
+        s.win_x = 120;
+        s.win_y = 80;
+        s.win_w = 1360;
+        s.win_h = 840;
+        s.win_maximized = true;
+        std::string dumped = serialize_ui_settings_full_json(s);
+        auto parsed = parse_ui_settings_full_json(dumped);
+        CHECK(parsed.accent_preset == 2);
+        CHECK(parsed.auto_reapply_on_launch && parsed.advanced_mode);
+        CHECK(parsed.mica_backdrop && parsed.reduced_motion && parsed.has_reduced_motion);
+        CHECK(parsed.win_x == 120 && parsed.win_y == 80 && parsed.win_w == 1360 && parsed.win_h == 840 && parsed.win_maximized);
+    }
+    {
+        // Off-screen or oversized saved window rect clamps safely inside current work area
+        auto c1 = clamp_window_rect(5000, 4000, 3000, 2000, 0, 0, 1920, 1040, 1000, 620);
+        CHECK(c1.w == 1920 && c1.h == 1040 && c1.x == 0 && c1.y == 0);
+        auto c2 = clamp_window_rect(-32000, -32000, 0, 0, 0, 0, 1920, 1040, 1000, 620);
+        CHECK(c2.w == 1280 && c2.h == 800 && c2.x == 320 && c2.y == 120);
+    }
+    {
+        auto norm = normalize_sparkline_samples({10.0f, 30.0f, 50.0f}, 0.0f, 10.0f);
+        CHECK(norm.size() == 3);
+        CHECK(std::fabs(norm[0] - 0.2f) < 0.01f && std::fabs(norm[2] - 1.0f) < 0.01f);
+        CHECK(normalize_sparkline_samples({}).empty());
+    }
+    CHECK(score_command_match(L"power", L"Power Plan Ultimate", L"CPU") == 100);
+    CHECK(score_command_match(L"ultimate", L"Power Plan Ultimate", L"CPU") == 80);
+    CHECK(score_command_match(L"cpu", L"Power Plan Ultimate", L"CPU boost") == 35);
+    CHECK(score_command_match(L"zzz", L"Power Plan Ultimate", L"CPU boost") == 0);
+    CHECK(format_batch_progress_label(12, 38, L"Power Plan") == L"12/38 - Power Plan");
+    CHECK(format_batch_progress_label(3, 10, L"Very Long Optimization Module Name Beyond Limit").size() <= 46);
+    CHECK(!tooltip_for_hit(82, 0, 0).empty() && !tooltip_for_hit(83, 0, 5).empty() &&
+          !tooltip_for_hit(84, 0, 5).empty() && !tooltip_for_hit(85, 0, 4).empty() &&
+          !tooltip_for_hit(86, 0, 4).empty() && !tooltip_for_hit(87, 0, 4).empty());
+    CHECK(is_newer_version(L"3.7.0", L"v3.8.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 344 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 361 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

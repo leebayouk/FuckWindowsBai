@@ -732,6 +732,12 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 79: return L"Scan Steam, Epic Games, and Riot Games libraries for installed game executables.";
         case 80: return L"Toggle Windows High Performance GPU preference (GpuPreference=2) for this game without losing AutoHDR.";
         case 81: return L"Toggle IFEO High CPU Priority (CpuPriorityClass=3) for this game executable.";
+        case 82: return L"Click card to expand or collapse inline explanation and safety details.";
+        case 83: return L"Enable optional Windows 11 Mica backdrop behind header and sidebar (clean fallback on Windows 10).";
+        case 84: return L"Snap UI animations immediately for zero motion (auto-respects Windows animation preference).";
+        case 85: return L"Open Quick Command Palette (Ctrl+K) to jump to any tweak, repair, game, or action.";
+        case 86: return L"Run or jump directly to this Command Palette item.";
+        case 87: return L"Close Quick Command Palette (Esc).";
         default: return {};
     }
 }
@@ -1487,6 +1493,188 @@ inline std::wstring anti_cheat_conflict_warning(std::wstring_view tweak_id,
         return L"Detected kernel anti-cheat: disabling CPU mitigations lowers kernel security; keep off unless benchmarking.";
     }
     return {};
+}
+
+
+// 22. Full UI Settings (Window Geometry, Mica, Reduced Motion), Command Palette Scoring,
+//     Sparkline Normalization & Batch Progress Formatting (v3.8.0)
+struct UiSettingsData {
+    int accent_preset = 0;
+    bool auto_reapply_on_launch = false;
+    bool advanced_mode = false;
+    bool mica_backdrop = false;
+    bool reduced_motion = false;
+    bool has_reduced_motion = false;
+    int win_x = -32000;
+    int win_y = -32000;
+    int win_w = 0;
+    int win_h = 0;
+    bool win_maximized = false;
+};
+
+inline bool parse_bool_field_json(std::string_view json, std::string_view key, bool default_val, bool* found_out = nullptr) {
+    std::string needle = "\"";
+    needle.append(key);
+    needle.push_back('"');
+    size_t k = json.find(needle);
+    if (k == std::string_view::npos) {
+        if (found_out) *found_out = false;
+        return default_val;
+    }
+    size_t colon = json.find(':', k + needle.size());
+    if (colon == std::string_view::npos) {
+        if (found_out) *found_out = false;
+        return default_val;
+    }
+    size_t v = colon + 1;
+    while (v < json.size() && (json[v] == ' ' || json[v] == '\t')) ++v;
+    if (json.substr(v, 4) == "true") {
+        if (found_out) *found_out = true;
+        return true;
+    }
+    if (json.substr(v, 5) == "false") {
+        if (found_out) *found_out = true;
+        return false;
+    }
+    if (found_out) *found_out = false;
+    return default_val;
+}
+
+inline int parse_int_field_json(std::string_view json, std::string_view key, int default_val) {
+    std::string needle = "\"";
+    needle.append(key);
+    needle.push_back('"');
+    size_t k = json.find(needle);
+    if (k == std::string_view::npos) return default_val;
+    size_t colon = json.find(':', k + needle.size());
+    if (colon == std::string_view::npos) return default_val;
+    size_t v = colon + 1;
+    while (v < json.size() && (json[v] == ' ' || json[v] == '\t')) ++v;
+    bool neg = false;
+    if (v < json.size() && json[v] == '-') { neg = true; ++v; }
+    if (v >= json.size() || json[v] < '0' || json[v] > '9') return default_val;
+    long long acc = 0;
+    while (v < json.size() && json[v] >= '0' && json[v] <= '9') {
+        acc = acc * 10 + (json[v] - '0');
+        if (acc > 1000000LL) break;
+        ++v;
+    }
+    return static_cast<int>(neg ? -acc : acc);
+}
+
+inline std::string serialize_ui_settings_full_json(const UiSettingsData& s) {
+    int clamped = std::clamp(s.accent_preset, 0, 3);
+    std::string out = "{\n";
+    out += "  \"accent_preset\": " + std::to_string(clamped) + ",\n";
+    out += "  \"auto_reapply_on_launch\": " + std::string(s.auto_reapply_on_launch ? "true" : "false") + ",\n";
+    out += "  \"advanced_mode\": " + std::string(s.advanced_mode ? "true" : "false") + ",\n";
+    out += "  \"mica_backdrop\": " + std::string(s.mica_backdrop ? "true" : "false") + ",\n";
+    if (s.has_reduced_motion) {
+        out += "  \"reduced_motion\": " + std::string(s.reduced_motion ? "true" : "false") + ",\n";
+    }
+    out += "  \"win_x\": " + std::to_string(s.win_x) + ",\n";
+    out += "  \"win_y\": " + std::to_string(s.win_y) + ",\n";
+    out += "  \"win_w\": " + std::to_string(s.win_w) + ",\n";
+    out += "  \"win_h\": " + std::to_string(s.win_h) + ",\n";
+    out += "  \"win_maximized\": " + std::string(s.win_maximized ? "true" : "false") + "\n";
+    out += "}\n";
+    return out;
+}
+
+inline UiSettingsData parse_ui_settings_full_json(std::string_view json) {
+    UiSettingsData s;
+    s.accent_preset          = parse_accent_preset_json(json);
+    s.auto_reapply_on_launch = parse_auto_reapply_json(json);
+    s.advanced_mode          = parse_advanced_mode_json(json);
+    s.mica_backdrop          = parse_bool_field_json(json, "mica_backdrop", false);
+    s.reduced_motion         = parse_bool_field_json(json, "reduced_motion", false, &s.has_reduced_motion);
+    s.win_x                  = parse_int_field_json(json, "win_x", -32000);
+    s.win_y                  = parse_int_field_json(json, "win_y", -32000);
+    s.win_w                  = parse_int_field_json(json, "win_w", 0);
+    s.win_h                  = parse_int_field_json(json, "win_h", 0);
+    s.win_maximized          = parse_bool_field_json(json, "win_maximized", false);
+    return s;
+}
+
+struct ClampedWindowRect {
+    int x = 0;
+    int y = 0;
+    int w = 1280;
+    int h = 800;
+};
+
+inline ClampedWindowRect clamp_window_rect(int x, int y, int w, int h,
+                                           int work_l, int work_t, int work_r, int work_b,
+                                           int min_w, int min_h) {
+    int max_w = std::max(min_w, work_r - work_l);
+    int max_h = std::max(min_h, work_b - work_t);
+    int cw = (w > 0) ? std::clamp(w, min_w, max_w) : std::min(1280, max_w);
+    int ch = (h > 0) ? std::clamp(h, min_h, max_h) : std::min(800, max_h);
+    int cx = (x <= -30000) ? (work_l + (max_w - cw) / 2) : std::clamp(x, work_l, std::max(work_l, work_r - cw));
+    int cy = (y <= -30000) ? (work_t + (max_h - ch) / 2) : std::clamp(y, work_t, std::max(work_t, work_b - ch));
+    return {cx, cy, cw, ch};
+}
+
+inline std::vector<float> normalize_sparkline_samples(const std::vector<float>& samples,
+                                                      float floor_min = 0.0f,
+                                                      float min_span = 10.0f) {
+    std::vector<float> out;
+    if (samples.empty()) return out;
+    float lo = floor_min;
+    float hi = floor_min + std::max(1.0f, min_span);
+    for (float v : samples) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    float span = std::max(1.0f, hi - lo);
+    out.reserve(samples.size());
+    for (float v : samples) {
+        out.push_back(std::clamp((v - lo) / span, 0.0f, 1.0f));
+    }
+    return out;
+}
+
+inline int score_command_match(std::wstring_view query, std::wstring_view title, std::wstring_view detail) {
+    if (query.empty()) return 10;
+    auto to_low = [](wchar_t ch) -> wchar_t {
+        return (ch >= L'A' && ch <= L'Z') ? static_cast<wchar_t>(ch - L'A' + L'a') : ch;
+    };
+    auto find_ci = [&](std::wstring_view hay, std::wstring_view ned) -> size_t {
+        if (ned.empty() || ned.size() > hay.size()) return std::wstring_view::npos;
+        for (size_t i = 0; i + ned.size() <= hay.size(); ++i) {
+            bool ok = true;
+            for (size_t j = 0; j < ned.size(); ++j) {
+                if (to_low(hay[i + j]) != to_low(ned[j])) { ok = false; break; }
+            }
+            if (ok) return i;
+        }
+        return std::wstring_view::npos;
+    };
+
+    size_t tp = find_ci(title, query);
+    if (tp == 0) return 100;
+    if (tp != std::wstring_view::npos) {
+        bool word_start = (title[tp - 1] == L' ' || title[tp - 1] == L'-' || title[tp - 1] == L'(' || title[tp - 1] == L'/');
+        return word_start ? 80 : 60;
+    }
+    if (find_ci(detail, query) != std::wstring_view::npos) return 35;
+    return 0;
+}
+
+inline std::wstring format_batch_progress_label(size_t current, size_t total, std::wstring_view step_name) {
+    if (total == 0) return std::wstring(step_name);
+    size_t clamped_cur = std::min(current, total);
+    std::wstring out = std::to_wstring(clamped_cur) + L"/" + std::to_wstring(total);
+    if (!step_name.empty()) {
+        out += L" - ";
+        if (step_name.size() > 34) {
+            out.append(step_name.substr(0, 31));
+            out += L"...";
+        } else {
+            out.append(step_name);
+        }
+    }
+    return out;
 }
 
 } // namespace maxopt::logic

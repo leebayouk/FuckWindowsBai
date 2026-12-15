@@ -10,6 +10,7 @@
 #include "core/troubleshooter.hpp"
 #include "core/action_log.hpp"
 #include "core/game_scanner.hpp"
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -59,10 +60,11 @@ public:
     TweakResult create_snapshot();
     TweakResult apply_one(size_t index);
     TweakResult revert_one(size_t index);
-    TweakResult apply_balanced_preset();
+    using BatchProgressFn = std::function<void(size_t current, size_t total, const std::wstring& step_name)>;
+    TweakResult apply_balanced_preset(BatchProgressFn on_progress = nullptr);
     TweakResult apply_safe_game_boost();
     TweakResult apply_safe_lag_reduction();
-    TweakResult apply_all();
+    TweakResult apply_all(BatchProgressFn on_progress = nullptr);
     TweakResult revert_all();
     bool has_backup_snapshot() const;
     TweakResult apply_category(Category cat);
@@ -98,6 +100,8 @@ public:
     TweakResult kill_background_process(size_t index);
     TweakResult run_ping_monitor(const std::wstring& label, const std::wstring& host);
     PingMonitorResult last_ping_result() const;
+    std::vector<float> snapshot_ram_history() const;
+    std::vector<float> snapshot_ping_history() const;
     size_t drifted_count() const;
     std::vector<std::wstring> drifted_names() const;
     TweakResult reapply_drifted();
@@ -142,6 +146,8 @@ private:
     std::wstring last_shader_clean_;
     std::vector<ProcessInspectItem> top_procs_;
     PingMonitorResult last_ping_;
+    std::vector<float> ram_history_;
+    std::vector<float> ping_history_;
     GameScanner game_scanner_;
     OptimizationComparison opt_comp_;
     bool auto_reapply_logon_ = false;

@@ -209,6 +209,7 @@ PingMonitorResult run_live_ping_probe(const std::wstring& label, const std::wstr
     }
     IcmpCloseHandle(icmp);
 
+    res.samples_ms = rtts;
     res.stats = logic::compute_ping_stats(rtts);
     if (res.stats.received == 0) {
         res.summary_line = res.target_label + L" (" + host + L"): 100% packet loss (timeout)";

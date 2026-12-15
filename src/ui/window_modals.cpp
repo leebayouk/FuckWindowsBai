@@ -21,7 +21,70 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         rt_->FillRectangle({0, 0, sz.width, sz.height}, brush_.ptr);
         rt_->SetTransform(D2D1::Matrix3x2F::Scale(mscale, mscale, mcenter));
     };
-    if (info_modal_idx_ >= 0 && static_cast<size_t>(info_modal_idx_) < items.size()) {
+    if (cmd_palette_open_) {
+        begin_modal_frame(0.64f);
+        const float mw = std::min(580.0f, sz.width - 48.0f);
+        const size_t row_cnt = cmd_palette_results_.size();
+        const float list_h = (row_cnt == 0) ? 48.0f : (static_cast<float>(row_cnt) * 46.0f + 8.0f);
+        const float mh = 72.0f + list_h + 26.0f;
+        const float top_y = std::max(54.0f, sz.height * 0.14f);
+        D2D1_RECT_F m{sz.width * 0.5f - mw * 0.5f, top_y, sz.width * 0.5f + mw * 0.5f, top_y + mh};
+        modal_rect_ = m;
+
+        fill_rrect({m.left + 2.0f, m.top + 8.0f, m.right + 2.0f, m.bottom + 10.0f}, 14.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.48f * ma));
+        fill_rrect(m, 12.0f, theme::kElevated);
+        draw_rrect(m, 12.0f, theme::kBorderStrong);
+        brush_->SetColor(theme::kHairline);
+        rt_->DrawLine({m.left + 12.0f, m.top + 1.5f}, {m.right - 12.0f, m.top + 1.5f}, brush_.ptr, 1.0f);
+
+        // Search input row
+        D2D1_RECT_F ibox{m.left + 14.0f, m.top + 14.0f, m.right - 56.0f, m.top + 52.0f};
+        fill_rrect(ibox, 8.0f, theme::kBg);
+        draw_rrect(ibox, 8.0f, theme::kGreen);
+        std::wstring qtxt = cmd_palette_query_.empty()
+            ? L"Type a tweak, repair, game, or action..."
+            : (cmd_palette_query_ + L"|");
+        draw_text(qtxt, font_body_.ptr, {ibox.left + 12.0f, ibox.top + 9.0f, ibox.right - 10.0f, ibox.bottom - 6.0f},
+                  cmd_palette_query_.empty() ? theme::kMuted : theme::kText);
+
+        D2D1_RECT_F close_r{m.right - 46.0f, m.top + 18.0f, m.right - 14.0f, m.top + 48.0f};
+        fill_rrect(close_r, 6.0f, theme::kBg);
+        draw_rrect(close_r, 6.0f, theme::kBorder);
+        draw_text(L"Esc", font_badge_.ptr, close_r, theme::kMuted);
+        hits_.push_back({close_r, 87, 0});
+
+        brush_->SetColor(theme::kHairline);
+        rt_->DrawLine({m.left + 12.0f, m.top + 62.0f}, {m.right - 12.0f, m.top + 62.0f}, brush_.ptr, 1.0f);
+
+        float ry = m.top + 70.0f;
+        if (cmd_palette_results_.empty()) {
+            draw_text(L"No matching tweaks, fixes, games, or actions.", font_small_.ptr,
+                      {m.left + 20.0f, ry + 10.0f, m.right - 20.0f, ry + 34.0f}, theme::kMuted);
+        } else {
+            for (size_t i = 0; i < cmd_palette_results_.size(); ++i) {
+                const auto& e = cmd_palette_results_[i];
+                D2D1_RECT_F rr{m.left + 12.0f, ry, m.right - 12.0f, ry + 42.0f};
+                bool hot = pt_in_rect(mouse_dip_, rr);
+                bool sel = (static_cast<int>(i) == cmd_palette_sel_) || hot;
+                if (sel) {
+                    fill_rrect(rr, 8.0f, theme::kElevatedHover);
+                    draw_rrect(rr, 8.0f, theme::kHairline);
+                }
+                draw_text(e.title, font_body_.ptr, {rr.left + 12.0f, rr.top + 4.0f, rr.right - 84.0f, rr.top + 22.0f}, theme::kText);
+                draw_text(e.detail, font_small_.ptr, {rr.left + 12.0f, rr.top + 22.0f, rr.right - 84.0f, rr.bottom - 2.0f}, theme::kMuted);
+
+                D2D1_RECT_F brc{rr.right - 72.0f, rr.top + 10.0f, rr.right - 10.0f, rr.bottom - 10.0f};
+                bool is_act = (e.badge == L"Active" || e.badge == L"Action");
+                fill_rrect(brc, 6.0f, is_act ? theme::kGreenBg : theme::kBg);
+                draw_rrect(brc, 6.0f, is_act ? theme::kGreen : theme::kBorder);
+                draw_text(e.badge, font_badge_.ptr, brc, is_act ? theme::kGreen : theme::kSubtleText);
+                hits_.push_back({rr, 86, static_cast<int>(i)});
+                ry += 46.0f;
+            }
+        }
+        draw_text(L"Up/Down to select   \u2022   Enter to run   \u2022   Esc to close", font_group_.ptr,
+                  {m.left + 16.0f, m.bottom - 22.0f, m.right - 16.0f, m.bottom - 6.0f}, theme::kMuted);
+    } else if (info_modal_idx_ >= 0 && static_cast<size_t>(info_modal_idx_) < items.size()) {
         const auto& tv = items[static_cast<size_t>(info_modal_idx_)];
         begin_modal_frame(0.72f);
 
@@ -30,7 +93,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         D2D1_RECT_F m{sz.width * 0.5f - mw * 0.5f, sz.height * 0.5f - mh * 0.5f,
                       sz.width * 0.5f + mw * 0.5f, sz.height * 0.5f + mh * 0.5f};
         modal_rect_ = m;
-        fill_rrect(m, 12.0f, theme::kCard);
+        fill_rrect(m, 12.0f, theme::kElevated);
         draw_rrect(m, 12.0f, tv.is_optional ? theme::kAmber : theme::kBorderStrong);
 
         draw_text(tv.name, font_title_.ptr, {m.left + 22, m.top + 12, m.right - 64, m.top + 44}, theme::kText);
@@ -174,7 +237,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         D2D1_RECT_F m{sz.width * 0.5f - 310, sz.height * 0.5f - 155, sz.width * 0.5f + 310, sz.height * 0.5f + 155};
         modal_rect_ = m;
-        fill_rrect(m, 12.0f, theme::kCard);
+        fill_rrect(m, 12.0f, theme::kElevated);
         draw_rrect(m, 12.0f, theme::kAmber);
 
         draw_text(L"Advanced Feature - Create Restore Point?", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 46}, theme::kAmber);
@@ -219,7 +282,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         D2D1_RECT_F m{sz.width * 0.5f - 380, sz.height * 0.5f - 230, sz.width * 0.5f + 380, sz.height * 0.5f + 230};
         modal_rect_ = m;
-        fill_rrect(m, 12.0f, theme::kCard);
+        fill_rrect(m, 12.0f, theme::kElevated);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
 
         draw_text(L"Persistent Session Action Log", font_title_.ptr, {m.left + 20, m.top + 12, m.right - 64, m.top + 42}, theme::kText);
@@ -244,7 +307,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         D2D1_RECT_F m{sz.width * 0.5f - 375, sz.height * 0.5f - 278, sz.width * 0.5f + 375, sz.height * 0.5f + 278};
         modal_rect_ = m;
-        fill_rrect(m, 12.0f, theme::kCard);
+        fill_rrect(m, 12.0f, theme::kElevated);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
 
         draw_text(L"What's New in FuckWindowsBai", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 42}, theme::kText);
@@ -303,7 +366,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         D2D1_RECT_F m{sz.width * 0.5f - 315, sz.height * 0.5f - 190, sz.width * 0.5f + 315, sz.height * 0.5f + 190};
         modal_rect_ = m;
-        fill_rrect(m, 12.0f, theme::kCard);
+        fill_rrect(m, 12.0f, theme::kElevated);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
 
         draw_app_logo({m.left + 20, m.top + 16, m.left + 116, m.top + 112});
@@ -358,8 +421,8 @@ void MainWindow::render_tooltip(D2D1_SIZE_F sz, bool modal_open) {
             D2D1_RECT_F tip_rc{tr.left, tr.top, tr.right, tr.bottom};
             fill_rrect({tip_rc.left + 2.0f, tip_rc.top + 3.0f, tip_rc.right + 2.0f, tip_rc.bottom + 3.0f},
                        7.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.45f));
-            fill_rrect(tip_rc, 8.0f, theme::hex(0x111722, 0.98f));
-            draw_rrect(tip_rc, 8.0f, theme::kBorderStrong);
+            fill_rrect(tip_rc, 8.0f, theme::kElevated);
+            draw_rrect(tip_rc, 8.0f, theme::kHairline);
             if (tip_layout) {
                 brush_->SetColor(theme::kText);
                 rt_->DrawTextLayout({tip_rc.left + 10.0f, tip_rc.top + 7.0f}, tip_layout.ptr, brush_.ptr);

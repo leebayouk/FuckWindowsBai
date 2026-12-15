@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.8.0",
+            L"Toggle Switches, Ctrl+K Palette, Sparklines, Scroll Fades & Window Memory",
+            {
+                L"Replaced separate Apply/Revert tweak buttons with smooth spring-animated toggle switches, added expandable inline card drawers (What it does + Safety), mouse-tracking border spotlights, and 24px scroll edge fades.",
+                L"Added the Quick Command Palette (Ctrl+K) to jump to any tweak, repair, game, or action, plus in-button live module progress on Home and real-time ICMP ping & RAM vector sparklines in Monitor.",
+                L"Added persistent window size/position/maximized memory, optional Windows 11 22H2+ Mica backdrop toggle, elevated dark-mode hairlines, and Reduced Motion toggle (auto-respecting Windows animation settings)."
+            }
+        },
+        {
             L"v3.7.0",
             L"Diagnostics, Per-Game Optimizer, Selective Undo, CLI & Code Cleanup (69 Modules)",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Bundled Lato (Regular, SemiBold, Bold) directly inside the EXE via DirectWrite in-memory font loading so typography stays crisp on Windows 10 and 11.",
                 L"Removed Enhance Pointer Precision changes from Keyboard & HID Input Buffer Latency Tuning so tweaks never alter Windows mouse acceleration or sensitivity.",
                 L"Added Cache-Control: no-cache headers to the in-app GitHub release updater so newly published releases are detected immediately."
-            }
-        },
-        {
-            L"v3.5.0",
-            L"Spring-Physics Smooth Animations & 3 New Gaming Tweaks",
-            {
-                L"Upgraded UI motion with frame-rate-independent spring physics on the sidebar selection pill and Simple | Advanced toggle, staggered quintic card cascades, tactile hover lift, and softer 360ms click ripples.",
-                L"Added Disable UWP Background Apps Globally and Disable Windows Fast Startup (both Vanguard-Safe & Balanced-Safe) for cleaner kernel boots and fewer frametime hitches.",
-                L"Added Disable Core Isolation (HVCI) & VBS Overhead as an Optional/Caution tweak in Advanced Mode for 5-10% higher CPU/1% lows in heavy DX12 games."
             }
         }
     }};

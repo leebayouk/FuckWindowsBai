@@ -4,6 +4,7 @@
 #include "ui/theme.hpp"
 #include <d2d1_1.h>
 #include <cstdint>
+#include <string>
 
 namespace maxopt::ui_detail {
 
@@ -16,6 +17,17 @@ inline constexpr UINT kHealthIntervalMs = 2000;
 inline constexpr DWORD kDwmUseImmersiveDarkMode = 20;
 inline constexpr DWORD kDwmWindowCornerPreference = 33;
 inline constexpr DWORD kDwmCornerRound = 2;
+inline constexpr DWORD kDwmSystemBackdropType = 38;
+inline constexpr DWORD kDwmSbtNone = 1;
+inline constexpr DWORD kDwmSbtMainWindow = 2;
+
+struct PaletteEntry {
+    int action_type = 0; // 0=Quick Action, 1=Tweak, 2=Troubleshooter Fix, 3=Installed Game
+    int target_idx = 0;
+    std::wstring title;
+    std::wstring detail;
+    std::wstring badge;
+};
 
 inline constexpr float kTitleH  = 58.0f;
 inline constexpr float kRailW   = 216.0f;

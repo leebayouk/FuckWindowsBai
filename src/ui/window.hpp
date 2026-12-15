@@ -3,6 +3,7 @@
 #include "core/engine.hpp"
 #include "core/updater.hpp"
 #include "core/win_raii.hpp"
+#include "ui/window_internal.hpp"
 
 #include <d2d1_1.h>
 #include <d3d11.h>
@@ -50,7 +51,9 @@ private:
         // 70=repair_filter_chip, 71=repair_search_box, 72=repair_search_clear,
         // 73=maximize_toggle, 74=safe_game_boost, 75=safe_lag_reduction,
         // 76=fix_refresh_rate, 77=dismiss_opt_comp, 78=toggle_weekly_cleanup,
-        // 79=scan_games, 80=toggle_game_gpu, 81=toggle_game_cpu
+        // 79=scan_games, 80=toggle_game_gpu, 81=toggle_game_cpu,
+        // 82=toggle_expand_card, 83=toggle_mica_backdrop, 84=toggle_reduced_motion,
+        // 85=open_command_palette, 86=cmd_palette_item, 87=cmd_palette_close
         int param = 0;
     };
 
@@ -80,6 +83,9 @@ private:
     void draw_btn(D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg,
                   int kind, int param, bool modal_open, float bottom_bar_h, D2D1_SIZE_F sz, bool clip_to_view = false);
     void draw_app_logo(D2D1_RECT_F r);
+    void draw_spotlight_border(D2D1_RECT_F r, float rad, float intensity = 1.0f);
+    void draw_sparkline(D2D1_RECT_F r, const std::vector<float>& samples, D2D1_COLOR_F stroke_col, float floor_min = 0.0f, float min_span = 10.0f);
+    void draw_toggle_switch(D2D1_RECT_F r, float anim_t, bool hot, bool pressed, bool is_running);
     void render();
     void render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& items);
     void render_tooltip(D2D1_SIZE_F sz, bool modal_open);
@@ -92,6 +98,12 @@ private:
     void check_first_run_whats_new();
     void load_ui_settings();
     void save_ui_settings() const;
+    void capture_window_geometry();
+    void apply_mica_backdrop();
+    void open_command_palette();
+    void close_command_palette();
+    void rebuild_palette_results();
+    void execute_palette_entry(int result_pos);
     void switch_main_nav(int nav_idx);
     void switch_sub_tab(int sub_idx);
     void show_toast(const std::wstring& msg, int kind);
@@ -121,6 +133,14 @@ private:
     int accent_preset_ = 0;
     bool auto_reapply_on_launch_ = false;
     bool advanced_mode_ = false;
+    bool mica_backdrop_ = false;
+    bool reduced_motion_ = false;
+    bool reduced_motion_user_set_ = false;
+    int saved_win_x_ = -32000;
+    int saved_win_y_ = -32000;
+    int saved_win_w_ = 0;
+    int saved_win_h_ = 0;
+    bool saved_win_max_ = false;
     int repair_filter_ = 0;
     std::wstring repair_query_;
     bool repair_search_focused_ = false;
@@ -160,6 +180,10 @@ private:
     bool about_modal_open_ = false;
     bool log_modal_open_ = false;
     bool whats_new_modal_open_ = false;
+    bool cmd_palette_open_ = false;
+    std::wstring cmd_palette_query_;
+    int cmd_palette_sel_ = 0;
+    std::vector<ui_detail::PaletteEntry> cmd_palette_results_;
     std::atomic<bool> reboot_banner_visible_{false};
     D2D1_RECT_F modal_rect_{};
 
@@ -186,6 +210,9 @@ private:
     float view_transition_t_ = 1.0f;
     std::unordered_map<uint64_t, float> hover_alphas_;
     std::unordered_map<int, float> card_hover_alphas_;
+    int expanded_tweak_idx_ = -1;
+    std::unordered_map<int, float> card_expand_alphas_;
+    std::unordered_map<int, float> tweak_toggle_anims_;
     std::vector<ClickPulse> click_pulses_;
 
     std::atomic<int> active_tweak_idx_{-1};
@@ -209,6 +236,8 @@ private:
     std::atomic<bool> closing_{false};
     std::atomic<float> update_progress_{-1.0f};
     std::mutex ui_mtx_;
+    std::atomic<float> batch_progress_{-1.0f};
+    std::wstring batch_step_label_;
     std::wstring busy_text_;
     UpdateInfo update_info_;
 
@@ -222,6 +251,9 @@ private:
     ComPtr<IDXGISwapChain1> swap_chain_;
     ComPtr<ID2D1Bitmap1> backbuffer_bmp_;
     ComPtr<ID2D1SolidColorBrush> brush_;
+    ComPtr<ID2D1LinearGradientBrush> top_fade_brush_;
+    ComPtr<ID2D1LinearGradientBrush> bot_fade_brush_;
+    ComPtr<ID2D1RadialGradientBrush> spotlight_brush_;
     ComPtr<ID2D1Bitmap> logo_bmp_;
     ComPtr<IDWriteFactory> dw_factory_;
     ComPtr<IDWriteInMemoryFontFileLoader> mem_font_loader_;

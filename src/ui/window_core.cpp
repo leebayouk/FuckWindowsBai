@@ -145,6 +145,9 @@ bool MainWindow::init_d2d() {
 
 void MainWindow::discard_device_resources() {
     logo_bmp_.reset();
+    spotlight_brush_.reset();
+    bot_fade_brush_.reset();
+    top_fade_brush_.reset();
     brush_.reset();
     if (rt_) rt_->SetTarget(nullptr);
     backbuffer_bmp_.reset();
@@ -287,6 +290,40 @@ bool MainWindow::ensure_render_target() {
         discard_device_resources();
         return false;
     }
+    // Soft top & bottom scroll edge fade brushes
+    {
+        D2D1_GRADIENT_STOP stops_top[2] = {
+            {0.0f, D2D1::ColorF(theme::kBg.r, theme::kBg.g, theme::kBg.b, 0.96f)},
+            {1.0f, D2D1::ColorF(theme::kBg.r, theme::kBg.g, theme::kBg.b, 0.0f)}
+        };
+        ComPtr<ID2D1GradientStopCollection> sc_top;
+        if (SUCCEEDED(rt_->CreateGradientStopCollection(stops_top, 2, sc_top.put())) && sc_top) {
+            rt_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties({0.0f, 0.0f}, {0.0f, 24.0f}),
+                sc_top.ptr, top_fade_brush_.put());
+        }
+        D2D1_GRADIENT_STOP stops_bot[2] = {
+            {0.0f, D2D1::ColorF(theme::kBg.r, theme::kBg.g, theme::kBg.b, 0.0f)},
+            {1.0f, D2D1::ColorF(theme::kBg.r, theme::kBg.g, theme::kBg.b, 0.96f)}
+        };
+        ComPtr<ID2D1GradientStopCollection> sc_bot;
+        if (SUCCEEDED(rt_->CreateGradientStopCollection(stops_bot, 2, sc_bot.put())) && sc_bot) {
+            rt_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties({0.0f, 0.0f}, {0.0f, 24.0f}),
+                sc_bot.ptr, bot_fade_brush_.put());
+        }
+        D2D1_GRADIENT_STOP stops_spot[3] = {
+            {0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.42f)},
+            {0.45f, D2D1::ColorF(0.65f, 0.85f, 0.95f, 0.16f)},
+            {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)}
+        };
+        ComPtr<ID2D1GradientStopCollection> sc_spot;
+        if (SUCCEEDED(rt_->CreateGradientStopCollection(stops_spot, 3, sc_spot.put())) && sc_spot) {
+            rt_->CreateRadialGradientBrush(
+                D2D1::RadialGradientBrushProperties({0.0f, 0.0f}, {0.0f, 0.0f}, 150.0f, 150.0f),
+                sc_spot.ptr, spotlight_brush_.put());
+        }
+    }
     load_logo_bitmap();
     return true;
 }
@@ -324,26 +361,235 @@ std::filesystem::path ui_settings_file_path() {
 } // namespace
 
 void MainWindow::load_ui_settings() {
+    BOOL win_anim = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &win_anim, 0);
+    reduced_motion_ = (win_anim == FALSE);
+    reduced_motion_user_set_ = false;
+
     std::ifstream in(ui_settings_file_path(), std::ios::binary);
     if (!in) {
         theme::apply_accent_preset(0);
         auto_reapply_on_launch_ = false;
         advanced_mode_ = false;
+        mica_backdrop_ = false;
         return;
     }
     std::ostringstream ss;
     ss << in.rdbuf();
-    std::string raw = ss.str();
-    accent_preset_ = logic::parse_accent_preset_json(raw);
-    auto_reapply_on_launch_ = logic::parse_auto_reapply_json(raw);
-    advanced_mode_ = logic::parse_advanced_mode_json(raw);
+    auto s = logic::parse_ui_settings_full_json(ss.str());
+    accent_preset_           = s.accent_preset;
+    auto_reapply_on_launch_  = s.auto_reapply_on_launch;
+    advanced_mode_           = s.advanced_mode;
+    mica_backdrop_           = s.mica_backdrop;
+    if (s.has_reduced_motion) {
+        reduced_motion_          = s.reduced_motion;
+        reduced_motion_user_set_ = true;
+    }
+    saved_win_x_   = s.win_x;
+    saved_win_y_   = s.win_y;
+    saved_win_w_   = s.win_w;
+    saved_win_h_   = s.win_h;
+    saved_win_max_ = s.win_maximized;
     theme::apply_accent_preset(accent_preset_);
+}
+
+void MainWindow::capture_window_geometry() {
+    if (!hwnd_ || !IsWindow(hwnd_)) return;
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof(wp);
+    if (GetWindowPlacement(hwnd_, &wp)) {
+        saved_win_max_ = (wp.showCmd == SW_SHOWMAXIMIZED);
+        const RECT& rc = wp.rcNormalPosition;
+        int w = rc.right - rc.left;
+        int h = rc.bottom - rc.top;
+        if (w >= 400 && h >= 300) {
+            saved_win_x_ = rc.left;
+            saved_win_y_ = rc.top;
+            saved_win_w_ = w;
+            saved_win_h_ = h;
+        }
+    }
 }
 
 void MainWindow::save_ui_settings() const {
     std::ofstream out(ui_settings_file_path(), std::ios::binary | std::ios::trunc);
     if (!out) return;
-    out << logic::serialize_ui_settings_json(accent_preset_, auto_reapply_on_launch_, advanced_mode_);
+    logic::UiSettingsData s;
+    s.accent_preset          = accent_preset_;
+    s.auto_reapply_on_launch = auto_reapply_on_launch_;
+    s.advanced_mode          = advanced_mode_;
+    s.mica_backdrop          = mica_backdrop_;
+    s.reduced_motion         = reduced_motion_;
+    s.has_reduced_motion     = reduced_motion_user_set_;
+    s.win_x                  = saved_win_x_;
+    s.win_y                  = saved_win_y_;
+    s.win_w                  = saved_win_w_;
+    s.win_h                  = saved_win_h_;
+    s.win_maximized          = saved_win_max_;
+    out << logic::serialize_ui_settings_full_json(s);
+}
+
+void MainWindow::apply_mica_backdrop() {
+    if (!hwnd_) return;
+    auto build = reg::read_string(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", L"CurrentBuildNumber").value_or(L"");
+    int build_num = build.empty() ? 0 : _wtoi(build.c_str());
+    if (build_num < 22621) return; // Windows 11 22H2+ only; Windows 10 stays clean solid dark slate
+    DWORD backdrop = mica_backdrop_ ? kDwmSbtMainWindow : kDwmSbtNone;
+    DwmSetWindowAttribute(hwnd_, kDwmSystemBackdropType, &backdrop, sizeof(backdrop));
+}
+
+void MainWindow::open_command_palette() {
+    info_modal_idx_ = -1;
+    confirm_modal_idx_ = -1;
+    about_modal_open_ = false;
+    log_modal_open_ = false;
+    whats_new_modal_open_ = false;
+    search_focused_ = false;
+    ping_host_focused_ = false;
+    repair_search_focused_ = false;
+    cmd_palette_open_ = true;
+    cmd_palette_query_.clear();
+    cmd_palette_sel_ = 0;
+    modal_anim_ = reduced_motion_ ? 1.0f : 0.0f;
+    rebuild_palette_results();
+    request_anim_frame();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void MainWindow::close_command_palette() {
+    cmd_palette_open_ = false;
+    cmd_palette_query_.clear();
+    cmd_palette_sel_ = 0;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void MainWindow::rebuild_palette_results() {
+    struct ScoredEntry {
+        int score = 0;
+        ui_detail::PaletteEntry entry;
+    };
+    std::vector<ScoredEntry> scored;
+    auto push_if = [&](int action_type, int idx, const std::wstring& title, const std::wstring& detail, const std::wstring& badge) {
+        int sc = logic::score_command_match(cmd_palette_query_, title, detail);
+        if (sc > 0) scored.push_back({sc + (action_type == 0 ? 5 : 0), {action_type, idx, title, detail, badge}});
+    };
+
+    // Quick actions
+    push_if(0, 0, L"Start 1-Click Safe Optimization", L"Apply Balanced Gaming safe preset with live progress", L"Action");
+    push_if(0, 1, L"Clean GPU Shader Cache & Crash Dumps", L"Wipe stale NVIDIA/AMD/DirectX shader caches", L"Action");
+    push_if(0, 2, L"Switch Monitor to Max Refresh Rate", L"Fix 60Hz monitor reset with 1 click", L"Action");
+    push_if(0, 3, L"Open 31-Fix Troubleshooter", L"Fix VALORANT VAN-81, slow IDM, Settings crash, audio & USB", L"Action");
+    push_if(0, 4, L"Open Monitor & Live Sparklines", L"Refresh rate, game drives, ICMP ping & RAM sparklines", L"Action");
+    push_if(0, 5, L"Open Per-Game Optimizer", L"Scan Steam, Epic & Riot games for GPU/CPU priority", L"Action");
+    push_if(0, 6, L"Open Restore & Selective Undo", L"Undo individual tweaks or restore stock Windows", L"Action");
+    push_if(0, 7, L"Open Settings", L"Interface mode, Mica backdrop, Reduced Motion, Accent colors", L"Action");
+    push_if(0, 8, advanced_mode_ ? L"Switch to Simple Mode" : L"Switch to Advanced Mode", L"Toggle clean 4-tab view vs all 69 modules", L"Action");
+
+    // Tweaks
+    auto views = engine_.snapshot_views();
+    for (const auto& tv : views) {
+        push_if(1, static_cast<int>(tv.index), tv.name, tv.description,
+                (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) ? L"Active" : L"Tweak");
+    }
+
+    // Troubleshooter repairs
+    auto repairs = engine_.snapshot_troubleshooter();
+    for (size_t i = 0; i < repairs.size(); ++i) {
+        push_if(2, static_cast<int>(i), repairs[i].title, repairs[i].symptom, L"Fix");
+    }
+
+    // Installed games
+    auto games = engine_.snapshot_games();
+    for (size_t i = 0; i < games.size(); ++i) {
+        push_if(3, static_cast<int>(i), games[i].name, games[i].launcher + L" - " + games[i].exe_name, L"Game");
+    }
+
+    std::stable_sort(scored.begin(), scored.end(), [](const ScoredEntry& a, const ScoredEntry& b) {
+        return a.score > b.score;
+    });
+    cmd_palette_results_.clear();
+    const size_t limit = std::min<size_t>(8, scored.size());
+    cmd_palette_results_.reserve(limit);
+    for (size_t i = 0; i < limit; ++i) {
+        cmd_palette_results_.push_back(std::move(scored[i].entry));
+    }
+    if (cmd_palette_results_.empty()) cmd_palette_sel_ = 0;
+    else cmd_palette_sel_ = std::clamp(cmd_palette_sel_, 0, static_cast<int>(cmd_palette_results_.size()) - 1);
+}
+
+void MainWindow::execute_palette_entry(int result_pos) {
+    if (result_pos < 0 || static_cast<size_t>(result_pos) >= cmd_palette_results_.size()) return;
+    auto entry = cmd_palette_results_[static_cast<size_t>(result_pos)];
+    close_command_palette();
+
+    if (entry.action_type == 0) {
+        switch (entry.target_idx) {
+            case 0:
+                switch_main_nav(kNavHome);
+                if (!busy_.load()) {
+                    batch_progress_.store(0.02f);
+                    { std::lock_guard lock(ui_mtx_); batch_step_label_ = L"Preparing restore point..."; }
+                    run_async(L"Applying 1-Click Safe Optimization...", [this] {
+                        auto r = engine_.apply_balanced_preset([this](size_t cur, size_t tot, const std::wstring& step) {
+                            batch_progress_.store(tot > 0 ? static_cast<float>(cur) / static_cast<float>(tot) : 1.0f);
+                            { std::lock_guard lock(ui_mtx_); batch_step_label_ = logic::format_batch_progress_label(cur, tot, step); }
+                            if (!closing_.load() && hwnd_) PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+                        });
+                        batch_progress_.store(-1.0f);
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true, -1, -1, true);
+                }
+                break;
+            case 1:
+                if (!busy_.load()) run_async(L"Cleaning GPU shader caches & crash dumps...", [this] { engine_.run_shader_cache_clean(); });
+                break;
+            case 2:
+                if (!busy_.load()) run_async(L"Switching monitor to max refresh rate...", [this] { engine_.apply_max_refresh_rate(); });
+                break;
+            case 3:
+                switch_main_nav(kNavTools); switch_sub_tab(3); break;
+            case 4:
+                switch_main_nav(kNavTools); switch_sub_tab(4); break;
+            case 5:
+                if (!advanced_mode_) { advanced_mode_ = true; save_ui_settings(); }
+                switch_main_nav(kNavTools); switch_sub_tab(5); break;
+            case 6:
+                switch_main_nav(kNavProfiles); break;
+            case 7:
+                switch_main_nav(kNavSettings); break;
+            case 8:
+                advanced_mode_ = !advanced_mode_;
+                if (!advanced_mode_ && (selected_nav_ == kNavPerf || selected_nav_ == kNavDebloat)) selected_nav_ = kNavHome;
+                save_ui_settings();
+                request_anim_frame();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                break;
+            default: break;
+        }
+    } else if (entry.action_type == 1) {
+        auto views = engine_.snapshot_views();
+        if (entry.target_idx >= 0 && static_cast<size_t>(entry.target_idx) < views.size()) {
+            const auto& tv = views[static_cast<size_t>(entry.target_idx)];
+            if (!advanced_mode_) { advanced_mode_ = true; save_ui_settings(); }
+            int cat = static_cast<int>(tv.category);
+            if (cat <= 3) { switch_main_nav(kNavPerf); switch_sub_tab(cat); }
+            else          { switch_main_nav(kNavDebloat); switch_sub_tab(cat - 4); }
+            focused_tweak_idx_ = entry.target_idx;
+            expanded_tweak_idx_ = entry.target_idx;
+            request_anim_frame();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+    } else if (entry.action_type == 2) {
+        switch_main_nav(kNavTools);
+        switch_sub_tab(3);
+        repair_filter_ = 0;
+        repair_query_ = entry.title;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    } else if (entry.action_type == 3) {
+        if (!advanced_mode_) { advanced_mode_ = true; save_ui_settings(); }
+        switch_main_nav(kNavTools);
+        switch_sub_tab(5);
+    }
 }
 
 void MainWindow::check_first_run_whats_new() {
@@ -393,20 +639,25 @@ bool MainWindow::create(HINSTANCE inst) {
     if (icon_sm)  SendMessageW(hwnd_, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon_sm));
 
     dpi_ = GetDpiForWindow(hwnd_);
-    int scaled_w = std::min<int>(to_px(1280.0f), static_cast<int>((work.right - work.left) * 0.95));
-    int scaled_h = std::min<int>(to_px(800.0f), static_cast<int>((work.bottom - work.top) * 0.93));
-    int sx = work.left + ((work.right - work.left) - scaled_w) / 2;
-    int sy = work.top + ((work.bottom - work.top) - scaled_h) / 2;
-    SetWindowPos(hwnd_, nullptr, sx, sy, scaled_w, scaled_h, SWP_NOZORDER | SWP_NOACTIVATE);
+    int def_w = std::min<int>(to_px(1280.0f), static_cast<int>((work.right - work.left) * 0.95));
+    int def_h = std::min<int>(to_px(800.0f), static_cast<int>((work.bottom - work.top) * 0.93));
+    auto clamped = logic::clamp_window_rect(
+        saved_win_x_, saved_win_y_,
+        saved_win_w_ > 0 ? saved_win_w_ : def_w,
+        saved_win_h_ > 0 ? saved_win_h_ : def_h,
+        work.left, work.top, work.right, work.bottom,
+        to_px(kMinWinW), to_px(kMinWinH));
+    SetWindowPos(hwnd_, nullptr, clamped.x, clamped.y, clamped.w, clamped.h, SWP_NOZORDER | SWP_NOACTIVATE);
 
     BOOL dark = TRUE;
     DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
     DWORD corner = kDwmCornerRound;
     DwmSetWindowAttribute(hwnd_, kDwmWindowCornerPreference, &corner, sizeof(corner));
+    apply_mica_backdrop();
 
     SetTimer(hwnd_, kHealthTimerId, kHealthIntervalMs, nullptr);
     check_first_run_whats_new();
-    ShowWindow(hwnd_, SW_SHOW);
+    ShowWindow(hwnd_, saved_win_max_ ? SW_SHOWMAXIMIZED : SW_SHOW);
     UpdateWindow(hwnd_);
 
     run_async(L"Inspecting system state & checking updates...", [this] {
@@ -455,26 +706,31 @@ void MainWindow::reset_scroll_immediate() {
 
 bool MainWindow::step_animations(float dt_sec) {
     bool active = false;
+    const float eff_dt = reduced_motion_ ? 1.0f : dt_sec;
 
-    // Smooth view transition (220ms quintic staggered cascade when switching tabs/sub-tabs)
+    // Smooth view transition (220ms quintic staggered cascade; instant in Reduced Motion)
     if (view_transition_t_ < 1.0f) {
-        float dt = std::clamp(dt_sec, 0.0f, 0.05f);
-        view_transition_t_ = std::min(1.0f, view_transition_t_ + dt / 0.220f);
-        if (view_transition_t_ < 1.0f) active = true;
+        if (reduced_motion_) {
+            view_transition_t_ = 1.0f;
+        } else {
+            float dt = std::clamp(dt_sec, 0.0f, 0.05f);
+            view_transition_t_ = std::min(1.0f, view_transition_t_ + dt / 0.220f);
+            if (view_transition_t_ < 1.0f) active = true;
+        }
     }
 
     // Silky smooth main & modal scrolling inertia
     target_scroll_y_ = std::clamp(target_scroll_y_, 0.0f, std::max(0.0f, max_scroll_));
-    scroll_y_ = logic::exp_smooth(scroll_y_, target_scroll_y_, 14.5f, dt_sec, 0.1f);
+    scroll_y_ = reduced_motion_ ? target_scroll_y_ : logic::exp_smooth(scroll_y_, target_scroll_y_, 14.5f, dt_sec, 0.1f);
     if (std::fabs(scroll_y_ - target_scroll_y_) > 0.1f) active = true;
 
     modal_target_scroll_y_ = std::clamp(modal_target_scroll_y_, 0.0f, std::max(0.0f, modal_max_scroll_));
-    modal_scroll_y_ = logic::exp_smooth(modal_scroll_y_, modal_target_scroll_y_, 14.5f, dt_sec, 0.1f);
+    modal_scroll_y_ = reduced_motion_ ? modal_target_scroll_y_ : logic::exp_smooth(modal_scroll_y_, modal_target_scroll_y_, 14.5f, dt_sec, 0.1f);
     if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.1f) active = true;
 
     // Spring-driven active left-rail pill glide (smooth slight settle)
     float target_nav_y = kTitleH + 18.0f + static_cast<float>(nav_display_pos(selected_nav_, advanced_mode_)) * 44.0f;
-    if (nav_spring_.value < 0.0f) {
+    if (nav_spring_.value < 0.0f || reduced_motion_) {
         nav_spring_.value = target_nav_y;
         nav_spring_.velocity = 0.0f;
     } else {
@@ -486,7 +742,7 @@ bool MainWindow::step_animations(float dt_sec) {
 
     // Spring-driven Simple | Advanced segmented pill glide
     float mode_target = advanced_mode_ ? 1.0f : 0.0f;
-    if (!mode_pill_init_) {
+    if (!mode_pill_init_ || reduced_motion_) {
         mode_pill_spring_.value = mode_target;
         mode_pill_spring_.velocity = 0.0f;
         mode_pill_init_ = true;
@@ -510,9 +766,9 @@ bool MainWindow::step_animations(float dt_sec) {
     }
 
     // Smooth modal fade & scale-in
-    bool any_modal_now = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
+    bool any_modal_now = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
     if (any_modal_now) {
-        modal_anim_ = logic::exp_smooth(modal_anim_, 1.0f, 17.0f, dt_sec, 0.004f);
+        modal_anim_ = reduced_motion_ ? 1.0f : logic::exp_smooth(modal_anim_, 1.0f, 17.0f, dt_sec, 0.004f);
         if (std::fabs(modal_anim_ - 1.0f) > 0.004f) active = true;
     } else {
         modal_anim_ = 0.0f;
@@ -598,7 +854,41 @@ bool MainWindow::step_animations(float dt_sec) {
         }
     }
 
-    if (busy_.load() || update_progress_.load() >= 0.0f || toast_live || flash_live || repair_flash_live || batch_live || pulses_live) {
+    // Smooth expandable card drawer heights
+    if (expanded_tweak_idx_ >= 0 && card_expand_alphas_.find(expanded_tweak_idx_) == card_expand_alphas_.end()) {
+        card_expand_alphas_[expanded_tweak_idx_] = reduced_motion_ ? 1.0f : 0.0f;
+    }
+    for (auto it = card_expand_alphas_.begin(); it != card_expand_alphas_.end(); ) {
+        float target = (it->first == expanded_tweak_idx_) ? 1.0f : 0.0f;
+        it->second = reduced_motion_ ? target : logic::exp_smooth(it->second, target, 16.0f, eff_dt, 0.004f);
+        if (std::fabs(it->second - target) > 0.004f) {
+            active = true;
+            ++it;
+        } else if (target == 0.0f) {
+            it = card_expand_alphas_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    // Smooth animated toggle switch thumb glide on tweak cards
+    {
+        auto live_views = engine_.snapshot_views();
+        for (const auto& tv : live_views) {
+            int idx = static_cast<int>(tv.index);
+            float target = (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) ? 1.0f : 0.0f;
+            auto it = tweak_toggle_anims_.find(idx);
+            if (it == tweak_toggle_anims_.end()) {
+                tweak_toggle_anims_[idx] = target;
+            } else {
+                float next = reduced_motion_ ? target : logic::exp_smooth(it->second, target, 18.0f, eff_dt, 0.004f);
+                it->second = next;
+                if (std::fabs(next - target) > 0.004f) active = true;
+            }
+        }
+    }
+
+    if (busy_.load() || batch_progress_.load() >= 0.0f || update_progress_.load() >= 0.0f || toast_live || flash_live || repair_flash_live || batch_live || pulses_live) {
         active = true;
     }
     return active;
@@ -664,6 +954,7 @@ void MainWindow::run_async(std::wstring busy_label, std::function<void()> fn, bo
         CoUninitialize();
         active_tweak_idx_.store(-1);
         active_repair_idx_.store(-1);
+        batch_progress_.store(-1.0f);
         busy_.store(false);
         if (!closing_.load() && hwnd_) {
             PostMessageW(hwnd_, WM_APP_REFRESH, 1, 0);
@@ -728,6 +1019,7 @@ void MainWindow::switch_main_nav(int nav_idx) {
         tools_sub_ = 3;
     }
     focused_tweak_idx_ = -1;
+    expanded_tweak_idx_ = -1;
     view_transition_t_ = 0.0f;
     reset_scroll_immediate();
     sub_underline_l_ = -1.0f;
@@ -754,6 +1046,7 @@ void MainWindow::switch_main_nav(int nav_idx) {
 
 void MainWindow::switch_sub_tab(int sub_idx) {
     focused_tweak_idx_ = -1;
+    expanded_tweak_idx_ = -1;
     view_transition_t_ = 0.0f;
     reset_scroll_immediate();
     request_anim_frame();
@@ -837,7 +1130,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             ScreenToClient(hwnd_, &cli);
             D2D1_POINT_2F dip{to_dip(cli.x), to_dip(cli.y)};
             const bool any_modal = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 ||
-                                    about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
+                                    about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
             if (!any_modal && dip.y < kTitleH) {
                 for (const auto& h : hits_) {
                     if (pt_in_rect(dip, h.rect)) return HTCLIENT;
@@ -872,7 +1165,31 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN: {
             if (update_progress_.load() >= 0.0f) return 0;
             const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-            const bool any_modal = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
+            const bool any_modal = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
+            if (ctrl && wp == 'K') {
+                if (cmd_palette_open_) close_command_palette();
+                else open_command_palette();
+                return 0;
+            }
+            if (cmd_palette_open_) {
+                if (wp == VK_ESCAPE) { close_command_palette(); return 0; }
+                if (wp == VK_DOWN && !cmd_palette_results_.empty()) {
+                    cmd_palette_sel_ = (cmd_palette_sel_ + 1) % static_cast<int>(cmd_palette_results_.size());
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp == VK_UP && !cmd_palette_results_.empty()) {
+                    int n = static_cast<int>(cmd_palette_results_.size());
+                    cmd_palette_sel_ = (cmd_palette_sel_ - 1 + n) % n;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp == VK_RETURN && !cmd_palette_results_.empty()) {
+                    execute_palette_entry(cmd_palette_sel_);
+                    return 0;
+                }
+                return 0;
+            }
             if (wp == VK_ESCAPE) {
                 if (any_modal) {
                     info_modal_idx_ = -1;
@@ -973,6 +1290,23 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_CHAR:
             if (update_progress_.load() >= 0.0f) return 0;
+            if (cmd_palette_open_) {
+                wchar_t ch = static_cast<wchar_t>(wp);
+                if (ch == L'\b') {
+                    if (!cmd_palette_query_.empty()) {
+                        cmd_palette_query_.pop_back();
+                        cmd_palette_sel_ = 0;
+                        rebuild_palette_results();
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                    }
+                } else if (ch >= 32 && ch < 127 && cmd_palette_query_.size() < 48) {
+                    cmd_palette_query_.push_back(ch);
+                    cmd_palette_sel_ = 0;
+                    rebuild_palette_results();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
+                return 0;
+            }
             if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_) {
                 wchar_t ch = static_cast<wchar_t>(wp);
                 if (ping_host_focused_) {
@@ -1131,6 +1465,18 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (update_progress_.load() >= 0.0f) return 0;
             D2D1_POINT_2F p{to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
+            if (cmd_palette_open_) {
+                for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+                    const auto& h = *it;
+                    if (!pt_in_rect(p, h.rect)) continue;
+                    if (h.kind == 86) { execute_palette_entry(h.param); return 0; }
+                    if (h.kind == 87) { close_command_palette(); return 0; }
+                }
+                if (!pt_in_rect(p, modal_rect_)) {
+                    close_command_palette();
+                }
+                return 0;
+            }
             if (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) {
                 for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
                     const auto& h = *it;
@@ -1225,6 +1571,40 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 33) { restart_pc_now(); return 0; }
                 if (h.kind == 45) { toast_text_.clear(); request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 77) { engine_.clear_opt_comparison(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 82) {
+                    expanded_tweak_idx_ = (expanded_tweak_idx_ == h.param) ? -1 : h.param;
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 83) {
+                    mica_backdrop_ = !mica_backdrop_;
+                    apply_mica_backdrop();
+                    save_ui_settings();
+                    spawn_click_pulse(h.rect, mica_backdrop_ ? theme::kGreen : theme::kSubtleText);
+                    show_toast(mica_backdrop_
+                                   ? L"Windows 11 Mica backdrop enabled (falls back cleanly on Windows 10)"
+                                   : L"Mica backdrop disabled (solid Dark Slate)",
+                               mica_backdrop_ ? 1 : 0);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 84) {
+                    reduced_motion_ = !reduced_motion_;
+                    reduced_motion_user_set_ = true;
+                    save_ui_settings();
+                    show_toast(reduced_motion_
+                                   ? L"Reduced Motion enabled (instant UI transitions)"
+                                   : L"Reduced Motion disabled (smooth spring animations)",
+                               reduced_motion_ ? 0 : 1);
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (h.kind == 85) {
+                    open_command_palette();
+                    return 0;
+                }
                 if (h.kind == 1)  { switch_main_nav(h.param); return 0; }
                 if (h.kind == 48) { switch_main_nav(kNavProfiles); return 0; }
                 if (h.kind == 39) { switch_sub_tab(h.param); return 0; }
@@ -1328,8 +1708,15 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Creating restore point & snapshot...", [this] { engine_.create_snapshot(); });
                 } else if (h.kind == 67) {
                     spawn_click_pulse(h.rect, theme::kGreen);
+                    batch_progress_.store(0.02f);
+                    { std::lock_guard lock(ui_mtx_); batch_step_label_ = L"Creating restore point..."; }
                     run_async(L"Applying 1-Click Safe Optimization...", [this] {
-                        auto r = engine_.apply_balanced_preset();
+                        auto r = engine_.apply_balanced_preset([this](size_t cur, size_t tot, const std::wstring& step) {
+                            batch_progress_.store(tot > 0 ? static_cast<float>(cur) / static_cast<float>(tot) : 1.0f);
+                            { std::lock_guard lock(ui_mtx_); batch_step_label_ = logic::format_batch_progress_label(cur, tot, step); }
+                            if (!closing_.load() && hwnd_) PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+                        });
+                        batch_progress_.store(-1.0f);
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
                     }, true, -1, -1, true);
                 } else if (h.kind == 74) {
@@ -1346,8 +1733,15 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     }, true, -1, -1, true);
                 } else if (h.kind == 5) {
                     spawn_click_pulse(h.rect, theme::kGreen);
+                    batch_progress_.store(0.02f);
+                    { std::lock_guard lock(ui_mtx_); batch_step_label_ = L"Creating restore point..."; }
                     run_async(L"Applying Vanguard-Safe Gaming preset...", [this] {
-                        auto r = engine_.apply_all();
+                        auto r = engine_.apply_all([this](size_t cur, size_t tot, const std::wstring& step) {
+                            batch_progress_.store(tot > 0 ? static_cast<float>(cur) / static_cast<float>(tot) : 1.0f);
+                            { std::lock_guard lock(ui_mtx_); batch_step_label_ = logic::format_batch_progress_label(cur, tot, step); }
+                            if (!closing_.load() && hwnd_) PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
+                        });
+                        batch_progress_.store(-1.0f);
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
                     }, true, -1, -1, true);
                 } else if (h.kind == 6) {
@@ -1558,6 +1952,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case WM_DESTROY:
+            capture_window_geometry();
+            save_ui_settings();
             closing_.store(true);
             anim_running_ = false;
             KillTimer(hwnd_, kHealthTimerId);

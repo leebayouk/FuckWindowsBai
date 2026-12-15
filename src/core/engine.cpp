@@ -301,6 +301,8 @@ void OptimizerEngine::inspect_all() {
     startup_ = std::move(scanned_startup);
     proc_count_ = pc;
     sys_info_ = std::move(scanned_sys);
+    ram_history_.push_back(static_cast<float>(sys_info_.ram_load_pct));
+    if (ram_history_.size() > 32) ram_history_.erase(ram_history_.begin());
     auto_reapply_logon_ = logon_guard;
     weekly_cleanup_ = weekly_clean;
     recompute_drift_locked();
@@ -424,7 +426,7 @@ bool OptimizerEngine::has_backup_snapshot() const {
     return backup_created_ || snap_.has_snapshot();
 }
 
-TweakResult OptimizerEngine::apply_balanced_preset() {
+TweakResult OptimizerEngine::apply_balanced_preset(BatchProgressFn on_progress) {
     SystemSummary before_sys = query_system_summary();
     int before_pc = query_process_count();
     auto before_ping = run_live_ping_probe(L"Cloudflare", L"1.1.1.1", 2);
@@ -443,6 +445,7 @@ TweakResult OptimizerEngine::apply_balanced_preset() {
     size_t skipped = 0;
     bool reboot = false;
     std::vector<size_t> applied_indices;
+    std::vector<size_t> plan;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->is_optional() ||
             logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram) ||
@@ -450,7 +453,12 @@ TweakResult OptimizerEngine::apply_balanced_preset() {
             ++skipped;
             continue;
         }
-        ++total_rec;
+        plan.push_back(i);
+    }
+    total_rec = plan.size();
+    for (size_t step = 0; step < plan.size(); ++step) {
+        size_t i = plan[step];
+        if (on_progress) on_progress(step + 1, total_rec, tweaks_[i]->name());
         auto r = tweaks_[i]->apply(snap_);
         if (r.ok) { ++ok; applied_indices.push_back(i); }
         if (r.reboot_needed) reboot = true;
@@ -560,7 +568,7 @@ TweakResult OptimizerEngine::apply_safe_lag_reduction() {
     return {ok > 0, reboot, msg};
 }
 
-TweakResult OptimizerEngine::apply_all() {
+TweakResult OptimizerEngine::apply_all(BatchProgressFn on_progress) {
     SystemSummary before_sys = query_system_summary();
     int before_pc = query_process_count();
     auto before_ping = run_live_ping_probe(L"Cloudflare", L"1.1.1.1", 2);
@@ -580,6 +588,7 @@ TweakResult OptimizerEngine::apply_all() {
     size_t skipped_hw = 0;
     bool reboot = false;
     std::vector<size_t> applied_indices;
+    std::vector<size_t> plan;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->is_optional()) {
             ++skipped_opt;
@@ -589,7 +598,12 @@ TweakResult OptimizerEngine::apply_all() {
             ++skipped_hw;
             continue;
         }
-        ++total_rec;
+        plan.push_back(i);
+    }
+    total_rec = plan.size();
+    for (size_t step = 0; step < plan.size(); ++step) {
+        size_t i = plan[step];
+        if (on_progress) on_progress(step + 1, total_rec, tweaks_[i]->name());
         auto r = tweaks_[i]->apply(snap_);
         if (r.ok) { ++ok; applied_indices.push_back(i); }
         if (r.reboot_needed) reboot = true;
@@ -902,6 +916,8 @@ void OptimizerEngine::refresh_live_metrics_fast() {
     sys_info_.ram_avail_mb = cur.ram_avail_mb;
     sys_info_.ram_used_mb = cur.ram_used_mb;
     sys_info_.ram_load_pct = cur.ram_load_pct;
+    ram_history_.push_back(static_cast<float>(cur.ram_load_pct));
+    if (ram_history_.size() > 32) ram_history_.erase(ram_history_.begin());
     sys_info_.timer_cur_100ns = cur.timer_cur_100ns;
     sys_info_.timer_min_100ns = cur.timer_min_100ns;
     sys_info_.power_plan_name = std::move(cur.power_plan_name);
@@ -1026,6 +1042,12 @@ TweakResult OptimizerEngine::run_ping_monitor(const std::wstring& label, const s
     {
         std::lock_guard lock(mtx_);
         last_ping_ = res;
+        for (int rtt : res.samples_ms) {
+            if (rtt >= 0) {
+                ping_history_.push_back(static_cast<float>(rtt));
+                if (ping_history_.size() > 24) ping_history_.erase(ping_history_.begin());
+            }
+        }
     }
     set_log(res.summary_line);
     return {res.stats.received > 0, false, res.summary_line};
@@ -1135,6 +1157,17 @@ TweakResult OptimizerEngine::toggle_game_high_cpu_prio(size_t index, bool enable
     }
     set_log(msg);
     return {ok, false, msg};
+}
+
+
+std::vector<float> OptimizerEngine::snapshot_ram_history() const {
+    std::lock_guard lock(mtx_);
+    return ram_history_;
+}
+
+std::vector<float> OptimizerEngine::snapshot_ping_history() const {
+    std::lock_guard lock(mtx_);
+    return ping_history_;
 }
 
 } // namespace maxopt
