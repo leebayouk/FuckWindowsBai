@@ -19,8 +19,9 @@ struct StrEntry {
     const wchar_t* target;
 };
 
+constexpr wchar_t kHagsKey[] = L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers";
+
 const DwordEntry kGpuRules[] = {
-    {HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"HwSchMode", 2},
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\Dwm", L"OverlayTestMode", 5},
     {HKEY_CURRENT_USER,  L"System\\GameConfigStore", L"GameDVR_FSEBehaviorMode", 2},
     {HKEY_CURRENT_USER,  L"System\\GameConfigStore", L"GameDVR_HonorUserFSEBehaviorMode", 1},
@@ -58,7 +59,7 @@ TweakResult GpuLatencyTweak::apply(SnapshotManager& snap) {
         snap.record_reg_dword(r.root, r.subkey, r.value);
         if (reg::write_dword(r.root, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
     }
-    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/6 GPU HAGS, MPO-Off & DXGI tweaks (reboot required)"};
+    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/5 DWM MPO-Off & DXGI tweaks (reboot required)"};
 }
 
 TweakResult GpuLatencyTweak::revert(SnapshotManager& snap) {
@@ -117,6 +118,33 @@ TweakResult InputLatencyTweak::revert(SnapshotManager& snap) {
         else reg::write_dword(r.root, r.subkey, r.value, 100);
     }
     return {true, true, L"Restored keyboard & HID queue settings from snapshot"};
+}
+
+
+TweakState GpuHagsTweak::inspect(std::wstring& detail_out) {
+    auto v = reg::read_dword(HKEY_LOCAL_MACHINE, kHagsKey, L"HwSchMode");
+    if (v && *v == 2) {
+        detail_out = L"Hardware-Accelerated GPU Scheduling (HwSchMode=2) enabled";
+        return TweakState::Applied;
+    }
+    detail_out = L"HAGS disabled or default (test separately if DX12 titles stutter)";
+    return TweakState::Default;
+}
+
+TweakResult GpuHagsTweak::apply(SnapshotManager& snap) {
+    snap.record_reg_dword(HKEY_LOCAL_MACHINE, kHagsKey, L"HwSchMode");
+    LONG rc = reg::write_dword(HKEY_LOCAL_MACHINE, kHagsKey, L"HwSchMode", 2);
+    if (rc != ERROR_SUCCESS) {
+        return {false, false, L"HwSchMode write failed: " + reg::format_win32_error(static_cast<DWORD>(rc))};
+    }
+    return {true, true, L"Enabled Hardware-Accelerated GPU Scheduling (HwSchMode=2) - Reboot required"};
+}
+
+TweakResult GpuHagsTweak::revert(SnapshotManager& snap) {
+    auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, kHagsKey, L"HwSchMode");
+    DWORD val = (rec && rec->existed) ? rec->dword_val : 1;
+    reg::write_dword(HKEY_LOCAL_MACHINE, kHagsKey, L"HwSchMode", val);
+    return {true, true, L"Restored Hardware-Accelerated GPU Scheduling (HwSchMode=" + std::to_wstring(val) + L") - Reboot required"};
 }
 
 } // namespace maxopt

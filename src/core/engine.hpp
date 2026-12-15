@@ -9,12 +9,26 @@
 #include "core/task_manager.hpp"
 #include "core/troubleshooter.hpp"
 #include "core/action_log.hpp"
+#include "core/game_scanner.hpp"
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 namespace maxopt {
+
+struct OptimizationComparison {
+    bool valid = false;
+    std::wstring preset_name;
+    int before_procs = 0;
+    int after_procs = 0;
+    unsigned long long before_ram_mb = 0;
+    unsigned long long after_ram_mb = 0;
+    unsigned long before_timer_100ns = 0;
+    unsigned long after_timer_100ns = 0;
+    int before_ping_ms = -1;
+    int after_ping_ms = -1;
+};
 
 struct TweakView {
     size_t index = 0;
@@ -89,6 +103,15 @@ public:
     TweakResult reapply_drifted();
     bool auto_reapply_logon_enabled() const;
     TweakResult set_auto_reapply_logon(bool enable);
+    bool weekly_cleanup_enabled() const;
+    TweakResult set_weekly_cleanup(bool enable);
+    TweakResult apply_max_refresh_rate();
+    OptimizationComparison last_opt_comparison() const;
+    void clear_opt_comparison();
+    void scan_installed_games();
+    std::vector<GameEntry> snapshot_games() const;
+    TweakResult toggle_game_high_perf_gpu(size_t index, bool enable);
+    TweakResult toggle_game_high_cpu_prio(size_t index, bool enable);
 
     std::vector<std::wstring> log_lines() const { return log_.lines(); }
     std::wstring log_file_path() const { return log_.log_file_path(); }
@@ -119,7 +142,10 @@ private:
     std::wstring last_shader_clean_;
     std::vector<ProcessInspectItem> top_procs_;
     PingMonitorResult last_ping_;
+    GameScanner game_scanner_;
+    OptimizationComparison opt_comp_;
     bool auto_reapply_logon_ = false;
+    bool weekly_cleanup_ = false;
     bool backup_created_ = false;
 };
 

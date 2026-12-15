@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.7.0",
+            L"Diagnostics, Per-Game Optimizer, Selective Undo, CLI & Code Cleanup (69 Modules)",
+            {
+                L"Added Monitor Refresh Rate Detector (1-click max Hz fix), Before vs After optimization summary, Game Drive SSD/free-space health check, and live Anti-Cheat conflict warnings.",
+                L"Added Per-Game Optimizer (Steam/Epic/Riot scan for High-Perf GPU preserving AutoHDR + IFEO High CPU Priority), Selective Undo list in Restore, separated HAGS into its own optional toggle, Weekly Cache Cleanup task, and --balanced/--clean/--reapply CLI flags.",
+                L"Cleaned up dead UI code (unused DirectWrite font allocations and no-op HUD bracket calls), fixed Simple Mode Monitor shortcut, and fixed sub-tab underline sync on window resize."
+            }
+        },
+        {
             L"v3.6.0",
             L"Bundled Lato Typography, Mouse Precision Untouched & No-Cache Updater",
             {
@@ -26,20 +35,11 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
         },
         {
             L"v3.5.0",
-            L"Spring-Physics Smooth Animations & 3 New Gaming Tweaks (68 Modules)",
+            L"Spring-Physics Smooth Animations & 3 New Gaming Tweaks",
             {
                 L"Upgraded UI motion with frame-rate-independent spring physics on the sidebar selection pill and Simple | Advanced toggle, staggered quintic card cascades, tactile hover lift, and softer 360ms click ripples.",
                 L"Added Disable UWP Background Apps Globally and Disable Windows Fast Startup (both Vanguard-Safe & Balanced-Safe) for cleaner kernel boots and fewer frametime hitches.",
                 L"Added Disable Core Isolation (HVCI) & VBS Overhead as an Optional/Caution tweak in Advanced Mode for 5-10% higher CPU/1% lows in heavy DX12 games."
-            }
-        },
-        {
-            L"v3.4.0",
-            L"Minimalist Beginner UI Redesign, Drift Fix & Cleaner Navigation",
-            {
-                L"Redesigned the interface into a calm minimalist Dark Slate dashboard with a centered 1-Click Optimization hero button, Game Boost, Lag Reduction, and Cache Clean cards.",
-                L"Added a clean Simple | Advanced segmented pill toggle: Simple Mode shows 4 streamlined tabs (Home, Troubleshooter, Restore, Settings) while Advanced Mode unlocks all modules.",
-                L"Removed Export/Import Profile clutter and fixed false tweak drift on restart (persisting reverts to disk and excluding one-shot maintenance actions & skipped tweaks)."
             }
         }
     }};

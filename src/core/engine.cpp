@@ -92,6 +92,7 @@ OptimizerEngine::OptimizerEngine() {
     add_tweak(std::make_unique<MsiInterruptTweak>());
     add_tweak(std::make_unique<InterruptAffinityTweak>());
     add_tweak(std::make_unique<GpuLatencyTweak>());
+    add_tweak(std::make_unique<GpuHagsTweak>());
     add_tweak(std::make_unique<DirectXWindowedVrrTweak>());
     add_tweak(std::make_unique<NvidiaGpuTweak>());
     add_tweak(std::make_unique<NvidiaDriverLatencyTweak>());
@@ -290,6 +291,7 @@ void OptimizerEngine::inspect_all() {
     int pc = query_process_count();
     SystemSummary scanned_sys = query_system_summary();
     bool logon_guard = ScheduledTaskManager::is_auto_reapply_task_enabled();
+    bool weekly_clean = ScheduledTaskManager::is_weekly_cleanup_task_enabled();
 
     std::lock_guard lock(mtx_);
     for (size_t i = 0; i < views_.size(); ++i) {
@@ -300,6 +302,7 @@ void OptimizerEngine::inspect_all() {
     proc_count_ = pc;
     sys_info_ = std::move(scanned_sys);
     auto_reapply_logon_ = logon_guard;
+    weekly_cleanup_ = weekly_clean;
     recompute_drift_locked();
 }
 
@@ -422,6 +425,9 @@ bool OptimizerEngine::has_backup_snapshot() const {
 }
 
 TweakResult OptimizerEngine::apply_balanced_preset() {
+    SystemSummary before_sys = query_system_summary();
+    int before_pc = query_process_count();
+    auto before_ping = run_live_ping_probe(L"Cloudflare", L"1.1.1.1", 2);
     std::wstring rp_status;
     snap_.create_restore_point(L"FuckWindowsBai Balanced Gaming Preset", rp_status);
 
@@ -463,6 +469,20 @@ TweakResult OptimizerEngine::apply_balanced_preset() {
         recompute_drift_locked();
     }
 
+    auto after_ping = run_live_ping_probe(L"Cloudflare", L"1.1.1.1", 2);
+    {
+        std::lock_guard lock(mtx_);
+        opt_comp_.valid = true;
+        opt_comp_.preset_name = L"Balanced Gaming";
+        opt_comp_.before_procs = before_pc;
+        opt_comp_.after_procs = proc_count_;
+        opt_comp_.before_ram_mb = before_sys.ram_used_mb;
+        opt_comp_.after_ram_mb = sys_info_.ram_used_mb;
+        opt_comp_.before_timer_100ns = before_sys.timer_cur_100ns;
+        opt_comp_.after_timer_100ns = sys_info_.timer_cur_100ns;
+        opt_comp_.before_ping_ms = (before_ping.stats.received > 0) ? before_ping.stats.avg_ms : -1;
+        opt_comp_.after_ping_ms  = (after_ping.stats.received > 0) ? after_ping.stats.avg_ms : -1;
+    }
     std::wstring msg = L"Balanced Gaming Preset: applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total_rec) +
                        L" safest tweaks (Memory Compression & full download speeds preserved)" +
                        (reboot ? L" - Reboot recommended" : L"");
@@ -541,6 +561,9 @@ TweakResult OptimizerEngine::apply_safe_lag_reduction() {
 }
 
 TweakResult OptimizerEngine::apply_all() {
+    SystemSummary before_sys = query_system_summary();
+    int before_pc = query_process_count();
+    auto before_ping = run_live_ping_probe(L"Cloudflare", L"1.1.1.1", 2);
     std::wstring rp_status;
     snap_.create_restore_point(L"FuckWindowsBai Max Safe Preset", rp_status);
 
@@ -585,6 +608,20 @@ TweakResult OptimizerEngine::apply_all() {
         recompute_drift_locked();
     }
 
+    auto after_ping = run_live_ping_probe(L"Cloudflare", L"1.1.1.1", 2);
+    {
+        std::lock_guard lock(mtx_);
+        opt_comp_.valid = true;
+        opt_comp_.preset_name = L"Competitive Preset";
+        opt_comp_.before_procs = before_pc;
+        opt_comp_.after_procs = proc_count_;
+        opt_comp_.before_ram_mb = before_sys.ram_used_mb;
+        opt_comp_.after_ram_mb = sys_info_.ram_used_mb;
+        opt_comp_.before_timer_100ns = before_sys.timer_cur_100ns;
+        opt_comp_.after_timer_100ns = sys_info_.timer_cur_100ns;
+        opt_comp_.before_ping_ms = (before_ping.stats.received > 0) ? before_ping.stats.avg_ms : -1;
+        opt_comp_.after_ping_ms  = (after_ping.stats.received > 0) ? after_ping.stats.avg_ms : -1;
+    }
     std::wstring msg = L"Smart Preset: applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total_rec) +
                        L" Safe tweaks (" + std::to_wstring(skipped_opt) + L" optional" +
                        (skipped_hw > 0 ? (L", " + std::to_wstring(skipped_hw) + L" hardware-guarded") : L"") +
@@ -1014,6 +1051,87 @@ TweakResult OptimizerEngine::set_auto_reapply_logon(bool enable) {
     if (ok) {
         std::lock_guard lock(mtx_);
         auto_reapply_logon_ = enable;
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+
+bool OptimizerEngine::weekly_cleanup_enabled() const {
+    std::lock_guard lock(mtx_);
+    return weekly_cleanup_;
+}
+
+TweakResult OptimizerEngine::set_weekly_cleanup(bool enable) {
+    wchar_t exe_buf[MAX_PATH]{};
+    DWORD n = GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
+    std::wstring exe_path = (n > 0 && n < MAX_PATH) ? std::wstring(exe_buf, n) : std::wstring();
+
+    std::wstring msg;
+    bool ok = ScheduledTaskManager::set_weekly_cleanup_task(enable, exe_path, msg);
+    if (ok) {
+        std::lock_guard lock(mtx_);
+        weekly_cleanup_ = enable;
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::apply_max_refresh_rate() {
+    std::wstring msg;
+    bool ok = apply_primary_monitor_max_refresh(msg);
+    auto mon = detect_primary_monitor_refresh();
+    {
+        std::lock_guard lock(mtx_);
+        sys_info_.monitor = std::move(mon);
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+OptimizationComparison OptimizerEngine::last_opt_comparison() const {
+    std::lock_guard lock(mtx_);
+    return opt_comp_;
+}
+
+void OptimizerEngine::clear_opt_comparison() {
+    std::lock_guard lock(mtx_);
+    opt_comp_ = {};
+}
+
+void OptimizerEngine::scan_installed_games() {
+    GameScanner scanned;
+    scanned.scan();
+    const size_t cnt = scanned.entries().size();
+    {
+        std::lock_guard lock(mtx_);
+        game_scanner_ = std::move(scanned);
+    }
+    set_log(L"Scanned Steam, Epic & Riot libraries (" + std::to_wstring(cnt) + L" game(s) found)");
+}
+
+std::vector<GameEntry> OptimizerEngine::snapshot_games() const {
+    std::lock_guard lock(mtx_);
+    return game_scanner_.entries();
+}
+
+TweakResult OptimizerEngine::toggle_game_high_perf_gpu(size_t index, bool enable) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = game_scanner_.set_high_perf_gpu(index, enable, msg);
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::toggle_game_high_cpu_prio(size_t index, bool enable) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = game_scanner_.set_high_cpu_priority(index, enable, msg);
     }
     set_log(msg);
     return {ok, false, msg};

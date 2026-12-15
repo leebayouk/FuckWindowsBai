@@ -81,12 +81,13 @@ inline constexpr const wchar_t* kDebloatSubLabels[4] = {
     L"Daily Apps"
 };
 
-inline constexpr const wchar_t* kToolsSubLabels[5] = {
+inline constexpr const wchar_t* kToolsSubLabels[6] = {
     L"Startup",
     L"AppX",
     L"Tasks",
     L"Repairs",
-    L"Monitor"
+    L"Monitor",
+    L"Games"
 };
 
 inline constexpr const wchar_t* kRepairFilterLabels[5] = {

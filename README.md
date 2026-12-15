@@ -24,7 +24,7 @@
 Most Windows optimizers are either opaque batch scripts with no rollback or bloated web-wrapped apps that stay resident in RAM. **FuckWindowsBai** is a single, standalone native C++20 executable designed to run on demand, apply clean system-level gaming and latency optimizations, and exit cleanly with zero background threads or tray processes.
 
 - **D3D11 DXGI Flip-Model UI:** Sharp-cornered tactical Dark Slate Direct2D + DirectWrite interface with VSync QPC frame timing, 0% idle CPU, tactile button press & click pulses, laser apply scanners, completion light-sweeps with animated vector checkmarks, smooth tab glide transitions, and 4 accent themes.
-- **68 Targeted Optimization Modules:** Covers CPU scheduling, kernel latency, vendor-specific GPU tuning (auto-filtered via live PCI detection for NVIDIA or AMD), NIC/TCP tuning, RAM/storage I/O, Windows debloating, and Daily Apps (Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic).
+- **69 Targeted Optimization Modules:** Covers CPU scheduling, kernel latency, vendor-specific GPU tuning (auto-filtered via live PCI detection for NVIDIA or AMD), NIC/TCP tuning, RAM/storage I/O, Windows debloating, and Daily Apps (Discord, Steam, Chrome/Brave/Edge, Spotify, Riot/Epic).
 - **Hardware-Aware Smart Preset:** Automatically detects battery-powered laptops, 8 GB RAM systems, and SSD/NVMe drives so one-click optimization skips tweaks that hurt battery life or low-RAM stability.
 - **31 One-Click Troubleshooter Repairs:** Instantly recover Settings -> Devices crash, Snip & Sketch (`Win+Shift+S`), Discord/Steam/Spotify video playback, Microsoft Store/Xbox, Audio, Network/Winsock, Wi-Fi/Hotspot, Clock/NTP, Sleep/Power Plans, Xbox Game Bar, Notifications, OneDrive, Context Menu, Webcam/Mic privacy, Pagefile/OOM, Disk/NVMe, VPN/Firewall/LAN, RDP/WMI, Mouse/Keyboard defaults, Icon/Thumb cache, GPU/MPO/HAGS, USB power, Defender, VALORANT `VAN -81` / Riot Vanguard (`vgc`), Easy Anti-Cheat (`EAC`)/BattlEye, Steam/Riot/Epic launchers, and DISM + SFC.
 - **Post-Windows-Update Drift Recovery:** Tracks your applied baseline (`applied_baseline.json`), flags Windows Update resets with a top-bar amber `Drift: N` pill, and supports one-click **Re-Apply Drifted**, **Auto-Reapply on Launch**, or an optional one-shot **Auto-Reapply at Logon** scheduled task (`FuckWindowsBai.exe --reapply-drifted`) that silently restores drifted tweaks and exits immediately.
@@ -55,7 +55,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 
 ## Quick Start
 
-1. Download **`FuckWindowsBai-v3.6.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
+1. Download **`FuckWindowsBai-v3.7.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
 2. Extract `FuckWindowsBai.exe` to any folder and run it (Administrator elevation is requested automatically).
 3. *(Recommended)* Open **Profiles & Backups (`Ctrl+4`)** and click **Create Restore Point**.
 4. Click **Apply Safe Preset** or tune individual categories under **Performance** and **Debloat**. Click **`?`** on any card for a full 4-section guide (What It Does, When Enabled, When Disabled, Safety & Requirements).

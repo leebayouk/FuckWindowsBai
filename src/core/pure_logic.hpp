@@ -693,6 +693,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
                     case 3: return L"31 one-click repairs for Settings->Devices crash, VAN-81, EAC/BattlEye, Wi-Fi, VPN, Clock, Game Bar, Webcam/Mic, GPU/MPO, Audio & SFC.";
                     case 4: return L"GPU shader cache & crash-dump cleaner, live ping & jitter monitor, and top background RAM inspector.";
+                    case 5: return L"Per-Game Optimizer: Scan Steam, Epic & Riot games for High-Perf GPU and High CPU Priority.";
                     default: return {};
                 }
             }
@@ -715,7 +716,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 63: return L"Terminate this non-system background process immediately.";
         case 64: return L"Registers a one-shot Windows logon task (30s delay, Highest privileges) that silently re-applies drifted tweaks and exits immediately.";
         case 65: return L"Automatically re-applies any tweaks Windows reset whenever you open FuckWindowsBai.";
-        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 68 modules.";
+        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 69 modules.";
         case 67: return L"Balanced Gaming (Safest): Optimizes Windows while keeping Memory Compression, full IDM download speeds, and stock GPU/DX12 defaults.";
         case 68: return L"Jump straight to the 31-Fix Troubleshooter to repair Settings, anti-cheat, audio, network, or video playback.";
         case 69: return L"Jump straight to System Monitor for GPU shader cache cleaning, live ping/jitter tests, and background RAM inspection.";
@@ -725,6 +726,12 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 73: return L"Maximize or restore the window.";
         case 74: return L"Applies safe Game Boost tweaks (power plan, MMCSS, raw input, DX11 Flip-Model/VRR) without high VRAM overhead.";
         case 75: return L"Applies safe Lag Reduction tweaks (Modern TCP BBR2/CUBIC + Fastest DNS) while keeping full download speeds.";
+        case 76: return L"Switch primary monitor to its highest supported refresh rate at the current resolution.";
+        case 77: return L"Dismiss the Before vs After optimization summary.";
+        case 78: return L"Register a weekly Windows Scheduled Task to silently clean shader & temp caches (runs --clean and exits).";
+        case 79: return L"Scan Steam, Epic Games, and Riot Games libraries for installed game executables.";
+        case 80: return L"Toggle Windows High Performance GPU preference (GpuPreference=2) for this game without losing AutoHDR.";
+        case 81: return L"Toggle IFEO High CPU Priority (CpuPriorityClass=3) for this game executable.";
         default: return {};
     }
 }
@@ -1363,6 +1370,123 @@ inline bool is_safe_lag_reduction_tweak(std::wstring_view tweak_id) {
     return iequals_wide(tweak_id, L"net_tcp_bbr_cubic") ||
            iequals_wide(tweak_id, L"dns_benchmark_switch") ||
            iequals_wide(tweak_id, L"tcp_qos");
+}
+
+
+// 21. Steam VDF, Epic Manifest, GPU Preference, Drive Health & Anti-Cheat Helpers (v3.7.0)
+inline std::vector<std::string> parse_steam_library_paths_vdf(std::string_view vdf_body) {
+    std::vector<std::string> paths;
+    size_t pos = 0;
+    while (pos < vdf_body.size()) {
+        size_t kq = vdf_body.find("\"path\"", pos);
+        if (kq == std::string_view::npos) break;
+        pos = kq + 6;
+        while (pos < vdf_body.size() && (vdf_body[pos] == ' ' || vdf_body[pos] == '\t')) ++pos;
+        if (pos >= vdf_body.size() || vdf_body[pos] != '"') continue;
+        ++pos;
+        std::string raw;
+        while (pos < vdf_body.size() && vdf_body[pos] != '"') {
+            if (vdf_body[pos] == '\\' && pos + 1 < vdf_body.size() && vdf_body[pos + 1] == '\\') {
+                raw.push_back('\\');
+                pos += 2;
+            } else {
+                raw.push_back(vdf_body[pos]);
+                ++pos;
+            }
+        }
+        if (!raw.empty() && std::find(paths.begin(), paths.end(), raw) == paths.end()) {
+            paths.push_back(std::move(raw));
+        }
+    }
+    return paths;
+}
+
+struct EpicManifestInfo {
+    std::string display_name;
+    std::string install_location;
+    std::string launch_executable;
+};
+
+inline EpicManifestInfo parse_epic_manifest_info(std::string_view json_body) {
+    EpicManifestInfo out;
+    out.display_name      = extract_json_string(json_body, "DisplayName");
+    out.install_location  = extract_json_string(json_body, "InstallLocation");
+    out.launch_executable = extract_json_string(json_body, "LaunchExecutable");
+    auto unescape_bs = [](std::string& s) {
+        std::string r;
+        r.reserve(s.size());
+        for (size_t i = 0; i < s.size(); ++i) {
+            if (s[i] == '\\' && i + 1 < s.size() && s[i + 1] == '\\') {
+                r.push_back('\\');
+                ++i;
+            } else {
+                r.push_back(s[i]);
+            }
+        }
+        s = std::move(r);
+    };
+    unescape_bs(out.install_location);
+    unescape_bs(out.launch_executable);
+    return out;
+}
+
+inline bool has_high_perf_gpu_pref(std::wstring_view val) {
+    return contains_ci_wide(val, L"GpuPreference=2");
+}
+
+inline std::wstring build_user_gpu_pref_value(std::wstring_view existing_val, bool enable_high_perf) {
+    std::vector<std::wstring> tokens;
+    size_t start = 0;
+    while (start < existing_val.size()) {
+        size_t semi = existing_val.find(L';', start);
+        std::wstring_view part = (semi == std::wstring_view::npos)
+            ? existing_val.substr(start)
+            : existing_val.substr(start, semi - start);
+        while (!part.empty() && (part.front() == L' ' || part.front() == L'\t')) part.remove_prefix(1);
+        while (!part.empty() && (part.back() == L' ' || part.back() == L'\t')) part.remove_suffix(1);
+        if (!part.empty() && !contains_ci_wide(part, L"GpuPreference=")) {
+            tokens.emplace_back(part);
+        }
+        if (semi == std::wstring_view::npos) break;
+        start = semi + 1;
+    }
+    if (enable_high_perf) {
+        tokens.push_back(L"GpuPreference=2");
+    }
+    std::wstring out;
+    for (const auto& t : tokens) {
+        out += t;
+        out += L';';
+    }
+    return out;
+}
+
+inline int compute_drive_free_pct(unsigned long long free_bytes, unsigned long long total_bytes) {
+    if (total_bytes == 0) return 100;
+    unsigned long long pct = (free_bytes * 100ULL) / total_bytes;
+    return static_cast<int>(std::min(pct, 100ULL));
+}
+
+inline bool is_game_drive_low_space(unsigned long long free_bytes, unsigned long long total_bytes) {
+    if (total_bytes == 0) return false;
+    return compute_drive_free_pct(free_bytes, total_bytes) < 15;
+}
+
+inline std::wstring anti_cheat_conflict_warning(std::wstring_view tweak_id,
+                                                bool has_vanguard, bool has_faceit, bool has_eac) {
+    if (!has_vanguard && !has_faceit && !has_eac) return {};
+    if (iequals_wide(tweak_id, L"vbs_hvci_off")) {
+        if (has_vanguard && has_faceit) return L"Detected Riot Vanguard & FACEIT: disabling HVCI/VBS may block launching on Windows 11.";
+        if (has_vanguard) return L"Detected Riot Vanguard: disabling HVCI/VBS may trigger VAN9005 / block VALORANT on Windows 11.";
+        if (has_faceit)   return L"Detected FACEIT Anti-Cheat: disabling HVCI/VBS may block FACEIT AC on Windows 11.";
+    }
+    if (iequals_wide(tweak_id, L"bcd_dynamic_tick") && (has_vanguard || has_faceit)) {
+        return L"Detected kernel anti-cheat: modifying BCD clock/dynamic tick can cause anti-cheat or frametime issues on some systems.";
+    }
+    if (iequals_wide(tweak_id, L"cpu_mitigations_off") && (has_vanguard || has_faceit || has_eac)) {
+        return L"Detected kernel anti-cheat: disabling CPU mitigations lowers kernel security; keep off unless benchmarking.";
+    }
+    return {};
 }
 
 } // namespace maxopt::logic

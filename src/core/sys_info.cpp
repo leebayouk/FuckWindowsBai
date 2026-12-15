@@ -3,7 +3,14 @@
 #include "core/win_raii.hpp"
 
 #include <powrprof.h>
+#include <shlobj.h>
 #include <winioctl.h>
+#include <algorithm>
+#include <cwctype>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
 #include <vector>
 
 namespace maxopt {
@@ -34,7 +41,6 @@ void detect_gpus(SystemSummary& out) {
     std::wstring discrete_name;
     std::wstring fallback_name;
 
-    // 1. Live present PCI display devices (avoids ghost entries from swapped GPUs)
     UniqueDevInfo dev_info(SetupDiGetClassDevsW(&kClassDisplay, L"PCI", nullptr, DIGCF_PRESENT));
     if (dev_info) {
         SP_DEVINFO_DATA data{};
@@ -60,7 +66,6 @@ void detect_gpus(SystemSummary& out) {
         }
     }
 
-    // 2. Fallback to Display Class registry if SetupAPI returned nothing (e.g., virtual display)
     if (!out.has_nvidia_gpu && !out.has_amd_gpu && fallback_name.empty()) {
         constexpr wchar_t kDispRoot[] =
             L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
@@ -92,6 +97,7 @@ void detect_gpus(SystemSummary& out) {
     out.gpu_name = !discrete_name.empty() ? discrete_name
                  : (!fallback_name.empty() ? fallback_name : L"Unknown GPU");
 }
+
 using FnNtQueryTimerResolution = LONG(NTAPI*)(PULONG, PULONG, PULONG);
 
 void query_timer_resolution(unsigned long& cur_100ns, unsigned long& min_100ns) {
@@ -108,8 +114,11 @@ void query_timer_resolution(unsigned long& cur_100ns, unsigned long& min_100ns) 
     }
 }
 
-bool detect_system_drive_is_ssd() {
-    UniqueHandle h(CreateFileW(L"\\\\.\\PhysicalDrive0", 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
+bool detect_volume_is_ssd(wchar_t drive_letter) {
+    std::wstring vol = L"\\\\.\\";
+    vol.push_back(static_cast<wchar_t>(std::towupper(drive_letter)));
+    vol.push_back(L':');
+    UniqueHandle h(CreateFileW(vol.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                nullptr, OPEN_EXISTING, 0, nullptr));
     if (!h) return true;
     STORAGE_PROPERTY_QUERY q{};
@@ -122,6 +131,16 @@ bool detect_system_drive_is_ssd() {
         return desc.IncursSeekPenalty == FALSE;
     }
     return true;
+}
+
+bool service_key_exists(const wchar_t* svc_name) {
+    std::wstring path = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + svc_name;
+    HKEY raw = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_QUERY_VALUE, &raw) == ERROR_SUCCESS) {
+        RegCloseKey(raw);
+        return true;
+    }
+    return false;
 }
 
 std::wstring query_active_power_plan_name() {
@@ -144,6 +163,165 @@ std::wstring query_active_power_plan_name() {
 }
 } // namespace
 
+std::wstring AntiCheatStatus::summary_line() const {
+    if (!any()) return L"None detected";
+    std::wstring out;
+    auto add = [&](const wchar_t* s) {
+        if (!out.empty()) out += L", ";
+        out += s;
+    };
+    if (has_vanguard) add(L"Riot Vanguard");
+    if (has_faceit)   add(L"FACEIT AC");
+    if (has_eac)      add(L"Easy Anti-Cheat");
+    return out;
+}
+
+MonitorRefreshInfo detect_primary_monitor_refresh() {
+    MonitorRefreshInfo info;
+    DISPLAY_DEVICEW dd{};
+    dd.cb = sizeof(dd);
+    std::wstring primary_dev;
+    for (DWORD i = 0; EnumDisplayDevicesW(nullptr, i, &dd, 0); ++i) {
+        if ((dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) != 0) {
+            primary_dev = dd.DeviceName;
+            break;
+        }
+    }
+    const wchar_t* dev_ptr = primary_dev.empty() ? nullptr : primary_dev.c_str();
+    info.device_name = primary_dev;
+
+    DEVMODEW cur{};
+    cur.dmSize = sizeof(cur);
+    if (!EnumDisplaySettingsW(dev_ptr, ENUM_CURRENT_SETTINGS, &cur)) {
+        return info;
+    }
+    info.width = cur.dmPelsWidth;
+    info.height = cur.dmPelsHeight;
+    info.current_hz = cur.dmDisplayFrequency;
+    info.max_hz = cur.dmDisplayFrequency;
+
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    for (DWORD m = 0; EnumDisplaySettingsW(dev_ptr, m, &mode); ++m) {
+        if (mode.dmPelsWidth == cur.dmPelsWidth &&
+            mode.dmPelsHeight == cur.dmPelsHeight &&
+            mode.dmBitsPerPel == cur.dmBitsPerPel &&
+            mode.dmDisplayFrequency > info.max_hz &&
+            mode.dmDisplayFrequency <= 540) {
+            info.max_hz = mode.dmDisplayFrequency;
+        }
+    }
+    return info;
+}
+
+bool apply_primary_monitor_max_refresh(std::wstring& msg_out) {
+    auto info = detect_primary_monitor_refresh();
+    if (info.current_hz == 0 || info.max_hz <= info.current_hz) {
+        msg_out = L"Primary monitor is already running at its maximum refresh rate (" +
+                  std::to_wstring(info.current_hz) + L" Hz)";
+        return true;
+    }
+    const wchar_t* dev_ptr = info.device_name.empty() ? nullptr : info.device_name.c_str();
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    if (!EnumDisplaySettingsW(dev_ptr, ENUM_CURRENT_SETTINGS, &dm)) {
+        msg_out = L"Could not read current display mode";
+        return false;
+    }
+    dm.dmDisplayFrequency = info.max_hz;
+    dm.dmFields = DM_DISPLAYFREQUENCY;
+
+    LONG test_rc = ChangeDisplaySettingsExW(dev_ptr, &dm, nullptr, CDS_TEST, nullptr);
+    if (test_rc != DISP_CHANGE_SUCCESSFUL) {
+        msg_out = L"Display driver rejected " + std::to_wstring(info.max_hz) + L" Hz mode test";
+        return false;
+    }
+    LONG rc = ChangeDisplaySettingsExW(dev_ptr, &dm, nullptr, CDS_UPDATEREGISTRY, nullptr);
+    if (rc != DISP_CHANGE_SUCCESSFUL) {
+        msg_out = L"Failed to apply " + std::to_wstring(info.max_hz) + L" Hz refresh rate";
+        return false;
+    }
+    msg_out = L"Switched primary display from " + std::to_wstring(info.current_hz) +
+              L" Hz to " + std::to_wstring(info.max_hz) + L" Hz (" +
+              std::to_wstring(info.width) + L"x" + std::to_wstring(info.height) + L")";
+    return true;
+}
+
+AntiCheatStatus detect_installed_anti_cheats() {
+    AntiCheatStatus ac;
+    ac.has_vanguard = service_key_exists(L"vgk") || service_key_exists(L"vgc");
+    ac.has_faceit   = service_key_exists(L"FACEIT") || service_key_exists(L"FACEITService");
+    ac.has_eac      = service_key_exists(L"EasyAntiCheat") || service_key_exists(L"EasyAntiCheat_EOS");
+    return ac;
+}
+
+std::vector<GameDriveHealth> scan_game_drives() {
+    std::set<wchar_t> letters;
+    wchar_t sys_dir[MAX_PATH]{};
+    if (GetWindowsDirectoryW(sys_dir, MAX_PATH) >= 2) {
+        letters.insert(static_cast<wchar_t>(std::towupper(sys_dir[0])));
+    }
+
+    auto steam_path = reg::read_string(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath");
+    if (!steam_path) steam_path = reg::read_string(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath");
+    if (steam_path && !steam_path->empty()) {
+        letters.insert(static_cast<wchar_t>(std::towupper((*steam_path)[0])));
+        std::filesystem::path vdf = std::filesystem::path(*steam_path) / L"steamapps" / L"libraryfolders.vdf";
+        std::ifstream in(vdf, std::ios::binary);
+        if (in) {
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            for (const auto& p : logic::parse_steam_library_paths_vdf(ss.str())) {
+                if (p.size() >= 2 && p[1] == ':') {
+                    letters.insert(static_cast<wchar_t>(std::towupper(static_cast<unsigned char>(p[0]))));
+                }
+            }
+        }
+    }
+
+    wchar_t* prog_data = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        std::filesystem::path pd(prog_data);
+        CoTaskMemFree(prog_data);
+        std::error_code ec;
+        std::filesystem::path epic_dir = pd / L"Epic" / L"EpicGamesLauncher" / L"Data" / L"Manifests";
+        if (std::filesystem::exists(epic_dir, ec)) {
+            for (auto& ent : std::filesystem::directory_iterator(epic_dir, ec)) {
+                if (ent.path().extension() != L".item") continue;
+                std::ifstream in(ent.path(), std::ios::binary);
+                if (!in) continue;
+                std::ostringstream ss;
+                ss << in.rdbuf();
+                auto info = logic::parse_epic_manifest_info(ss.str());
+                if (info.install_location.size() >= 2 && info.install_location[1] == ':') {
+                    letters.insert(static_cast<wchar_t>(std::towupper(static_cast<unsigned char>(info.install_location[0]))));
+                }
+            }
+        }
+    }
+
+    std::vector<GameDriveHealth> out;
+    for (wchar_t ch : letters) {
+        if (ch < L'A' || ch > L'Z') continue;
+        std::wstring root;
+        root.push_back(ch);
+        root += L":\\";
+        if (GetDriveTypeW(root.c_str()) != DRIVE_FIXED) continue;
+
+        ULARGE_INTEGER avail{}, total{}, free_b{};
+        if (!GetDiskFreeSpaceExW(root.c_str(), &avail, &total, &free_b) || total.QuadPart == 0) continue;
+
+        GameDriveHealth dh;
+        dh.drive_root = root;
+        dh.free_gb  = avail.QuadPart / (1024ULL * 1024ULL * 1024ULL);
+        dh.total_gb = total.QuadPart / (1024ULL * 1024ULL * 1024ULL);
+        dh.free_pct = logic::compute_drive_free_pct(avail.QuadPart, total.QuadPart);
+        dh.is_ssd   = detect_volume_is_ssd(ch);
+        out.push_back(std::move(dh));
+    }
+    return out;
+}
+
 std::wstring SystemSummary::one_line() const {
     return cpu_name + L"  |  " + gpu_name + L"  |  RAM " +
            std::to_wstring(ram_used_mb) + L"/" + std::to_wstring(ram_total_mb) + L" MB (" +
@@ -151,10 +329,14 @@ std::wstring SystemSummary::one_line() const {
 }
 
 std::wstring SystemSummary::health_line(int proc_count) const {
+    std::wstring hz = (monitor.current_hz > 0)
+        ? (L"  |  Display: " + std::to_wstring(monitor.current_hz) + L" Hz")
+        : L"";
     return L"Timer: " + logic::format_timer_ms(timer_cur_100ns) +
            L"  |  Free RAM: " + std::to_wstring(ram_avail_mb) + L" MB" +
            L"  |  Power: " + (power_plan_name.empty() ? L"Unknown" : power_plan_name) +
-           L"  |  Processes: " + std::to_wstring(proc_count);
+           hz +
+           L"  |  Procs: " + std::to_wstring(proc_count);
 }
 
 std::wstring SystemSummary::hardware_profile_tag() const {
@@ -190,9 +372,14 @@ SystemSummary query_system_summary() {
         out.has_battery = (sps.BatteryFlag != 128 && sps.BatteryFlag != 255);
         out.on_battery = (out.has_battery && sps.ACLineStatus == 0);
     }
-    out.has_ssd = detect_system_drive_is_ssd();
+    wchar_t sys_dir[MAX_PATH]{};
+    wchar_t sys_letter = (GetWindowsDirectoryW(sys_dir, MAX_PATH) >= 1) ? sys_dir[0] : L'C';
+    out.has_ssd = detect_volume_is_ssd(sys_letter);
     query_timer_resolution(out.timer_cur_100ns, out.timer_min_100ns);
     out.power_plan_name = query_active_power_plan_name();
+    out.monitor = detect_primary_monitor_refresh();
+    out.anti_cheat = detect_installed_anti_cheats();
+    out.game_drives = scan_game_drives();
 
     constexpr wchar_t kCv[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
     auto disp = reg::read_string(HKEY_LOCAL_MACHINE, kCv, L"DisplayVersion").value_or(L"");

@@ -119,9 +119,6 @@ bool MainWindow::init_d2d() {
     if (!mk_font(body_family,    12.3f, DWRITE_FONT_WEIGHT_NORMAL,    font_small_)) return false;
     if (!mk_font(display_family, 11.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_badge_)) return false;
     if (!mk_font(display_family, 11.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_section_)) return false;
-    if (!mk_font(display_family, 18.0f, DWRITE_FONT_WEIGHT_BOLD,      font_brand_)) return false;
-    if (!mk_font(display_family, 10.2f, DWRITE_FONT_WEIGHT_BOLD,      font_brand_sub_)) return false;
-    if (!mk_font(display_family, 8.8f,  DWRITE_FONT_WEIGHT_SEMI_BOLD, font_brand_micro_)) return false;
     if (!mk_font(display_family, 10.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_group_)) return false;
     if (!mk_font(display_family, 28.5f, DWRITE_FONT_WEIGHT_BOLD,      font_hero_)) return false;
     if (!mk_font(body_family,    14.0f, DWRITE_FONT_WEIGHT_NORMAL,    font_subtitle_)) return false;
@@ -142,12 +139,6 @@ bool MainWindow::init_d2d() {
     font_badge_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
     font_badge_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_section_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    font_brand_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-    font_brand_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    font_brand_sub_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-    font_brand_sub_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    font_brand_micro_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-    font_brand_micro_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_group_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     return true;
 }
@@ -755,6 +746,8 @@ void MainWindow::switch_main_nav(int nav_idx) {
             run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
         } else if (tools_sub_ == 4 && engine_.snapshot_top_processes().empty() && !busy_.load()) {
             run_async(L"Scanning top background processes...", [this] { engine_.scan_top_processes(); }, false, -1);
+        } else if (tools_sub_ == 5 && engine_.snapshot_games().empty() && !busy_.load()) {
+            run_async(L"Scanning Steam, Epic & Riot games...", [this] { engine_.scan_installed_games(); }, false, -1);
         }
     }
 }
@@ -768,7 +761,7 @@ void MainWindow::switch_sub_tab(int sub_idx) {
         perf_sub_ = sub_idx;
     } else if (selected_nav_ == kNavDebloat && sub_idx >= 0 && sub_idx < 4) {
         debloat_sub_ = sub_idx;
-    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 5) {
+    } else if (selected_nav_ == kNavTools && sub_idx >= 0 && sub_idx < 6) {
         ping_host_focused_ = false;
         repair_search_focused_ = false;
         tools_sub_ = sub_idx;
@@ -778,6 +771,8 @@ void MainWindow::switch_sub_tab(int sub_idx) {
             run_async(L"Scanning scheduled tasks...", [this] { engine_.scan_tasks(); });
         } else if (tools_sub_ == 4 && engine_.snapshot_top_processes().empty() && !busy_.load()) {
             run_async(L"Scanning top background processes...", [this] { engine_.scan_top_processes(); }, false, -1);
+        } else if (tools_sub_ == 5 && engine_.snapshot_games().empty() && !busy_.load()) {
+            run_async(L"Scanning Steam, Epic & Riot games...", [this] { engine_.scan_installed_games(); }, false, -1);
         }
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -868,6 +863,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SIZE:
             if (LOWORD(lp) > 0 && HIWORD(lp) > 0) {
                 resize_swapchain(LOWORD(lp), HIWORD(lp));
+                sub_underline_l_ = -1.0f;
+                sub_underline_r_ = -1.0f;
             }
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
@@ -1227,6 +1224,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 34) { reboot_banner_visible_.store(false); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 33) { restart_pc_now(); return 0; }
                 if (h.kind == 45) { toast_text_.clear(); request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 77) { engine_.clear_opt_comparison(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 1)  { switch_main_nav(h.param); return 0; }
                 if (h.kind == 48) { switch_main_nav(kNavProfiles); return 0; }
                 if (h.kind == 39) { switch_sub_tab(h.param); return 0; }
@@ -1268,7 +1266,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     save_ui_settings();
                     spawn_click_pulse(h.rect, advanced_mode_ ? theme::kAmber : theme::kGreen);
                     show_toast(advanced_mode_
-                                   ? L"Advanced Mode: full sidebar & all 68 modules unlocked"
+                                   ? L"Advanced Mode: full sidebar & all 69 modules unlocked"
                                    : L"Simple Mode: clean 1-click dashboard active",
                                advanced_mode_ ? 2 : 1);
                     request_anim_frame();
@@ -1470,6 +1468,39 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                               [this, next_state] {
                                   engine_.set_auto_reapply_logon(next_state);
                               });
+                } else if (h.kind == 76) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
+                    run_async(L"Switching monitor to max refresh rate...", [this] {
+                        engine_.apply_max_refresh_rate();
+                    });
+                } else if (h.kind == 78) {
+                    bool next_state = !engine_.weekly_cleanup_enabled();
+                    run_async(next_state ? L"Enabling weekly cache cleanup task..." : L"Removing weekly cache cleanup task...",
+                              [this, next_state] {
+                                  engine_.set_weekly_cleanup(next_state);
+                              });
+                } else if (h.kind == 79) {
+                    run_async(L"Scanning Steam, Epic & Riot games...", [this] {
+                        engine_.scan_installed_games();
+                    });
+                } else if (h.kind == 80) {
+                    int idx = h.param;
+                    auto gs = engine_.snapshot_games();
+                    if (idx >= 0 && static_cast<size_t>(idx) < gs.size()) {
+                        bool next_en = !gs[static_cast<size_t>(idx)].high_perf_gpu;
+                        run_async(L"Updating Windows GPU preference...", [this, idx, next_en] {
+                            engine_.toggle_game_high_perf_gpu(static_cast<size_t>(idx), next_en);
+                        });
+                    }
+                } else if (h.kind == 81) {
+                    int idx = h.param;
+                    auto gs = engine_.snapshot_games();
+                    if (idx >= 0 && static_cast<size_t>(idx) < gs.size()) {
+                        bool next_en = !gs[static_cast<size_t>(idx)].high_cpu_prio;
+                        run_async(L"Updating IFEO CPU priority...", [this, idx, next_en] {
+                            engine_.toggle_game_high_cpu_prio(static_cast<size_t>(idx), next_en);
+                        });
+                    }
                 }
                 return 0;
             }

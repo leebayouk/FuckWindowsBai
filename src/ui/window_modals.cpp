@@ -32,7 +32,6 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         modal_rect_ = m;
         fill_rrect(m, 12.0f, theme::kCard);
         draw_rrect(m, 12.0f, tv.is_optional ? theme::kAmber : theme::kBorderStrong);
-        draw_hud_brackets(m, 12.0f, tv.is_optional ? theme::kAmber : theme::kGreen, 1.5f);
 
         draw_text(tv.name, font_title_.ptr, {m.left + 22, m.top + 12, m.right - 64, m.top + 44}, theme::kText);
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
@@ -163,7 +162,6 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
             D2D1_RECT_F dr = pressed ? D2D1::RectF(r.left, r.top + 1.0f, r.right, r.bottom + 1.0f) : r;
             fill_rrect(dr, 7.0f, pressed ? theme::kBtnPressed : lerp_color(bg, theme::kCardHover, ht));
             draw_rrect(dr, 7.0f, lerp_color(theme::kBorder, theme::kBorderStrong, ht));
-            if (ht > 0.2f) draw_hud_brackets(dr, 4.5f, D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, ht * 0.8f), 1.25f);
             draw_text(lbl, font_badge_.ptr, dr, fg);
             hits_.push_back({r, kind, 0});
         };
@@ -178,7 +176,6 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         modal_rect_ = m;
         fill_rrect(m, 12.0f, theme::kCard);
         draw_rrect(m, 12.0f, theme::kAmber);
-        draw_hud_brackets(m, 12.0f, theme::kAmber, 1.5f);
 
         draw_text(L"Advanced Feature - Create Restore Point?", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 46}, theme::kAmber);
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
@@ -188,7 +185,17 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         hits_.push_back({close_r, 12, 0});
 
         draw_text(tv.name, font_title_.ptr, {m.left + 22, m.top + 52, m.right - 22, m.top + 80}, theme::kText);
-        draw_text(tv.safety_note, font_body_.ptr, {m.left + 22, m.top + 86, m.right - 22, m.bottom - 68}, theme::kMuted);
+        auto ac = engine_.system_summary().anti_cheat;
+        std::wstring ac_warn = logic::anti_cheat_conflict_warning(tv.id, ac.has_vanguard, ac.has_faceit, ac.has_eac);
+        if (!ac_warn.empty()) {
+            D2D1_RECT_F ac_rc{m.left + 22, m.top + 84, m.right - 22, m.top + 124};
+            fill_rrect(ac_rc, 8.0f, theme::kRedBg);
+            draw_rrect(ac_rc, 8.0f, theme::kRed);
+            draw_text(ac_warn, font_small_.ptr, {ac_rc.left + 10, ac_rc.top + 5, ac_rc.right - 10, ac_rc.bottom - 4}, theme::kRed);
+            draw_text(tv.safety_note, font_small_.ptr, {m.left + 22, m.top + 132, m.right - 22, m.bottom - 64}, theme::kMuted);
+        } else {
+            draw_text(tv.safety_note, font_body_.ptr, {m.left + 22, m.top + 86, m.right - 22, m.bottom - 68}, theme::kMuted);
+        }
 
         auto draw_mbtn = [&](D2D1_RECT_F r, const wchar_t* lbl, D2D1_COLOR_F bg, D2D1_COLOR_F fg, int kind) {
             bool hot = pt_in_rect(mouse_dip_, r);
@@ -201,7 +208,6 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
             D2D1_RECT_F dr = pressed ? D2D1::RectF(r.left, r.top + 1.0f, r.right, r.bottom + 1.0f) : r;
             fill_rrect(dr, 7.0f, pressed ? theme::kBtnPressed : lerp_color(bg, theme::kCardHover, ht));
             draw_rrect(dr, 7.0f, lerp_color(theme::kBorder, theme::kBorderStrong, ht));
-            if (ht > 0.2f) draw_hud_brackets(dr, 4.5f, D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, ht * 0.8f), 1.25f);
             draw_text(lbl, font_badge_.ptr, dr, fg);
             hits_.push_back({r, kind, 0});
         };
@@ -215,7 +221,6 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         modal_rect_ = m;
         fill_rrect(m, 12.0f, theme::kCard);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
-        draw_hud_brackets(m, 12.0f, theme::kGreen, 1.5f);
 
         draw_text(L"Persistent Session Action Log", font_title_.ptr, {m.left + 20, m.top + 12, m.right - 64, m.top + 42}, theme::kText);
         draw_text(engine_.log_file_path(), font_small_.ptr, {m.left + 20, m.top + 42, m.right - 20, m.top + 60}, theme::kSubtleText);
@@ -241,7 +246,6 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         modal_rect_ = m;
         fill_rrect(m, 12.0f, theme::kCard);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
-        draw_hud_brackets(m, 12.0f, theme::kGreen, 1.5f);
 
         draw_text(L"What's New in FuckWindowsBai", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 42}, theme::kText);
         draw_text(L"Showing the 3 most recent releases", font_small_.ptr, {m.left + 22, m.top + 42, m.right - 64, m.top + 60}, theme::kMuted);
@@ -301,7 +305,6 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         modal_rect_ = m;
         fill_rrect(m, 12.0f, theme::kCard);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
-        draw_hud_brackets(m, 12.0f, theme::kGreen, 1.5f);
 
         draw_app_logo({m.left + 20, m.top + 16, m.left + 116, m.top + 112});
         draw_text(std::wstring(L"FuckWindowsBai v") + kAppVersion, font_title_.ptr, {m.left + 130, m.top + 34, m.right - 60, m.top + 66}, theme::kText);
@@ -316,7 +319,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         auto sys = engine_.system_summary();
         std::wstring about_txt =
             L"Built in native C++20 (Win32 + D3D11 DXGI Flip-Model Direct2D) by leebayouk.\n"
-            L"Zero background residency: 68 optimization modules, 31 one-click repairs, and headless --reapply-drifted recovery.\n\n"
+            L"Zero background residency: 69 optimization modules, 31 one-click repairs, and headless --reapply-drifted recovery.\n\n"
             L"Vanguard & EAC Safe Defaults: Apply Safe Preset protects TPM, Secure Boot, HVCI/VBS, "
             L"vgc/vgk, EventLog, BFE, Defender, Windows Update, and Microsoft Store.\n\n"
             L"Hardware: " + sys.hardware_profile_tag() + L" - " + sys.one_line() + L"\n"
@@ -357,7 +360,6 @@ void MainWindow::render_tooltip(D2D1_SIZE_F sz, bool modal_open) {
                        7.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.45f));
             fill_rrect(tip_rc, 8.0f, theme::hex(0x111722, 0.98f));
             draw_rrect(tip_rc, 8.0f, theme::kBorderStrong);
-            draw_hud_brackets(tip_rc, 5.5f, theme::kGreen, 1.25f);
             if (tip_layout) {
                 brush_->SetColor(theme::kText);
                 rt_->DrawTextLayout({tip_rc.left + 10.0f, tip_rc.top + 7.0f}, tip_layout.ptr, brush_.ptr);

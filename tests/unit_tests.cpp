@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.6.0");
-    CHECK(notes[2].version == L"v3.4.0");
+    CHECK(notes[0].version == L"v3.7.0");
+    CHECK(notes[2].version == L"v3.5.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -538,8 +538,47 @@ int main() {
     CHECK(is_newer_version(L"3.4.0", L"v3.5.0"));
     CHECK(is_newer_version(L"3.5.0", L"v3.6.0"));
 
+    // v3.7.0: Steam VDF, Epic manifest, GPU pref preservation, drive space, anti-cheat warnings, CLI & tooltips 76..81
+    {
+        std::string vdf = "\"libraryfolders\" { \"0\" { \"path\" \"C:\\\\Program Files (x86)\\\\Steam\" } \"1\" { \"path\" \"D:\\\\SteamLibrary\" } }";
+        auto paths = parse_steam_library_paths_vdf(vdf);
+        CHECK(paths.size() == 2);
+        CHECK(paths[0] == "C:\\Program Files (x86)\\Steam");
+        CHECK(paths[1] == "D:\\SteamLibrary");
+    }
+    {
+        std::string epic = R"({"DisplayName":"Rocket League","InstallLocation":"D:\\Epic\\RocketLeague","LaunchExecutable":"Binaries\\Win64\\RocketLeague.exe"})";
+        auto info = parse_epic_manifest_info(epic);
+        CHECK(info.display_name == "Rocket League");
+        CHECK(info.install_location == "D:\\Epic\\RocketLeague");
+        CHECK(info.launch_executable == "Binaries\\Win64\\RocketLeague.exe");
+    }
+    {
+        std::wstring pref = build_user_gpu_pref_value(L"AutoHDREnable=1;", true);
+        CHECK(has_high_perf_gpu_pref(pref));
+        CHECK(contains_ci_wide(pref, L"AutoHDREnable=1"));
+        std::wstring cleared = build_user_gpu_pref_value(pref, false);
+        CHECK(!has_high_perf_gpu_pref(cleared));
+        CHECK(contains_ci_wide(cleared, L"AutoHDREnable=1"));
+        CHECK(build_user_gpu_pref_value(L"GpuPreference=2;", false).empty());
+    }
+    CHECK(compute_drive_free_pct(10ULL, 100ULL) == 10);
+    CHECK(is_game_drive_low_space(14ULL, 100ULL));
+    CHECK(!is_game_drive_low_space(15ULL, 100ULL));
+    CHECK(!anti_cheat_conflict_warning(L"vbs_hvci_off", true, false, false).empty());
+    CHECK(!anti_cheat_conflict_warning(L"bcd_dynamic_tick", false, true, false).empty());
+    CHECK(anti_cheat_conflict_warning(L"power_plan", true, true, true).empty());
+    CHECK(anti_cheat_conflict_warning(L"vbs_hvci_off", false, false, false).empty());
+    CHECK(has_cli_flag(L"--balanced --clean", L"--balanced") && has_cli_flag(L"--balanced --clean", L"--clean"));
+    CHECK(has_cli_flag(L"--reapply", L"--reapply"));
+    CHECK(!tooltip_for_hit(39, 5, 2).empty());
+    CHECK(!tooltip_for_hit(76, 0, 4).empty() && !tooltip_for_hit(77, 0, 4).empty() &&
+          !tooltip_for_hit(78, 0, 5).empty() && !tooltip_for_hit(79, 0, 2).empty() &&
+          !tooltip_for_hit(80, 0, 2).empty() && !tooltip_for_hit(81, 0, 2).empty());
+    CHECK(is_newer_version(L"3.6.0", L"v3.7.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 321 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 344 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

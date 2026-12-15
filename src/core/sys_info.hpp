@@ -1,8 +1,38 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace maxopt {
+
+struct MonitorRefreshInfo {
+    std::wstring device_name;
+    unsigned int width = 0;
+    unsigned int height = 0;
+    unsigned int current_hz = 0;
+    unsigned int max_hz = 0;
+
+    bool needs_fix() const { return max_hz > current_hz && current_hz > 0; }
+};
+
+struct GameDriveHealth {
+    std::wstring drive_root;
+    unsigned long long free_gb = 0;
+    unsigned long long total_gb = 0;
+    int free_pct = 100;
+    bool is_ssd = true;
+
+    bool has_warning() const { return !is_ssd || free_pct < 15; }
+};
+
+struct AntiCheatStatus {
+    bool has_vanguard = false;
+    bool has_faceit = false;
+    bool has_eac = false;
+
+    bool any() const { return has_vanguard || has_faceit || has_eac; }
+    std::wstring summary_line() const;
+};
 
 struct SystemSummary {
     std::wstring cpu_name;
@@ -16,16 +46,18 @@ struct SystemSummary {
     bool has_nvidia_gpu = false;
     bool has_amd_gpu = false;
 
-    // Hardware-aware smart preset flags
     bool has_battery = false;
     bool on_battery = false;
     bool low_ram = false;
     bool has_ssd = true;
 
-    // Live latency & health metrics
     unsigned long timer_cur_100ns = 0;
     unsigned long timer_min_100ns = 0;
     std::wstring power_plan_name;
+
+    MonitorRefreshInfo monitor;
+    AntiCheatStatus anti_cheat;
+    std::vector<GameDriveHealth> game_drives;
 
     std::wstring one_line() const;
     std::wstring health_line(int proc_count) const;
@@ -34,5 +66,9 @@ struct SystemSummary {
 
 SystemSummary query_system_summary();
 void refresh_live_system_metrics(SystemSummary& summary);
+MonitorRefreshInfo detect_primary_monitor_refresh();
+bool apply_primary_monitor_max_refresh(std::wstring& msg_out);
+AntiCheatStatus detect_installed_anti_cheats();
+std::vector<GameDriveHealth> scan_game_drives();
 
 } // namespace maxopt

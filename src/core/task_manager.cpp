@@ -197,10 +197,10 @@ bool ScheduledTaskManager::set_enabled(size_t index, bool enable, std::wstring& 
 
 
 namespace {
-constexpr const wchar_t* kAutoReapplyTaskName = L"FuckWindowsBai_AutoReapply";
-} // namespace
+constexpr const wchar_t* kAutoReapplyTaskName   = L"FuckWindowsBai_AutoReapply";
+constexpr const wchar_t* kWeeklyCleanupTaskName = L"FuckWindowsBai_WeeklyCleanup";
 
-bool ScheduledTaskManager::is_auto_reapply_task_enabled() {
+bool is_fwb_task_enabled(const wchar_t* task_name) {
     ComPtr<ITaskService> svc;
     if (!connect_ts(svc)) return false;
 
@@ -209,21 +209,21 @@ bool ScheduledTaskManager::is_auto_reapply_task_enabled() {
     if (FAILED(svc->GetFolder(rg, root.put())) || !root) return false;
 
     ComPtr<IRegisteredTask> task;
-    BstrGuard tg(kAutoReapplyTaskName);
+    BstrGuard tg(task_name);
     if (FAILED(root->GetTask(tg, task.put())) || !task) return false;
 
     VARIANT_BOOL en = VARIANT_FALSE;
-    if (FAILED(task->get_Enabled(&en))) return false;
-    return en != VARIANT_FALSE;
+    return SUCCEEDED(task->get_Enabled(&en)) && (en != VARIANT_FALSE);
 }
 
-bool ScheduledTaskManager::set_auto_reapply_task(bool enable, const std::wstring& exe_path, std::wstring& msg_out) {
+bool set_fwb_scheduled_task(const wchar_t* task_name, bool enable, const std::wstring& exe_path,
+                            const wchar_t* cli_args, const wchar_t* description, bool weekly,
+                            const wchar_t* ok_on_msg, const wchar_t* ok_off_msg, std::wstring& msg_out) {
     ComPtr<ITaskService> svc;
     if (!connect_ts(svc)) {
         msg_out = L"Task Scheduler COM connect failed";
         return false;
     }
-
     ComPtr<ITaskFolder> root;
     BstrGuard rg(L"\\");
     if (FAILED(svc->GetFolder(rg, root.put())) || !root) {
@@ -231,14 +231,14 @@ bool ScheduledTaskManager::set_auto_reapply_task(bool enable, const std::wstring
         return false;
     }
 
-    BstrGuard tname(kAutoReapplyTaskName);
+    BstrGuard tname(task_name);
     if (!enable) {
         HRESULT hr = root->DeleteTask(tname, 0);
         if (SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)) {
-            msg_out = L"Auto-Reapply at Logon disabled (scheduled task removed)";
+            msg_out = ok_off_msg;
             return true;
         }
-        msg_out = L"Failed to remove Auto-Reapply scheduled task";
+        msg_out = L"Failed to remove scheduled task";
         return false;
     }
 
@@ -256,7 +256,7 @@ bool ScheduledTaskManager::set_auto_reapply_task(bool enable, const std::wstring
     ComPtr<IRegistrationInfo> reg_info;
     if (SUCCEEDED(def->get_RegistrationInfo(reg_info.put())) && reg_info) {
         reg_info->put_Author(BstrGuard(L"FuckWindowsBai"));
-        reg_info->put_Description(BstrGuard(L"One-shot logon check that silently re-applies FuckWindowsBai baseline tweaks if Windows Update reset them, then exits."));
+        reg_info->put_Description(BstrGuard(description));
     }
 
     ComPtr<IPrincipal> principal;
@@ -278,15 +278,30 @@ bool ScheduledTaskManager::set_auto_reapply_task(bool enable, const std::wstring
         msg_out = L"Failed to access task trigger collection";
         return false;
     }
-    ComPtr<ITrigger> base_trig;
-    if (FAILED(triggers->Create(TASK_TRIGGER_LOGON, base_trig.put())) || !base_trig) {
-        msg_out = L"Failed to create logon trigger";
-        return false;
-    }
-    ComPtr<ILogonTrigger> logon_trig;
-    if (SUCCEEDED(base_trig->QueryInterface(IID_ILogonTrigger, reinterpret_cast<void**>(logon_trig.put()))) && logon_trig) {
-        logon_trig->put_Delay(BstrGuard(L"PT30S"));
-        logon_trig->put_Enabled(VARIANT_TRUE);
+    if (weekly) {
+        ComPtr<ITrigger> base_trig;
+        if (FAILED(triggers->Create(TASK_TRIGGER_WEEKLY, base_trig.put())) || !base_trig) {
+            msg_out = L"Failed to create weekly trigger";
+            return false;
+        }
+        ComPtr<IWeeklyTrigger> wt;
+        if (SUCCEEDED(base_trig->QueryInterface(IID_IWeeklyTrigger, reinterpret_cast<void**>(wt.put()))) && wt) {
+            wt->put_StartBoundary(BstrGuard(L"2026-01-04T03:00:00"));
+            wt->put_WeeksInterval(1);
+            wt->put_DaysOfWeek(1);
+            wt->put_Enabled(VARIANT_TRUE);
+        }
+    } else {
+        ComPtr<ITrigger> base_trig;
+        if (FAILED(triggers->Create(TASK_TRIGGER_LOGON, base_trig.put())) || !base_trig) {
+            msg_out = L"Failed to create logon trigger";
+            return false;
+        }
+        ComPtr<ILogonTrigger> lt;
+        if (SUCCEEDED(base_trig->QueryInterface(IID_ILogonTrigger, reinterpret_cast<void**>(lt.put()))) && lt) {
+            lt->put_Delay(BstrGuard(L"PT30S"));
+            lt->put_Enabled(VARIANT_TRUE);
+        }
     }
 
     ComPtr<IActionCollection> actions;
@@ -305,7 +320,7 @@ bool ScheduledTaskManager::set_auto_reapply_task(bool enable, const std::wstring
         return false;
     }
     exec_act->put_Path(BstrGuard(exe_path.c_str()));
-    exec_act->put_Arguments(BstrGuard(L"--reapply-drifted"));
+    exec_act->put_Arguments(BstrGuard(cli_args));
 
     VARIANT empty{};
     VariantInit(&empty);
@@ -314,12 +329,41 @@ bool ScheduledTaskManager::set_auto_reapply_task(bool enable, const std::wstring
         tname, def.ptr, TASK_CREATE_OR_UPDATE, empty, empty,
         TASK_LOGON_INTERACTIVE_TOKEN, empty, registered.put());
     if (FAILED(hr)) {
-        msg_out = L"Failed to register Auto-Reapply logon task";
+        msg_out = L"Failed to register scheduled task";
         return false;
     }
 
-    msg_out = L"Auto-Reapply at Logon enabled (runs silently 30s after logon and exits)";
+    msg_out = ok_on_msg;
     return true;
+}
+} // namespace
+
+bool ScheduledTaskManager::is_auto_reapply_task_enabled() {
+    return is_fwb_task_enabled(kAutoReapplyTaskName);
+}
+
+bool ScheduledTaskManager::set_auto_reapply_task(bool enable, const std::wstring& exe_path, std::wstring& msg_out) {
+    return set_fwb_scheduled_task(
+        kAutoReapplyTaskName, enable, exe_path, L"--reapply-drifted",
+        L"One-shot logon check that silently re-applies FuckWindowsBai baseline tweaks if Windows Update reset them, then exits.",
+        false,
+        L"Auto-Reapply at Logon enabled (runs silently 30s after logon and exits)",
+        L"Auto-Reapply at Logon disabled (scheduled task removed)",
+        msg_out);
+}
+
+bool ScheduledTaskManager::is_weekly_cleanup_task_enabled() {
+    return is_fwb_task_enabled(kWeeklyCleanupTaskName);
+}
+
+bool ScheduledTaskManager::set_weekly_cleanup_task(bool enable, const std::wstring& exe_path, std::wstring& msg_out) {
+    return set_fwb_scheduled_task(
+        kWeeklyCleanupTaskName, enable, exe_path, L"--clean",
+        L"Weekly one-shot FuckWindowsBai task that clears stale GPU shader caches and crash dumps, then exits.",
+        true,
+        L"Weekly Cache Cleanup enabled (runs silently once a week via Task Scheduler)",
+        L"Weekly Cache Cleanup disabled (scheduled task removed)",
+        msg_out);
 }
 
 } // namespace maxopt

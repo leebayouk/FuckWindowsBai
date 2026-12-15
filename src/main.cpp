@@ -9,10 +9,14 @@
 #include <objbase.h>
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd_line, int) {
-    const bool silent_reapply = maxopt::logic::has_cli_flag(cmd_line ? cmd_line : L"", L"--reapply-drifted");
+    const std::wstring args = cmd_line ? cmd_line : L"";
+    const bool cli_reapply  = maxopt::logic::has_cli_flag(args, L"--reapply-drifted") ||
+                              maxopt::logic::has_cli_flag(args, L"--reapply");
+    const bool cli_balanced = maxopt::logic::has_cli_flag(args, L"--balanced");
+    const bool cli_clean    = maxopt::logic::has_cli_flag(args, L"--clean");
 
-    if (silent_reapply) {
-        maxopt::UniqueHandle mutex(CreateMutexW(nullptr, TRUE, L"Local\\FuckWindowsBai_SilentReapply"));
+    if (cli_reapply || cli_balanced || cli_clean) {
+        maxopt::UniqueHandle mutex(CreateMutexW(nullptr, TRUE, L"Local\\FuckWindowsBai_SilentCli"));
         if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
         if (!maxopt::is_process_elevated()) return 1;
 
@@ -23,8 +27,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd_line, int) {
         {
             maxopt::OptimizerEngine engine;
             engine.inspect_all();
-            if (engine.drifted_count() > 0) {
+            if (cli_reapply && engine.drifted_count() > 0) {
                 engine.reapply_drifted();
+            }
+            if (cli_balanced) {
+                engine.apply_balanced_preset();
+            }
+            if (cli_clean) {
+                engine.run_shader_cache_clean();
             }
         }
         CoUninitialize();

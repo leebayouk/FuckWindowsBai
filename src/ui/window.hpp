@@ -48,7 +48,9 @@ private:
         // 64=toggle_auto_reapply_logon, 65=toggle_auto_reapply_launch,
         // 66=toggle_advanced_mode, 67=apply_balanced_preset, 68=jump_repairs, 69=jump_monitor,
         // 70=repair_filter_chip, 71=repair_search_box, 72=repair_search_clear,
-        // 73=maximize_toggle, 74=safe_game_boost, 75=safe_lag_reduction
+        // 73=maximize_toggle, 74=safe_game_boost, 75=safe_lag_reduction,
+        // 76=fix_refresh_rate, 77=dismiss_opt_comp, 78=toggle_weekly_cleanup,
+        // 79=scan_games, 80=toggle_game_gpu, 81=toggle_game_cpu
         int param = 0;
     };
 
@@ -71,7 +73,6 @@ private:
     // Shared rendering helpers (window_render.cpp & window_modals.cpp)
     void fill_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col);
     void draw_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col);
-    void draw_hud_brackets(D2D1_RECT_F r, float len, D2D1_COLOR_F col, float stroke = 1.5f);
     void draw_animated_checkmark(D2D1_POINT_2F center, float size, float progress, D2D1_COLOR_F col, float stroke = 1.8f);
     void draw_nav_icon(int icon_id, D2D1_POINT_2F center, D2D1_COLOR_F col);
     void spawn_click_pulse(D2D1_RECT_F r, D2D1_COLOR_F col);
@@ -230,9 +231,6 @@ private:
     ComPtr<IDWriteTextFormat> font_small_;
     ComPtr<IDWriteTextFormat> font_badge_;
     ComPtr<IDWriteTextFormat> font_section_;
-    ComPtr<IDWriteTextFormat> font_brand_;
-    ComPtr<IDWriteTextFormat> font_brand_sub_;
-    ComPtr<IDWriteTextFormat> font_brand_micro_;
     ComPtr<IDWriteTextFormat> font_group_;
     ComPtr<IDWriteTextFormat> font_hero_;
     ComPtr<IDWriteTextFormat> font_subtitle_;
