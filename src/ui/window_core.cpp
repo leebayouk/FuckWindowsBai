@@ -11,6 +11,7 @@
 #include <wincodec.h>
 #include <windowsx.h>
 #include <algorithm>
+#include <initializer_list>
 #include <cmath>
 #include <cwctype>
 #include <filesystem>
@@ -24,6 +25,8 @@ MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {
     QueryPerformanceFrequency(&qpc_freq_);
     QueryPerformanceCounter(&last_qpc_);
     load_ui_settings();
+    mode_pill_spring_.value = advanced_mode_ ? 1.0f : 0.0f;
+    mode_pill_init_ = true;
 }
 
 MainWindow::~MainWindow() {
@@ -38,25 +41,43 @@ bool MainWindow::init_d2d() {
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
                                    reinterpret_cast<IUnknown**>(dw_factory_.put())))) return false;
 
-    auto mk_font = [&](float size, DWRITE_FONT_WEIGHT w, ComPtr<IDWriteTextFormat>& out) {
+    // Pick the cleanest modern geometric/UI sans-serif installed on Windows 10/11
+    ComPtr<IDWriteFontCollection> sys_fonts;
+    dw_factory_->GetSystemFontCollection(sys_fonts.put(), FALSE);
+    auto pick_font = [&](std::initializer_list<const wchar_t*> candidates) -> const wchar_t* {
+        if (sys_fonts) {
+            for (const wchar_t* name : candidates) {
+                UINT32 idx = 0;
+                BOOL exists = FALSE;
+                if (SUCCEEDED(sys_fonts->FindFamilyName(name, &idx, &exists)) && exists) {
+                    return name;
+                }
+            }
+        }
+        return L"Segoe UI";
+    };
+    const wchar_t* display_family = pick_font({L"Inter", L"Segoe UI Variable Display", L"Bahnschrift", L"Segoe UI"});
+    const wchar_t* body_family    = pick_font({L"Inter", L"Segoe UI Variable Text", L"Bahnschrift", L"Segoe UI"});
+
+    auto mk_font = [&](const wchar_t* family, float size, DWRITE_FONT_WEIGHT w, ComPtr<IDWriteTextFormat>& out) {
         return SUCCEEDED(dw_factory_->CreateTextFormat(
-            L"Segoe UI", nullptr, w, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+            family, nullptr, w, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
             size, L"en-us", out.put()));
     };
-    if (!mk_font(15.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_title_)) return false;
-    if (!mk_font(13.5f, DWRITE_FONT_WEIGHT_NORMAL, font_body_)) return false;
-    if (!mk_font(12.4f, DWRITE_FONT_WEIGHT_NORMAL, font_small_)) return false;
-    if (!mk_font(11.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_badge_)) return false;
-    if (!mk_font(11.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_section_)) return false;
-    if (!mk_font(18.0f, DWRITE_FONT_WEIGHT_BOLD, font_brand_)) return false;
-    if (!mk_font(10.2f, DWRITE_FONT_WEIGHT_BOLD, font_brand_sub_)) return false;
-    if (!mk_font(8.8f,  DWRITE_FONT_WEIGHT_SEMI_BOLD, font_brand_micro_)) return false;
-    if (!mk_font(10.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_group_)) return false;
-    if (!mk_font(28.0f, DWRITE_FONT_WEIGHT_BOLD, font_hero_)) return false;
-    if (!mk_font(14.0f, DWRITE_FONT_WEIGHT_NORMAL, font_subtitle_)) return false;
-    if (!mk_font(16.0f, DWRITE_FONT_WEIGHT_BOLD, font_cta_)) return false;
-    if (!mk_font(11.6f, DWRITE_FONT_WEIGHT_NORMAL, font_cta_sub_)) return false;
-    if (!mk_font(15.5f, DWRITE_FONT_WEIGHT_BOLD, font_brand_left_)) return false;
+    if (!mk_font(display_family, 15.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_title_)) return false;
+    if (!mk_font(body_family,    13.5f, DWRITE_FONT_WEIGHT_NORMAL,    font_body_)) return false;
+    if (!mk_font(body_family,    12.3f, DWRITE_FONT_WEIGHT_NORMAL,    font_small_)) return false;
+    if (!mk_font(display_family, 11.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_badge_)) return false;
+    if (!mk_font(display_family, 11.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_section_)) return false;
+    if (!mk_font(display_family, 18.0f, DWRITE_FONT_WEIGHT_BOLD,      font_brand_)) return false;
+    if (!mk_font(display_family, 10.2f, DWRITE_FONT_WEIGHT_BOLD,      font_brand_sub_)) return false;
+    if (!mk_font(display_family, 8.8f,  DWRITE_FONT_WEIGHT_SEMI_BOLD, font_brand_micro_)) return false;
+    if (!mk_font(display_family, 10.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_group_)) return false;
+    if (!mk_font(display_family, 28.5f, DWRITE_FONT_WEIGHT_BOLD,      font_hero_)) return false;
+    if (!mk_font(body_family,    14.0f, DWRITE_FONT_WEIGHT_NORMAL,    font_subtitle_)) return false;
+    if (!mk_font(display_family, 16.0f, DWRITE_FONT_WEIGHT_BOLD,      font_cta_)) return false;
+    if (!mk_font(body_family,    11.6f, DWRITE_FONT_WEIGHT_NORMAL,    font_cta_sub_)) return false;
+    if (!mk_font(display_family, 15.5f, DWRITE_FONT_WEIGHT_BOLD,      font_brand_left_)) return false;
 
     font_hero_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
     font_hero_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -394,29 +415,42 @@ void MainWindow::reset_scroll_immediate() {
 bool MainWindow::step_animations(float dt_sec) {
     bool active = false;
 
-    // Smooth view transition (145ms crisp upward glide when switching tabs/sub-tabs)
+    // Smooth view transition (220ms quintic staggered cascade when switching tabs/sub-tabs)
     if (view_transition_t_ < 1.0f) {
         float dt = std::clamp(dt_sec, 0.0f, 0.05f);
-        view_transition_t_ = std::min(1.0f, view_transition_t_ + dt / 0.145f);
+        view_transition_t_ = std::min(1.0f, view_transition_t_ + dt / 0.220f);
         if (view_transition_t_ < 1.0f) active = true;
     }
 
-    // Smooth main & modal scrolling
+    // Silky smooth main & modal scrolling inertia
     target_scroll_y_ = std::clamp(target_scroll_y_, 0.0f, std::max(0.0f, max_scroll_));
-    scroll_y_ = logic::exp_smooth(scroll_y_, target_scroll_y_, 18.0f, dt_sec, 0.2f);
-    if (std::fabs(scroll_y_ - target_scroll_y_) > 0.2f) active = true;
+    scroll_y_ = logic::exp_smooth(scroll_y_, target_scroll_y_, 14.5f, dt_sec, 0.1f);
+    if (std::fabs(scroll_y_ - target_scroll_y_) > 0.1f) active = true;
 
     modal_target_scroll_y_ = std::clamp(modal_target_scroll_y_, 0.0f, std::max(0.0f, modal_max_scroll_));
-    modal_scroll_y_ = logic::exp_smooth(modal_scroll_y_, modal_target_scroll_y_, 18.0f, dt_sec, 0.2f);
-    if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.2f) active = true;
+    modal_scroll_y_ = logic::exp_smooth(modal_scroll_y_, modal_target_scroll_y_, 14.5f, dt_sec, 0.1f);
+    if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.1f) active = true;
 
-    // Smooth active left-rail bar slide
-    float target_nav_y = kTitleH + 18.0f + static_cast<float>(nav_display_pos(selected_nav_, advanced_mode_)) * 44.0f + 8.0f;
-    if (nav_indicator_y_ < 0.0f) {
-        nav_indicator_y_ = target_nav_y;
+    // Spring-driven active left-rail pill glide (smooth slight settle)
+    float target_nav_y = kTitleH + 18.0f + static_cast<float>(nav_display_pos(selected_nav_, advanced_mode_)) * 44.0f;
+    if (nav_spring_.value < 0.0f) {
+        nav_spring_.value = target_nav_y;
+        nav_spring_.velocity = 0.0f;
     } else {
-        nav_indicator_y_ = logic::exp_smooth(nav_indicator_y_, target_nav_y, 24.0f, dt_sec, 0.2f);
-        if (std::fabs(nav_indicator_y_ - target_nav_y) > 0.2f) active = true;
+        if (logic::spring_step(nav_spring_, target_nav_y, 340.0f, 29.0f, dt_sec, 0.15f)) {
+            active = true;
+        }
+    }
+    nav_indicator_y_ = nav_spring_.value;
+
+    // Spring-driven Simple | Advanced segmented pill glide
+    float mode_target = advanced_mode_ ? 1.0f : 0.0f;
+    if (!mode_pill_init_) {
+        mode_pill_spring_.value = mode_target;
+        mode_pill_spring_.velocity = 0.0f;
+        mode_pill_init_ = true;
+    } else if (logic::spring_step(mode_pill_spring_, mode_target, 380.0f, 30.0f, dt_sec, 0.002f)) {
+        active = true;
     }
 
     // Smooth sub-tab underline slide
@@ -437,8 +471,8 @@ bool MainWindow::step_animations(float dt_sec) {
     // Smooth modal fade & scale-in
     bool any_modal_now = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
     if (any_modal_now) {
-        modal_anim_ = logic::exp_smooth(modal_anim_, 1.0f, 24.0f, dt_sec, 0.01f);
-        if (std::fabs(modal_anim_ - 1.0f) > 0.01f) active = true;
+        modal_anim_ = logic::exp_smooth(modal_anim_, 1.0f, 17.0f, dt_sec, 0.004f);
+        if (std::fabs(modal_anim_ - 1.0f) > 0.004f) active = true;
     } else {
         modal_anim_ = 0.0f;
     }
@@ -482,7 +516,7 @@ bool MainWindow::step_animations(float dt_sec) {
     bool batch_live = (now_ms >= batch_flash_start_ms_ && (now_ms - batch_flash_start_ms_) < 1300.0);
 
     for (auto it = click_pulses_.begin(); it != click_pulses_.end(); ) {
-        if (now_ms < it->start_ms || (now_ms - it->start_ms) >= 260.0) {
+        if (now_ms < it->start_ms || (now_ms - it->start_ms) >= 360.0) {
             it = click_pulses_.erase(it);
         } else {
             ++it;
@@ -496,8 +530,8 @@ bool MainWindow::step_animations(float dt_sec) {
     }
     for (auto it = hover_alphas_.begin(); it != hover_alphas_.end(); ) {
         float target = (it->first == hovered_hit_key_) ? 1.0f : 0.0f;
-        it->second = logic::exp_smooth(it->second, target, 20.0f, dt_sec, 0.01f);
-        if (std::fabs(it->second - target) > 0.01f) {
+        it->second = logic::exp_smooth(it->second, target, 16.0f, dt_sec, 0.005f);
+        if (std::fabs(it->second - target) > 0.005f) {
             active = true;
             ++it;
         } else if (target == 0.0f) {
@@ -512,8 +546,8 @@ bool MainWindow::step_animations(float dt_sec) {
     }
     for (auto it = card_hover_alphas_.begin(); it != card_hover_alphas_.end(); ) {
         float target = (it->first == hovered_card_idx_) ? 1.0f : 0.0f;
-        it->second = logic::exp_smooth(it->second, target, 18.0f, dt_sec, 0.01f);
-        if (std::fabs(it->second - target) > 0.01f) {
+        it->second = logic::exp_smooth(it->second, target, 15.0f, dt_sec, 0.005f);
+        if (std::fabs(it->second - target) > 0.005f) {
             active = true;
             ++it;
         } else if (target == 0.0f) {
@@ -1184,7 +1218,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     save_ui_settings();
                     spawn_click_pulse(h.rect, advanced_mode_ ? theme::kAmber : theme::kGreen);
                     show_toast(advanced_mode_
-                                   ? L"Advanced Mode: full sidebar & all 65 modules unlocked"
+                                   ? L"Advanced Mode: full sidebar & all 68 modules unlocked"
                                    : L"Simple Mode: clean 1-click dashboard active",
                                advanced_mode_ ? 2 : 1);
                     request_anim_frame();

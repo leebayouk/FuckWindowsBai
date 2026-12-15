@@ -84,4 +84,87 @@ public:
     TweakResult revert(SnapshotManager& snap) override;
 };
 
+
+class BackgroundAppsDisableTweak : public ITweak {
+public:
+    std::wstring id() const override { return L"bg_apps_off"; }
+    std::wstring name() const override { return L"Disable UWP Background Apps Globally"; }
+    std::wstring description() const override {
+        return L"Stops Microsoft Store/UWP apps from waking up in the background and causing frame-time hitches while gaming.";
+    }
+    std::wstring what_it_does() const override {
+        return L"Sets GlobalUserDisabled=1, BackgroundAppGlobalToggle=0, and AppPrivacy policy LetAppsRunInBackground=2 (Force Deny) so UWP apps only run while open.";
+    }
+    std::wstring on_enable_info() const override {
+        return L"Frees background RAM and stops Store/UWP apps from waking up mid-match. Win32 desktop apps like Discord, Steam, IDM, and games are unaffected.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Restores default Windows background app permissions from your snapshot.";
+    }
+    std::wstring safety_note() const override {
+        return L"100% Vanguard-Safe and Balanced-Safe. Only restricts UWP/Store background wakeups; Settings, Store downloads while open, and desktop apps keep working.";
+    }
+    Category category() const override { return Category::AppsDebloat; }
+    bool requires_reboot() const override { return false; }
+
+    TweakState inspect(std::wstring& detail_out) override;
+    TweakResult apply(SnapshotManager& snap) override;
+    TweakResult revert(SnapshotManager& snap) override;
+};
+
+class FastStartupDisableTweak : public ITweak {
+public:
+    std::wstring id() const override { return L"fast_startup_off"; }
+    std::wstring name() const override { return L"Disable Windows Fast Startup (Clean Kernel Boot)"; }
+    std::wstring description() const override {
+        return L"Disables hybrid shutdown (HiberbootEnabled=0) so every shutdown starts with a fresh kernel and clean GPU/NIC driver state.";
+    }
+    std::wstring what_it_does() const override {
+        return L"Sets HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power\\HiberbootEnabled = 0.";
+    }
+    std::wstring on_enable_info() const override {
+        return L"Prevents stale kernel sessions, driver uptime creep, and post-shutdown stutter in DX12 games. Normal Sleep mode is unaffected.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Re-enables Windows Fast Startup (HiberbootEnabled=1) or restores your snapshot value.";
+    }
+    std::wstring safety_note() const override {
+        return L"100% Vanguard-Safe and Balanced-Safe. Modern NVMe/SSD PCs boot cleanly in seconds and avoid hybrid-boot driver glitches.";
+    }
+    Category category() const override { return Category::MemoryStorage; }
+    bool requires_reboot() const override { return false; }
+
+    TweakState inspect(std::wstring& detail_out) override;
+    TweakResult apply(SnapshotManager& snap) override;
+    TweakResult revert(SnapshotManager& snap) override;
+};
+
+class VbsHvciDisableTweak : public ITweak {
+public:
+    std::wstring id() const override { return L"vbs_hvci_off"; }
+    std::wstring name() const override { return L"Disable Core Isolation (HVCI) & VBS Overhead"; }
+    std::wstring description() const override {
+        return L"Disables Memory Integrity (HVCI) and Virtualization-Based Security for 5-10% higher CPU/1% low FPS in heavy DX12 games (Optional).";
+    }
+    std::wstring what_it_does() const override {
+        return L"Sets DeviceGuard\\EnableVirtualizationBasedSecurity=0 and Scenarios\\HypervisorEnforcedCodeIntegrity\\Enabled=0.";
+    }
+    std::wstring on_enable_info() const override {
+        return L"Removes hypervisor memory-integrity overhead for noticeably smoother 1% lows in CPU-heavy single-player and DX12 games. Requires reboot.";
+    }
+    std::wstring on_disable_info() const override {
+        return L"Restores VBS and Memory Integrity (HVCI) to your snapshot values or Windows defaults. Requires reboot.";
+    }
+    std::wstring safety_note() const override {
+        return L"CAUTION (Optional): Reduces kernel-level security and may prevent Riot Vanguard or FACEIT Anti-Cheat from launching on Windows 11. Skipped by Safe/Balanced presets.";
+    }
+    Category category() const override { return Category::CpuKernel; }
+    bool requires_reboot() const override { return true; }
+    bool is_optional() const override { return true; }
+
+    TweakState inspect(std::wstring& detail_out) override;
+    TweakResult apply(SnapshotManager& snap) override;
+    TweakResult revert(SnapshotManager& snap) override;
+};
+
 } // namespace maxopt

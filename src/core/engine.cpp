@@ -86,6 +86,7 @@ OptimizerEngine::OptimizerEngine() {
     add_tweak(std::make_unique<GamePriorityIfeoTweak>());
     add_tweak(std::make_unique<CpuMitigationsTweak>());
     add_tweak(std::make_unique<CpuIdleDisableTweak>());
+    add_tweak(std::make_unique<VbsHvciDisableTweak>());
 
     // 2. GPU, Audio & Input (Vendor-filtered: NVIDIA-only or AMD-only based on live GPU)
     add_tweak(std::make_unique<MsiInterruptTweak>());
@@ -117,6 +118,7 @@ OptimizerEngine::OptimizerEngine() {
     add_tweak(std::make_unique<SvchostConsolidationTweak>());
     add_tweak(std::make_unique<StandbyPurgeTweak>());
     add_tweak(std::make_unique<StorageTrimHibernationTweak>());
+    add_tweak(std::make_unique<FastStartupDisableTweak>());
     add_tweak(std::make_unique<StorageIoLatencyTweak>());
     add_tweak(std::make_unique<TempCacheCleanupTweak>());
     add_tweak(std::make_unique<MemoryCompressionTweak>());
@@ -141,6 +143,7 @@ OptimizerEngine::OptimizerEngine() {
     ));
     add_tweak(std::make_unique<ShellDebloatTweak>());
     add_tweak(std::make_unique<WindowsRecallAiDisableTweak>());
+    add_tweak(std::make_unique<BackgroundAppsDisableTweak>());
     add_tweak(std::make_unique<EdgeOneDriveVisualTweak>());
     add_tweak(std::make_unique<VisualPerfPresetTweak>());
     add_tweak(std::make_unique<PrivacyAdsTweak>());

@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.4.0");
-    CHECK(notes[2].version == L"v3.2.0");
+    CHECK(notes[0].version == L"v3.5.0");
+    CHECK(notes[2].version == L"v3.3.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -517,8 +517,28 @@ int main() {
           !tooltip_for_hit(74, 0, 4).empty() && !tooltip_for_hit(75, 0, 4).empty());
     CHECK(is_newer_version(L"3.3.0", L"v3.4.0"));
 
+    // Spring physics, quintic/back easing, staggered entrance & v3.5.0 tweaks
+    CHECK(ease_out_quint(0.0f) == 0.0f && ease_out_quint(1.0f) == 1.0f);
+    CHECK(ease_out_quint(0.5f) > 0.9f);
+    CHECK(ease_out_back(0.0f) == 0.0f && std::fabs(ease_out_back(1.0f) - 1.0f) < 0.001f);
+    CHECK(ease_out_back(0.75f) > 1.0f);
+    {
+        SpringState sp{0.0f, 0.0f};
+        bool running = true;
+        for (int step = 0; step < 120 && running; ++step) {
+            running = spring_step(sp, 100.0f, 340.0f, 29.0f, 0.016f, 0.15f);
+        }
+        CHECK(!running && sp.value == 100.0f && sp.velocity == 0.0f);
+    }
+    CHECK(compute_staggered_entrance(0.0f, 0, 14.0f) == 14.0f);
+    CHECK(compute_staggered_entrance(1.0f, 3, 14.0f) == 0.0f);
+    CHECK(compute_staggered_entrance(0.25f, 3, 14.0f) > compute_staggered_entrance(0.25f, 0, 14.0f));
+    CHECK(!should_skip_tweak_for_balanced_preset(L"bg_apps_off"));
+    CHECK(!should_skip_tweak_for_balanced_preset(L"fast_startup_off"));
+    CHECK(is_newer_version(L"3.4.0", L"v3.5.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 309 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 320 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

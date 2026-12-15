@@ -715,7 +715,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 63: return L"Terminate this non-system background process immediately.";
         case 64: return L"Registers a one-shot Windows logon task (30s delay, Highest privileges) that silently re-applies drifted tweaks and exits immediately.";
         case 65: return L"Automatically re-applies any tweaks Windows reset whenever you open FuckWindowsBai.";
-        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 65 modules.";
+        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 68 modules.";
         case 67: return L"Balanced Gaming (Safest): Optimizes Windows while keeping Memory Compression, full IDM download speeds, and stock GPU/DX12 defaults.";
         case 68: return L"Jump straight to the 31-Fix Troubleshooter to repair Settings, anti-cheat, audio, network, or video playback.";
         case 69: return L"Jump straight to System Monitor for GPU shader cache cleaning, live ping/jitter tests, and background RAM inspection.";
@@ -1093,8 +1093,50 @@ inline float ease_out_cubic(float t) {
     return 1.0f - inv * inv * inv;
 }
 
-inline float compute_view_transition_offset(float t, float max_offset_px = 10.0f) {
-    return (1.0f - ease_out_cubic(t)) * std::max(0.0f, max_offset_px);
+inline float ease_out_quint(float t) {
+    float c = std::clamp(t, 0.0f, 1.0f);
+    float inv = 1.0f - c;
+    float inv2 = inv * inv;
+    return 1.0f - inv2 * inv2 * inv;
+}
+
+inline float ease_out_back(float t, float overshoot = 1.25f) {
+    float c = std::clamp(t, 0.0f, 1.0f);
+    float u = c - 1.0f;
+    return 1.0f + (overshoot + 1.0f) * u * u * u + overshoot * u * u;
+}
+
+struct SpringState {
+    float value = 0.0f;
+    float velocity = 0.0f;
+};
+
+// Semi-implicit critically/slightly underdamped spring integrator (frame-rate independent 60-240Hz)
+inline bool spring_step(SpringState& s, float target, float stiffness, float damping, float dt_sec, float eps = 0.002f) {
+    float dt = std::clamp(dt_sec, 0.0f, 0.033f);
+    if (dt <= 0.0f) return std::fabs(target - s.value) > eps || std::fabs(s.velocity) > eps;
+    float accel = (target - s.value) * stiffness - s.velocity * damping;
+    s.velocity += accel * dt;
+    s.value += s.velocity * dt;
+    if (std::fabs(target - s.value) <= eps && std::fabs(s.velocity) <= eps * 8.0f) {
+        s.value = target;
+        s.velocity = 0.0f;
+        return false;
+    }
+    return true;
+}
+
+inline float compute_view_transition_offset(float t, float max_offset_px = 12.0f) {
+    return (1.0f - ease_out_quint(t)) * std::max(0.0f, max_offset_px);
+}
+
+// Per-card staggered entrance offset (px) for silky cascading list/card reveals
+inline float compute_staggered_entrance(float view_t, int slot_index, float max_offset_px = 14.0f) {
+    int clamped_slot = std::clamp(slot_index, 0, 7);
+    float delay = static_cast<float>(clamped_slot) * 0.075f;
+    float span = std::max(0.25f, 1.0f - delay);
+    float local_t = std::clamp((view_t - delay) / span, 0.0f, 1.0f);
+    return (1.0f - ease_out_quint(local_t)) * std::max(0.0f, max_offset_px);
 }
 
 struct CompletionSweep {
@@ -1136,14 +1178,14 @@ struct ClickPulseState {
     float alpha = 0.0f;
 };
 
-inline ClickPulseState compute_click_pulse(double elapsed_ms, double duration_ms = 260.0) {
+inline ClickPulseState compute_click_pulse(double elapsed_ms, double duration_ms = 360.0) {
     ClickPulseState out;
     if (elapsed_ms < 0.0 || duration_ms <= 0.0 || elapsed_ms >= duration_ms) return out;
     out.active = true;
     float t = static_cast<float>(elapsed_ms / duration_ms);
-    float e = ease_out_cubic(t);
-    out.expand_px = e * 6.0f;
-    out.alpha = (1.0f - e) * 0.65f;
+    float e = ease_out_quint(t);
+    out.expand_px = e * 9.0f;
+    out.alpha = (1.0f - e) * 0.60f;
     return out;
 }
 

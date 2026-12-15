@@ -13,7 +13,7 @@ using namespace ui_detail;
 void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& items) {
     // Modals (Info, Advanced Restore Point Confirm, Log Viewer, What's New, About) with smooth fade + scale-in
     modal_rect_ = {};
-    const float ma = logic::ease_out_cubic(std::clamp(modal_anim_, 0.01f, 1.0f));
+    const float ma = logic::ease_out_quint(std::clamp(modal_anim_, 0.01f, 1.0f));
     const float mscale = logic::lerp_float(0.965f, 1.0f, ma);
     const D2D1_POINT_2F mcenter{sz.width * 0.5f, sz.height * 0.5f};
     auto begin_modal_frame = [&](float backdrop_alpha) {
@@ -316,7 +316,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         auto sys = engine_.system_summary();
         std::wstring about_txt =
             L"Built in native C++20 (Win32 + D3D11 DXGI Flip-Model Direct2D) by leebayouk.\n"
-            L"Zero background residency: 65 optimization modules, 31 one-click repairs, and headless --reapply-drifted recovery.\n\n"
+            L"Zero background residency: 68 optimization modules, 31 one-click repairs, and headless --reapply-drifted recovery.\n\n"
             L"Vanguard & EAC Safe Defaults: Apply Safe Preset protects TPM, Secure Boot, HVCI/VBS, "
             L"vgc/vgk, EventLog, BFE, Defender, Windows Update, and Microsoft Store.\n\n"
             L"Hardware: " + sys.hardware_profile_tag() + L" - " + sys.one_line() + L"\n"

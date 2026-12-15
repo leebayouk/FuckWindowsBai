@@ -167,6 +167,9 @@ private:
     LARGE_INTEGER last_qpc_{};
     bool anim_running_ = false;
     float nav_indicator_y_ = -1.0f;
+    logic::SpringState nav_spring_{-1.0f, 0.0f};
+    logic::SpringState mode_pill_spring_{0.0f, 0.0f};
+    bool mode_pill_init_ = false;
     float sub_underline_l_ = -1.0f;
     float sub_underline_r_ = -1.0f;
     float target_sub_l_ = -1.0f;

@@ -152,4 +152,121 @@ TweakResult TcpModernCongestionTweak::revert(SnapshotManager&) {
     return {true, false, L"Restored default Windows TCP congestion control & Auto-Tuning"};
 }
 
+
+// ===================== 4. BackgroundAppsDisableTweak =====================
+
+namespace {
+constexpr wchar_t kBgUserKey[]   = L"Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications";
+constexpr wchar_t kBgSearchKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Search";
+constexpr wchar_t kBgPolKey[]    = L"SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy";
+
+constexpr wchar_t kFastBootKey[] = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power";
+
+constexpr wchar_t kDevGuardKey[] = L"SYSTEM\\CurrentControlSet\\Control\\DeviceGuard";
+constexpr wchar_t kHvciKey[]     = L"SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity";
+} // namespace
+
+TweakState BackgroundAppsDisableTweak::inspect(std::wstring& detail_out) {
+    int hits = 0;
+    if (auto v = reg::read_dword(HKEY_CURRENT_USER,  kBgUserKey,   L"GlobalUserDisabled");        v && *v == 1) ++hits;
+    if (auto v = reg::read_dword(HKEY_CURRENT_USER,  kBgSearchKey, L"BackgroundAppGlobalToggle"); v && *v == 0) ++hits;
+    if (auto v = reg::read_dword(HKEY_LOCAL_MACHINE, kBgPolKey,    L"LetAppsRunInBackground");    v && *v == 2) ++hits;
+
+    detail_out = std::to_wstring(hits) + L"/3 UWP background app blocks active";
+    if (hits == 3) return TweakState::Applied;
+    if (hits > 0) return TweakState::Partial;
+    return TweakState::Default;
+}
+
+TweakResult BackgroundAppsDisableTweak::apply(SnapshotManager& snap) {
+    snap.record_reg_dword(HKEY_CURRENT_USER,  kBgUserKey,   L"GlobalUserDisabled");
+    snap.record_reg_dword(HKEY_CURRENT_USER,  kBgSearchKey, L"BackgroundAppGlobalToggle");
+    snap.record_reg_dword(HKEY_LOCAL_MACHINE, kBgPolKey,    L"LetAppsRunInBackground");
+
+    int ok = 0;
+    if (reg::write_dword(HKEY_CURRENT_USER,  kBgUserKey,   L"GlobalUserDisabled",        1) == ERROR_SUCCESS) ++ok;
+    if (reg::write_dword(HKEY_CURRENT_USER,  kBgSearchKey, L"BackgroundAppGlobalToggle", 0) == ERROR_SUCCESS) ++ok;
+    if (reg::write_dword(HKEY_LOCAL_MACHINE, kBgPolKey,    L"LetAppsRunInBackground",    2) == ERROR_SUCCESS) ++ok;
+
+    return {ok > 0, false, L"Disabled UWP/Store background apps globally (" + std::to_wstring(ok) + L"/3 keys set)"};
+}
+
+TweakResult BackgroundAppsDisableTweak::revert(SnapshotManager& snap) {
+    auto restore = [&](HKEY root, const wchar_t* sub, const wchar_t* val, bool del_if_missing, DWORD fallback) {
+        auto rec = snap.find_reg(root, sub, val);
+        if (rec && rec->existed) reg::write_dword(root, sub, val, rec->dword_val);
+        else if (del_if_missing) reg::delete_value(root, sub, val);
+        else reg::write_dword(root, sub, val, fallback);
+    };
+    restore(HKEY_CURRENT_USER,  kBgUserKey,   L"GlobalUserDisabled",        false, 0);
+    restore(HKEY_CURRENT_USER,  kBgSearchKey, L"BackgroundAppGlobalToggle", false, 1);
+    restore(HKEY_LOCAL_MACHINE, kBgPolKey,    L"LetAppsRunInBackground",    true,  0);
+    return {true, false, L"Restored default UWP background app permissions"};
+}
+
+// ===================== 5. FastStartupDisableTweak =====================
+
+TweakState FastStartupDisableTweak::inspect(std::wstring& detail_out) {
+    auto v = reg::read_dword(HKEY_LOCAL_MACHINE, kFastBootKey, L"HiberbootEnabled");
+    if (v && *v == 0) {
+        detail_out = L"Fast Startup OFF (clean kernel & driver boot on shutdown)";
+        return TweakState::Applied;
+    }
+    detail_out = L"Windows Fast Startup is enabled (hybrid shutdown)";
+    return TweakState::Default;
+}
+
+TweakResult FastStartupDisableTweak::apply(SnapshotManager& snap) {
+    snap.record_reg_dword(HKEY_LOCAL_MACHINE, kFastBootKey, L"HiberbootEnabled");
+    LONG rc = reg::write_dword(HKEY_LOCAL_MACHINE, kFastBootKey, L"HiberbootEnabled", 0);
+    if (rc != ERROR_SUCCESS) {
+        return {false, false, L"HiberbootEnabled write failed: " + reg::format_win32_error(static_cast<DWORD>(rc))};
+    }
+    return {true, false, L"Disabled Fast Startup (next shutdown will perform a clean kernel boot)"};
+}
+
+TweakResult FastStartupDisableTweak::revert(SnapshotManager& snap) {
+    auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, kFastBootKey, L"HiberbootEnabled");
+    DWORD val = (rec && rec->existed) ? rec->dword_val : 1;
+    reg::write_dword(HKEY_LOCAL_MACHINE, kFastBootKey, L"HiberbootEnabled", val);
+    return {true, false, L"Restored Windows Fast Startup setting"};
+}
+
+// ===================== 6. VbsHvciDisableTweak =====================
+
+TweakState VbsHvciDisableTweak::inspect(std::wstring& detail_out) {
+    auto vbs  = reg::read_dword(HKEY_LOCAL_MACHINE, kDevGuardKey, L"EnableVirtualizationBasedSecurity");
+    auto hvci = reg::read_dword(HKEY_LOCAL_MACHINE, kHvciKey,     L"Enabled");
+    int hits = 0;
+    if (vbs && *vbs == 0) ++hits;
+    if (hvci && *hvci == 0) ++hits;
+
+    detail_out = std::to_wstring(hits) + L"/2 VBS & Memory Integrity (HVCI) disabled (Optional)";
+    if (hits == 2) return TweakState::Applied;
+    if (hits > 0) return TweakState::Partial;
+    return TweakState::Default;
+}
+
+TweakResult VbsHvciDisableTweak::apply(SnapshotManager& snap) {
+    snap.record_reg_dword(HKEY_LOCAL_MACHINE, kDevGuardKey, L"EnableVirtualizationBasedSecurity");
+    snap.record_reg_dword(HKEY_LOCAL_MACHINE, kHvciKey,     L"Enabled");
+
+    int ok = 0;
+    if (reg::write_dword(HKEY_LOCAL_MACHINE, kDevGuardKey, L"EnableVirtualizationBasedSecurity", 0) == ERROR_SUCCESS) ++ok;
+    if (reg::write_dword(HKEY_LOCAL_MACHINE, kHvciKey,     L"Enabled", 0) == ERROR_SUCCESS) ++ok;
+
+    return {ok > 0, true, L"Disabled VBS & Memory Integrity (HVCI) - Reboot required (note: Vanguard/FACEIT on Win11 may require HVCI)"};
+}
+
+TweakResult VbsHvciDisableTweak::revert(SnapshotManager& snap) {
+    auto restore = [&](const wchar_t* sub, const wchar_t* val, DWORD fallback) {
+        auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, sub, val);
+        if (rec && rec->existed) reg::write_dword(HKEY_LOCAL_MACHINE, sub, val, rec->dword_val);
+        else reg::write_dword(HKEY_LOCAL_MACHINE, sub, val, fallback);
+    };
+    restore(kDevGuardKey, L"EnableVirtualizationBasedSecurity", 1);
+    restore(kHvciKey,     L"Enabled", 1);
+    return {true, true, L"Restored VBS & Memory Integrity (HVCI) - Reboot required"};
+}
+
 } // namespace maxopt

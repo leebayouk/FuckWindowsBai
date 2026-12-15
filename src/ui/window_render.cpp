@@ -275,21 +275,23 @@ void MainWindow::render() {
 
     bool simp_hot = !modal_open && pt_in_rect(mouse_dip_, simp_rc);
     bool adv_hot  = !modal_open && pt_in_rect(mouse_dip_, adv_rc);
-    if (!advanced_mode_) {
-        fill_rrect(simp_rc, 12.0f, theme::kCardHover);
-        draw_rrect(simp_rc, 12.0f, theme::kBorderStrong);
-        brush_->SetColor(theme::kGreen);
-        rt_->FillEllipse(D2D1::Ellipse({simp_rc.left + 14.0f, (simp_rc.top + simp_rc.bottom) * 0.5f}, 3.2f, 3.2f), brush_.ptr);
-        draw_text(L"Simple", font_badge_.ptr, {simp_rc.left + 12.0f, simp_rc.top, simp_rc.right, simp_rc.bottom}, theme::kText);
-        draw_text(L"Advanced", font_badge_.ptr, adv_rc, adv_hot ? theme::kText : theme::kMuted);
-    } else {
-        fill_rrect(adv_rc, 12.0f, theme::kAmberBg);
-        draw_rrect(adv_rc, 12.0f, theme::kAmber);
-        brush_->SetColor(theme::kAmber);
-        rt_->FillEllipse(D2D1::Ellipse({adv_rc.left + 10.0f, (adv_rc.top + adv_rc.bottom) * 0.5f}, 3.0f, 3.0f), brush_.ptr);
-        draw_text(L"Simple", font_badge_.ptr, simp_rc, simp_hot ? theme::kText : theme::kMuted);
-        draw_text(L"Advanced", font_badge_.ptr, {adv_rc.left + 8.0f, adv_rc.top, adv_rc.right, adv_rc.bottom}, theme::kAmber);
-    }
+    float mt = std::clamp(mode_pill_spring_.value, -0.08f, 1.08f);
+    float mt_c = std::clamp(mt, 0.0f, 1.0f);
+    float thumb_w = simp_rc.right - simp_rc.left;
+    float thumb_l = logic::lerp_float(simp_rc.left, adv_rc.left, mt);
+    D2D1_RECT_F thumb_rc{thumb_l, simp_rc.top, thumb_l + thumb_w, simp_rc.bottom};
+    fill_rrect(thumb_rc, 12.0f, lerp_color(theme::kCardHover, theme::kAmberBg, mt_c));
+    draw_rrect(thumb_rc, 12.0f, lerp_color(theme::kBorderStrong, theme::kAmber, mt_c));
+
+    D2D1_COLOR_F dot_col = lerp_color(theme::kGreen, theme::kAmber, mt_c);
+    float dot_x = logic::lerp_float(simp_rc.left + 14.0f, adv_rc.left + 10.0f, mt);
+    brush_->SetColor(dot_col);
+    rt_->FillEllipse(D2D1::Ellipse({dot_x, (simp_rc.top + simp_rc.bottom) * 0.5f}, 3.1f, 3.1f), brush_.ptr);
+
+    D2D1_COLOR_F simp_fg = lerp_color(theme::kText, simp_hot ? theme::kText : theme::kMuted, mt_c);
+    D2D1_COLOR_F adv_fg  = lerp_color(adv_hot ? theme::kText : theme::kMuted, theme::kAmber, mt_c);
+    draw_text(L"Simple", font_badge_.ptr, {simp_rc.left + 12.0f, simp_rc.top, simp_rc.right, simp_rc.bottom}, simp_fg);
+    draw_text(L"Advanced", font_badge_.ptr, {adv_rc.left + 8.0f, adv_rc.top, adv_rc.right, adv_rc.bottom}, adv_fg);
     hits_.push_back({simp_rc, 66, 0});
     hits_.push_back({adv_rc, 66, 1});
     right_x -= (tog_w + 12.0f);
@@ -384,6 +386,17 @@ void MainWindow::render() {
     float nav_y = kTitleH + 18.0f;
     const bool in_search_mode = (!search_query_.empty() || filter_mode_ != 0);
     const int nav_len = advanced_mode_ ? kAdvNavCount : kSimpleNavCount;
+    // Draw spring-gliding active sidebar pill behind nav labels
+    if (!in_search_mode) {
+        float pill_y = (nav_indicator_y_ >= 0.0f)
+                           ? nav_indicator_y_
+                           : (kTitleH + 18.0f + static_cast<float>(nav_display_pos(selected_nav_, advanced_mode_)) * 44.0f);
+        D2D1_RECT_F active_nr{12.0f, pill_y, kRailW - 12.0f, pill_y + 38.0f};
+        fill_rrect(active_nr, 8.0f, theme::kCardHover);
+        draw_rrect(active_nr, 8.0f, theme::kBorder);
+        fill_rrect({active_nr.left + 2.0f, active_nr.top + 9.0f, active_nr.left + 5.0f, active_nr.bottom - 9.0f}, 1.5f, theme::kGreen);
+    }
+
     for (int slot = 0; slot < nav_len; ++slot) {
         const int i = advanced_mode_ ? kAdvNavOrder[slot] : kSimpleNavOrder[slot];
         D2D1_RECT_F nr{12.0f, nav_y, kRailW - 12.0f, nav_y + 38.0f};
@@ -395,13 +408,8 @@ void MainWindow::render() {
         if (auto it = hover_alphas_.find(nkey); it != hover_alphas_.end()) nht = it->second;
         else if (hot) nht = 0.25f;
 
-        if (sel || nht > 0.01f) {
-            D2D1_COLOR_F nbg = sel ? theme::kCardHover : lerp_color(theme::kRail, theme::kCard, nht);
-            fill_rrect(nr, 8.0f, nbg);
-            if (sel) draw_rrect(nr, 8.0f, theme::kBorder);
-        }
-        if (sel && nav_indicator_y_ < 0.0f) {
-            nav_indicator_y_ = nr.top + 8.0f;
+        if (!sel && nht > 0.01f) {
+            fill_rrect(nr, 8.0f, lerp_color(theme::kRail, theme::kCard, nht));
         }
         D2D1_COLOR_F ntxt = sel ? theme::kText : lerp_color(theme::kMuted, theme::kText, nht * 0.75f);
         int icon_id = 0;
@@ -475,9 +483,13 @@ void MainWindow::render() {
     const int cur_active_idx = active_tweak_idx_.load();
     const int cur_active_repair = active_repair_idx_.load();
 
+    int visible_card_slot = 0;
     auto draw_tweak_card = [&](const TweakView& tv) {
         visible_tweak_indices_.push_back(static_cast<int>(tv.index));
-        float y = kTitleH + content_y - snapped_scroll_y;
+        float stag_y = (view_transition_t_ < 1.0f)
+                           ? logic::compute_staggered_entrance(view_transition_t_, visible_card_slot++, 12.0f)
+                           : 0.0f;
+        float y = kTitleH + content_y - snapped_scroll_y + stag_y;
         D2D1_RECT_F cr{card_l, y, card_r, y + card_h};
         if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
             const wchar_t* st_lbl = L"Default";
@@ -522,41 +534,38 @@ void MainWindow::render() {
             }
 
             fill_rrect(cr, 10.0f, card_bg);
-            // Subtle machined top inner highlight
+            // Subtle top inner highlight inset cleanly inside rounded corners
             brush_->SetColor(theme::kTopHighlight);
-            rt_->DrawLine({cr.left + 1.0f, cr.top + 1.5f}, {cr.right - 1.0f, cr.top + 1.5f}, brush_.ptr, 1.0f);
+            rt_->DrawLine({cr.left + 10.0f, cr.top + 1.5f}, {cr.right - 10.0f, cr.top + 1.5f}, brush_.ptr, 1.0f);
 
-            // Sharp left status accent rail (widens smoothly on hover)
-            float rail_w = logic::lerp_float(3.0f, 4.5f, hi);
-            brush_->SetColor(rail_col);
-            rt_->FillRectangle({cr.left, cr.top, cr.left + rail_w, cr.bottom}, brush_.ptr);
+            // Rounded inset left status accent pill (aligned inside card corners)
+            float rail_w = logic::lerp_float(3.0f, 4.0f, hi);
+            fill_rrect({cr.left + 2.0f, cr.top + 12.0f, cr.left + 2.0f + rail_w, cr.bottom - 12.0f}, rail_w * 0.5f, rail_col);
 
-            // Active running laser scanner across top edge of card
+            // Active running scanner inset cleanly inside rounded card
             if (is_running) {
-                float cw = cr.right - cr.left;
+                float cw = cr.right - cr.left - 16.0f;
                 float scan_w = cw * 0.28f;
                 float phase = static_cast<float>(std::fmod(now_ms, 950.0)) / 950.0f;
-                float sl = cr.left + (cw + scan_w) * phase - scan_w;
-                float cl = std::max(cr.left, sl);
-                float crx = std::min(cr.right, sl + scan_w);
+                float sl = (cr.left + 8.0f) + (cw + scan_w) * phase - scan_w;
+                float cl = std::max(cr.left + 8.0f, sl);
+                float crx = std::min(cr.right - 8.0f, sl + scan_w);
                 if (crx > cl) {
-                    brush_->SetColor(D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, 0.14f));
-                    rt_->FillRectangle({cl, cr.top, crx, cr.bottom}, brush_.ptr);
-                    brush_->SetColor(theme::kGreen);
-                    rt_->FillRectangle({cl, cr.top, crx, cr.top + 2.5f}, brush_.ptr);
+                    fill_rrect({cl, cr.top + 2.0f, crx, cr.bottom - 2.0f}, 6.0f,
+                               D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, 0.12f));
+                    fill_rrect({cl, cr.top + 1.0f, crx, cr.top + 3.0f}, 1.0f, theme::kGreen);
                 }
             } else if (is_flashing && sweep.sweep_alpha > 0.01f) {
-                // Satisfying horizontal light-sweep beam gliding across card on completion
-                float cw = cr.right - cr.left;
+                float cw = cr.right - cr.left - 16.0f;
                 float beam_w = cw * 0.30f;
-                float bl = cr.left + (cw + beam_w) * sweep.sweep_pos - beam_w;
-                float cl = std::max(cr.left, bl);
-                float crx = std::min(cr.right, bl + beam_w);
+                float bl = (cr.left + 8.0f) + (cw + beam_w) * sweep.sweep_pos - beam_w;
+                float cl = std::max(cr.left + 8.0f, bl);
+                float crx = std::min(cr.right - 8.0f, bl + beam_w);
                 if (crx > cl) {
-                    brush_->SetColor(D2D1::ColorF(glow_col.r, glow_col.g, glow_col.b, sweep.sweep_alpha * 0.42f));
-                    rt_->FillRectangle({cl, cr.top, crx, cr.bottom}, brush_.ptr);
-                    brush_->SetColor(D2D1::ColorF(glow_col.r, glow_col.g, glow_col.b, sweep.sweep_alpha * 1.4f));
-                    rt_->FillRectangle({cl, cr.top, crx, cr.top + 2.0f}, brush_.ptr);
+                    fill_rrect({cl, cr.top + 2.0f, crx, cr.bottom - 2.0f}, 6.0f,
+                               D2D1::ColorF(glow_col.r, glow_col.g, glow_col.b, sweep.sweep_alpha * 0.36f));
+                    fill_rrect({cl, cr.top + 1.0f, crx, cr.top + 3.0f}, 1.0f,
+                               D2D1::ColorF(glow_col.r, glow_col.g, glow_col.b, sweep.sweep_alpha * 1.2f));
                 }
             }
 
@@ -611,7 +620,7 @@ void MainWindow::render() {
 
             if (text_r - px > 60.0f) {
                 draw_text(is_running ? L"Applying changes..." : tv.detail, font_small_.ptr,
-                          {px + 2.0f, py + 2.0f, text_r, py + ph + 2.0f}, is_running ? theme::kText : theme::kMuted);
+                          {px + 2.0f, py + 3.0f, text_r, py + ph + 2.0f}, is_running ? theme::kText : theme::kMuted);
             }
 
             // Sharp tactical action button group aligned on the right: [Apply/Applied] [Revert] [?]
@@ -714,15 +723,21 @@ void MainWindow::render() {
             if (auto it = hover_alphas_.find(cta_key); it != hover_alphas_.end()) cta_ht = it->second;
             else if (cta_hot) cta_ht = 0.25f;
 
-            D2D1_RECT_F cta_dr = cta_pressed ? D2D1::RectF(cta_rc.left, cta_rc.top + 1.0f, cta_rc.right, cta_rc.bottom + 1.0f) : cta_rc;
+            float cta_lift = cta_pressed ? 1.5f : (-2.0f * cta_ht);
+            D2D1_RECT_F cta_dr{cta_rc.left, cta_rc.top + cta_lift, cta_rc.right, cta_rc.bottom + cta_lift};
+            D2D1_COLOR_F outer_glow = theme::kGreen;
+            outer_glow.a = 0.07f + cta_ht * 0.10f;
+            fill_rrect({cta_dr.left - 6.0f, cta_dr.top - 4.0f, cta_dr.right + 6.0f, cta_dr.bottom + 7.0f}, 14.0f, outer_glow);
             D2D1_COLOR_F glow_bg = theme::kGreen;
-            glow_bg.a = 0.14f + cta_ht * 0.12f;
-            fill_rrect({cta_dr.left - 3.0f, cta_dr.top - 3.0f, cta_dr.right + 3.0f, cta_dr.bottom + 3.0f}, 12.0f, glow_bg);
+            glow_bg.a = 0.14f + cta_ht * 0.14f;
+            fill_rrect({cta_dr.left - 2.5f, cta_dr.top - 2.0f, cta_dr.right + 2.5f, cta_dr.bottom + 3.5f}, 12.0f, glow_bg);
 
             D2D1_COLOR_F cta_fill = cta_pressed
                 ? lerp_color(theme::kGreenSolid, theme::kBg, 0.22f)
                 : lerp_color(theme::kGreenSolid, theme::kGreenSolidHover, cta_ht);
             fill_rrect(cta_dr, 10.0f, cta_fill);
+            brush_->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f + cta_ht * 0.10f));
+            rt_->DrawLine({cta_dr.left + 12.0f, cta_dr.top + 1.5f}, {cta_dr.right - 12.0f, cta_dr.top + 1.5f}, brush_.ptr, 1.0f);
 
             if (now_ms >= batch_flash_start_ms_ && (now_ms - batch_flash_start_ms_) < 1100.0) {
                 auto sw = logic::compute_completion_sweep(now_ms - batch_flash_start_ms_, 1100.0);
@@ -785,7 +800,10 @@ void MainWindow::render() {
         if (fcy + col_h >= kTitleH && fcy <= sz.height - bottom_bar_h) {
             for (int ci = 0; ci < 3; ++ci) {
                 float cl = hero_l + static_cast<float>(ci) * (col_w + gap);
-                D2D1_RECT_F qc{cl, fcy, cl + col_w, fcy + col_h};
+                float q_stag = (view_transition_t_ < 1.0f)
+                                   ? logic::compute_staggered_entrance(view_transition_t_, ci + 1, 14.0f)
+                                   : 0.0f;
+                D2D1_RECT_F qc{cl, fcy + q_stag, cl + col_w, fcy + col_h + q_stag};
                 bool hot = !modal_open && pt_in_rect(mouse_dip_, qc);
                 uint64_t qk = make_hit_key(qcards[ci].hit_kind, 0);
                 if (hot) hovered_hit_key_ = qk;
@@ -794,7 +812,12 @@ void MainWindow::render() {
                 if (auto it = hover_alphas_.find(qk); it != hover_alphas_.end()) qht = it->second;
                 else if (hot) qht = 0.25f;
 
-                D2D1_RECT_F qdr = pressed ? D2D1::RectF(qc.left, qc.top + 1.0f, qc.right, qc.bottom + 1.0f) : qc;
+                float qlift = pressed ? 1.0f : (-2.5f * qht);
+                D2D1_RECT_F qdr{qc.left, qc.top + qlift, qc.right, qc.bottom + qlift};
+                if (qht > 0.02f && !pressed) {
+                    fill_rrect({qdr.left + 1.0f, qdr.top + 5.0f, qdr.right - 1.0f, qdr.bottom + 6.0f},
+                               11.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.26f * qht));
+                }
                 fill_rrect(qdr, 10.0f, lerp_color(theme::kCard, theme::kCardHover, qht));
                 draw_rrect(qdr, 10.0f, lerp_color(theme::kBorder, qcards[ci].active ? theme::kGreen : theme::kBorderStrong, qht));
 
@@ -915,10 +938,9 @@ void MainWindow::render() {
             float sy = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F sbar{card_l, sy, card_r, sy + 30.0f};
             if (sbar.bottom >= kTitleH && sbar.top <= sz.height - bottom_bar_h) {
-                fill_rrect(sbar, 0.0f, theme::kBg);
-                draw_rrect(sbar, 0.0f, theme::kBorder);
-                brush_->SetColor(theme::kGreen);
-                rt_->FillRectangle({sbar.left, sbar.top, sbar.left + 3.0f, sbar.bottom}, brush_.ptr);
+                fill_rrect(sbar, 8.0f, theme::kBg);
+                draw_rrect(sbar, 8.0f, theme::kBorder);
+                fill_rrect({sbar.left + 2.0f, sbar.top + 6.0f, sbar.left + 5.0f, sbar.bottom - 6.0f}, 1.5f, theme::kGreen);
                 draw_text(std::wstring(sub_sum), font_small_.ptr,
                           {sbar.left + 12.0f, sbar.top + 6.0f, sbar.right - 12.0f, sbar.bottom - 4.0f}, theme::kSubtleText);
             }
@@ -938,8 +960,8 @@ void MainWindow::render() {
             float hy2 = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F hrc{card_l, hy2, card_r, hy2 + 40.0f};
             if (hrc.bottom >= kTitleH && hrc.top <= sz.height - bottom_bar_h) {
-                fill_rrect(hrc, 0.0f, theme::kBg);
-                draw_rrect(hrc, 0.0f, theme::kBorder);
+                fill_rrect(hrc, 8.0f, theme::kBg);
+                draw_rrect(hrc, 8.0f, theme::kBorder);
                 draw_text(std::to_wstring(hidden_optional) + L" Caution/Optional tweak(s) hidden in Simple Mode.",
                           font_small_.ptr, {hrc.left + 14.0f, hrc.top + 11.0f, hrc.right - 200.0f, hrc.bottom - 8.0f}, theme::kMuted);
                 draw_btn({hrc.right - 190.0f, hrc.top + 6.0f, hrc.right - 10.0f, hrc.bottom - 6.0f},
@@ -1153,8 +1175,8 @@ void MainWindow::render() {
                 }
                 D2D1_RECT_F rbox{fx + 2.0f, rfy, card_r, rfy + 30.0f};
                 if (rbox.right - rbox.left >= 100.0f) {
-                    fill_rrect(rbox, 0.0f, theme::kBg);
-                    draw_rrect(rbox, 0.0f, (repair_search_focused_ || !repair_query_.empty()) ? theme::kGreen : theme::kBorderStrong);
+                    fill_rrect(rbox, 8.0f, theme::kBg);
+                    draw_rrect(rbox, 8.0f, (repair_search_focused_ || !repair_query_.empty()) ? theme::kGreen : theme::kBorderStrong);
                     std::wstring rtxt = repair_query_.empty()
                         ? (repair_search_focused_ ? L"|" : L"Filter fixes...")
                         : (repair_query_ + (repair_search_focused_ ? L"|" : L""));
@@ -1212,36 +1234,34 @@ void MainWindow::render() {
 
                     fill_rrect(cr, 10.0f, rbg);
                     brush_->SetColor(theme::kTopHighlight);
-                    rt_->DrawLine({cr.left + 1.0f, cr.top + 1.5f}, {cr.right - 1.0f, cr.top + 1.5f}, brush_.ptr, 1.0f);
+                    rt_->DrawLine({cr.left + 10.0f, cr.top + 1.5f}, {cr.right - 10.0f, cr.top + 1.5f}, brush_.ptr, 1.0f);
 
-                    float rw = logic::lerp_float(3.0f, 4.5f, rht);
-                    brush_->SetColor(rrail);
-                    rt_->FillRectangle({cr.left, cr.top, cr.left + rw, cr.bottom}, brush_.ptr);
+                    float rw = logic::lerp_float(3.0f, 4.0f, rht);
+                    fill_rrect({cr.left + 2.0f, cr.top + 12.0f, cr.left + 2.0f + rw, cr.bottom - 12.0f}, rw * 0.5f, rrail);
 
                     if (is_running) {
-                        float cw = cr.right - cr.left;
+                        float cw = cr.right - cr.left - 16.0f;
                         float scan_w = cw * 0.28f;
                         float phase = static_cast<float>(std::fmod(now_ms, 950.0)) / 950.0f;
-                        float sl = cr.left + (cw + scan_w) * phase - scan_w;
-                        float cl = std::max(cr.left, sl);
-                        float crx = std::min(cr.right, sl + scan_w);
+                        float sl = (cr.left + 8.0f) + (cw + scan_w) * phase - scan_w;
+                        float cl = std::max(cr.left + 8.0f, sl);
+                        float crx = std::min(cr.right - 8.0f, sl + scan_w);
                         if (crx > cl) {
-                            brush_->SetColor(D2D1::ColorF(theme::kAmber.r, theme::kAmber.g, theme::kAmber.b, 0.14f));
-                            rt_->FillRectangle({cl, cr.top, crx, cr.bottom}, brush_.ptr);
-                            brush_->SetColor(theme::kAmber);
-                            rt_->FillRectangle({cl, cr.top, crx, cr.top + 2.5f}, brush_.ptr);
+                            fill_rrect({cl, cr.top + 2.0f, crx, cr.bottom - 2.0f}, 6.0f,
+                                       D2D1::ColorF(theme::kAmber.r, theme::kAmber.g, theme::kAmber.b, 0.12f));
+                            fill_rrect({cl, cr.top + 1.0f, crx, cr.top + 3.0f}, 1.0f, theme::kAmber);
                         }
                     } else if (rsweep.active && rsweep.sweep_alpha > 0.01f) {
-                        float cw = cr.right - cr.left;
+                        float cw = cr.right - cr.left - 16.0f;
                         float beam_w = cw * 0.30f;
-                        float bl = cr.left + (cw + beam_w) * rsweep.sweep_pos - beam_w;
-                        float cl = std::max(cr.left, bl);
-                        float crx = std::min(cr.right, bl + beam_w);
+                        float bl = (cr.left + 8.0f) + (cw + beam_w) * rsweep.sweep_pos - beam_w;
+                        float cl = std::max(cr.left + 8.0f, bl);
+                        float crx = std::min(cr.right - 8.0f, bl + beam_w);
                         if (crx > cl) {
-                            brush_->SetColor(D2D1::ColorF(rglow.r, rglow.g, rglow.b, rsweep.sweep_alpha * 0.42f));
-                            rt_->FillRectangle({cl, cr.top, crx, cr.bottom}, brush_.ptr);
-                            brush_->SetColor(D2D1::ColorF(rglow.r, rglow.g, rglow.b, rsweep.sweep_alpha * 1.4f));
-                            rt_->FillRectangle({cl, cr.top, crx, cr.top + 2.0f}, brush_.ptr);
+                            fill_rrect({cl, cr.top + 2.0f, crx, cr.bottom - 2.0f}, 6.0f,
+                                       D2D1::ColorF(rglow.r, rglow.g, rglow.b, rsweep.sweep_alpha * 0.36f));
+                            fill_rrect({cl, cr.top + 1.0f, crx, cr.top + 3.0f}, 1.0f,
+                                       D2D1::ColorF(rglow.r, rglow.g, rglow.b, rsweep.sweep_alpha * 1.2f));
                         }
                     }
 
@@ -1260,15 +1280,15 @@ void MainWindow::render() {
 
                     if (is_fixed && !is_running) {
                         D2D1_RECT_F fb{cr.right - 222, cr.top + 33, cr.right - 120, cr.top + 57};
-                        fill_rrect(fb, 0.0f, theme::kGreenBg);
-                        draw_rrect(fb, 0.0f, theme::kGreen);
+                        fill_rrect(fb, 6.0f, theme::kGreenBg);
+                        draw_rrect(fb, 6.0f, theme::kGreen);
                         float chk_t = rsweep.active ? std::clamp(static_cast<float>((now_ms - repair_flash_start_ms_) / 360.0), 0.0f, 1.0f) : 1.0f;
                         draw_animated_checkmark({fb.left + 14.0f, (fb.top + fb.bottom) * 0.5f}, 10.0f, chk_t, theme::kGreen, 1.8f);
                         draw_text(L"FIXED", font_badge_.ptr, {fb.left + 18.0f, fb.top, fb.right - 4.0f, fb.bottom}, theme::kGreen);
                     } else if (rp.reboot_recommended) {
                         D2D1_RECT_F rb{cr.right - 222, cr.top + 33, cr.right - 120, cr.top + 57};
-                        fill_rrect(rb, 0.0f, theme::kAmberBg);
-                        draw_rrect(rb, 0.0f, theme::kAmber);
+                        fill_rrect(rb, 6.0f, theme::kAmberBg);
+                        draw_rrect(rb, 6.0f, theme::kAmber);
                         draw_text(L"Reboot Rec.", font_badge_.ptr, rb, theme::kAmber);
                     }
                     draw_btn({cr.right - 112, cr.top + 28, cr.right - 14, cr.top + 62},
@@ -1505,7 +1525,7 @@ void MainWindow::render() {
 
         draw_set_card(
             L"Interface Mode",
-            L"Simple Mode keeps the clean 1-click beginner view. Advanced Mode unlocks all 65 modules, Startup, AppX, Tasks, and Monitor.",
+            L"Simple Mode keeps the clean 1-click beginner view. Advanced Mode unlocks all 68 modules, Startup, AppX, Tasks, and Monitor.",
             theme::kGreen,
             [&](D2D1_RECT_F cr) {
                 draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 168, cr.bottom - 10}, L"Simple Mode",
@@ -1623,7 +1643,7 @@ void MainWindow::render() {
 
     // Expanding tactile click pulses on recently clicked action buttons
     for (const auto& cp : click_pulses_) {
-        auto ps = logic::compute_click_pulse(now_ms - cp.start_ms, 260.0);
+        auto ps = logic::compute_click_pulse(now_ms - cp.start_ms, 360.0);
         if (!ps.active) continue;
         D2D1_RECT_F pr{cp.rect.left - ps.expand_px, cp.rect.top - ps.expand_px,
                        cp.rect.right + ps.expand_px, cp.rect.bottom + ps.expand_px};
