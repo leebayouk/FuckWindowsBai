@@ -54,7 +54,8 @@ bool check_latest_via_web_redirect(const std::wstring& ua, std::wstring& tag_out
     UniqueWinHttp req(WinHttpOpenRequest(connect.h, L"HEAD", path.c_str(), nullptr,
                                          WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
     if (!req) return false;
-    if (!WinHttpSendRequest(req.h, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+    const wchar_t* fb_hdr = L"Cache-Control: no-cache\r\nPragma: no-cache\r\n";
+    if (!WinHttpSendRequest(req.h, fb_hdr, static_cast<DWORD>(wcslen(fb_hdr)), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
         !WinHttpReceiveResponse(req.h, nullptr)) {
         return false;
     }
@@ -112,7 +113,7 @@ UpdateInfo AutoUpdater::check_latest() {
         return info;
     }
 
-    const wchar_t* headers = L"Accept: application/vnd.github+json\r\n";
+    const wchar_t* headers = L"Accept: application/vnd.github+json\r\nCache-Control: no-cache\r\nPragma: no-cache\r\n";
     if (!WinHttpSendRequest(req.h, headers, static_cast<DWORD>(wcslen(headers)),
                             WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
         !WinHttpReceiveResponse(req.h, nullptr)) {

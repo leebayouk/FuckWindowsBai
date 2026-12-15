@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.6.0",
+            L"Bundled Lato Typography, Mouse Precision Untouched & No-Cache Updater",
+            {
+                L"Bundled Lato (Regular, SemiBold, Bold) directly inside the EXE via DirectWrite in-memory font loading so typography stays crisp on Windows 10 and 11.",
+                L"Removed Enhance Pointer Precision changes from Keyboard & HID Input Buffer Latency Tuning so tweaks never alter Windows mouse acceleration or sensitivity.",
+                L"Added Cache-Control: no-cache headers to the in-app GitHub release updater so newly published releases are detected immediately."
+            }
+        },
+        {
             L"v3.5.0",
             L"Spring-Physics Smooth Animations & 3 New Gaming Tweaks (68 Modules)",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Redesigned the interface into a calm minimalist Dark Slate dashboard with a centered 1-Click Optimization hero button, Game Boost, Lag Reduction, and Cache Clean cards.",
                 L"Added a clean Simple | Advanced segmented pill toggle: Simple Mode shows 4 streamlined tabs (Home, Troubleshooter, Restore, Settings) while Advanced Mode unlocks all modules.",
                 L"Removed Export/Import Profile clutter and fixed false tweak drift on restart (persisting reverts to disk and excluding one-shot maintenance actions & skipped tweaks)."
-            }
-        },
-        {
-            L"v3.3.0",
-            L"3 New Modern Gaming Tweaks & Discord Revert Fix",
-            {
-                L"Added DirectX Windowed Flip-Model & VRR Optimization (SwapEffectUpgradeEnable + VRROptimizeEnable) preserving AutoHDR.",
-                L"Added Windows Recall AI Snapshot Blocker (official WindowsAI Group Policy keys) and Modern TCP Congestion Control (BBR2/CUBIC + AutoTuning Normal for fast IDM downloads).",
-                L"Fixed DiscordGamingTweak::revert() so Minimize-to-Tray, Auto-Startup, and HW Acceleration restore cleanly and remove stale .fwb.bak backups."
             }
         }
     }};

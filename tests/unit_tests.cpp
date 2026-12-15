@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.5.0");
-    CHECK(notes[2].version == L"v3.3.0");
+    CHECK(notes[0].version == L"v3.6.0");
+    CHECK(notes[2].version == L"v3.4.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -536,9 +536,10 @@ int main() {
     CHECK(!should_skip_tweak_for_balanced_preset(L"bg_apps_off"));
     CHECK(!should_skip_tweak_for_balanced_preset(L"fast_startup_off"));
     CHECK(is_newer_version(L"3.4.0", L"v3.5.0"));
+    CHECK(is_newer_version(L"3.5.0", L"v3.6.0"));
 
     if (g_failed == 0) {
-        std::cout << "[PASS] All 320 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 321 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";
