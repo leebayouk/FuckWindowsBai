@@ -30,8 +30,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         D2D1_RECT_F m{sz.width * 0.5f - mw * 0.5f, sz.height * 0.5f - mh * 0.5f,
                       sz.width * 0.5f + mw * 0.5f, sz.height * 0.5f + mh * 0.5f};
         modal_rect_ = m;
-        fill_rrect(m, 0.0f, theme::kCard);
-        draw_rrect(m, 0.0f, tv.is_optional ? theme::kAmber : theme::kBorderStrong);
+        fill_rrect(m, 12.0f, theme::kCard);
+        draw_rrect(m, 12.0f, tv.is_optional ? theme::kAmber : theme::kBorderStrong);
         draw_hud_brackets(m, 12.0f, tv.is_optional ? theme::kAmber : theme::kGreen, 1.5f);
 
         draw_text(tv.name, font_title_.ptr, {m.left + 22, m.top + 12, m.right - 64, m.top + 44}, theme::kText);
@@ -161,8 +161,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
             if (auto it = hover_alphas_.find(hkey); it != hover_alphas_.end()) ht = it->second;
             else if (hot) ht = 0.25f;
             D2D1_RECT_F dr = pressed ? D2D1::RectF(r.left, r.top + 1.0f, r.right, r.bottom + 1.0f) : r;
-            fill_rrect(dr, 0.0f, pressed ? theme::kBtnPressed : lerp_color(bg, theme::kCardHover, ht));
-            draw_rrect(dr, 0.0f, lerp_color(theme::kBorder, theme::kBorderStrong, ht));
+            fill_rrect(dr, 7.0f, pressed ? theme::kBtnPressed : lerp_color(bg, theme::kCardHover, ht));
+            draw_rrect(dr, 7.0f, lerp_color(theme::kBorder, theme::kBorderStrong, ht));
             if (ht > 0.2f) draw_hud_brackets(dr, 4.5f, D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, ht * 0.8f), 1.25f);
             draw_text(lbl, font_badge_.ptr, dr, fg);
             hits_.push_back({r, kind, 0});
@@ -176,8 +176,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         D2D1_RECT_F m{sz.width * 0.5f - 310, sz.height * 0.5f - 155, sz.width * 0.5f + 310, sz.height * 0.5f + 155};
         modal_rect_ = m;
-        fill_rrect(m, 0.0f, theme::kCard);
-        draw_rrect(m, 0.0f, theme::kAmber);
+        fill_rrect(m, 12.0f, theme::kCard);
+        draw_rrect(m, 12.0f, theme::kAmber);
         draw_hud_brackets(m, 12.0f, theme::kAmber, 1.5f);
 
         draw_text(L"Advanced Feature - Create Restore Point?", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 46}, theme::kAmber);
@@ -199,8 +199,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
             if (auto it = hover_alphas_.find(hkey); it != hover_alphas_.end()) ht = it->second;
             else if (hot) ht = 0.25f;
             D2D1_RECT_F dr = pressed ? D2D1::RectF(r.left, r.top + 1.0f, r.right, r.bottom + 1.0f) : r;
-            fill_rrect(dr, 0.0f, pressed ? theme::kBtnPressed : lerp_color(bg, theme::kCardHover, ht));
-            draw_rrect(dr, 0.0f, lerp_color(theme::kBorder, theme::kBorderStrong, ht));
+            fill_rrect(dr, 7.0f, pressed ? theme::kBtnPressed : lerp_color(bg, theme::kCardHover, ht));
+            draw_rrect(dr, 7.0f, lerp_color(theme::kBorder, theme::kBorderStrong, ht));
             if (ht > 0.2f) draw_hud_brackets(dr, 4.5f, D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, ht * 0.8f), 1.25f);
             draw_text(lbl, font_badge_.ptr, dr, fg);
             hits_.push_back({r, kind, 0});
@@ -213,8 +213,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         D2D1_RECT_F m{sz.width * 0.5f - 380, sz.height * 0.5f - 230, sz.width * 0.5f + 380, sz.height * 0.5f + 230};
         modal_rect_ = m;
-        fill_rrect(m, 0.0f, theme::kCard);
-        draw_rrect(m, 0.0f, theme::kBorderStrong);
+        fill_rrect(m, 12.0f, theme::kCard);
+        draw_rrect(m, 12.0f, theme::kBorderStrong);
         draw_hud_brackets(m, 12.0f, theme::kGreen, 1.5f);
 
         draw_text(L"Persistent Session Action Log", font_title_.ptr, {m.left + 20, m.top + 12, m.right - 64, m.top + 42}, theme::kText);
@@ -239,8 +239,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         D2D1_RECT_F m{sz.width * 0.5f - 375, sz.height * 0.5f - 278, sz.width * 0.5f + 375, sz.height * 0.5f + 278};
         modal_rect_ = m;
-        fill_rrect(m, 0.0f, theme::kCard);
-        draw_rrect(m, 0.0f, theme::kBorderStrong);
+        fill_rrect(m, 12.0f, theme::kCard);
+        draw_rrect(m, 12.0f, theme::kBorderStrong);
         draw_hud_brackets(m, 12.0f, theme::kGreen, 1.5f);
 
         draw_text(L"What's New in FuckWindowsBai", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 42}, theme::kText);
@@ -299,8 +299,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         D2D1_RECT_F m{sz.width * 0.5f - 315, sz.height * 0.5f - 190, sz.width * 0.5f + 315, sz.height * 0.5f + 190};
         modal_rect_ = m;
-        fill_rrect(m, 0.0f, theme::kCard);
-        draw_rrect(m, 0.0f, theme::kBorderStrong);
+        fill_rrect(m, 12.0f, theme::kCard);
+        draw_rrect(m, 12.0f, theme::kBorderStrong);
         draw_hud_brackets(m, 12.0f, theme::kGreen, 1.5f);
 
         draw_app_logo({m.left + 20, m.top + 16, m.left + 116, m.top + 112});
@@ -316,7 +316,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         auto sys = engine_.system_summary();
         std::wstring about_txt =
             L"Built in native C++20 (Win32 + D3D11 DXGI Flip-Model Direct2D) by leebayouk.\n"
-            L"Zero background residency: 62 optimization modules, 31 one-click repairs, and headless --reapply-drifted recovery.\n\n"
+            L"Zero background residency: 65 optimization modules, 31 one-click repairs, and headless --reapply-drifted recovery.\n\n"
             L"Vanguard & EAC Safe Defaults: Apply Safe Preset protects TPM, Secure Boot, HVCI/VBS, "
             L"vgc/vgk, EventLog, BFE, Defender, Windows Update, and Microsoft Store.\n\n"
             L"Hardware: " + sys.hardware_profile_tag() + L" - " + sys.one_line() + L"\n"
@@ -355,8 +355,8 @@ void MainWindow::render_tooltip(D2D1_SIZE_F sz, bool modal_open) {
             D2D1_RECT_F tip_rc{tr.left, tr.top, tr.right, tr.bottom};
             fill_rrect({tip_rc.left + 2.0f, tip_rc.top + 3.0f, tip_rc.right + 2.0f, tip_rc.bottom + 3.0f},
                        7.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.45f));
-            fill_rrect(tip_rc, 0.0f, theme::hex(0x111722, 0.98f));
-            draw_rrect(tip_rc, 0.0f, theme::kBorderStrong);
+            fill_rrect(tip_rc, 8.0f, theme::hex(0x111722, 0.98f));
+            draw_rrect(tip_rc, 8.0f, theme::kBorderStrong);
             draw_hud_brackets(tip_rc, 5.5f, theme::kGreen, 1.25f);
             if (tip_layout) {
                 brush_->SetColor(theme::kText);

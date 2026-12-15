@@ -34,7 +34,6 @@ private:
         // 7=min, 8=close, 9=info_tweak, 10=update_btn, 11=about_logo, 12=modal_close,
         // 13=confirm_rp_and_apply, 14=confirm_apply_only,
         // 15=startup_disable, 16=startup_enable, 17=startup_disable_all, 18=startup_enable_all, 19=startup_refresh,
-        // 20=export_profile, 21=import_profile,
         // 22=filter_pill, 23=search_box, 24=clear_search,
         // 25=appx_remove, 26=appx_refresh,
         // 27=task_disable, 28=task_enable, 29=task_refresh,
@@ -48,7 +47,8 @@ private:
         // 61=proc_refresh, 62=proc_lower_prio, 63=proc_kill,
         // 64=toggle_auto_reapply_logon, 65=toggle_auto_reapply_launch,
         // 66=toggle_advanced_mode, 67=apply_balanced_preset, 68=jump_repairs, 69=jump_monitor,
-        // 70=repair_filter_chip, 71=repair_search_box, 72=repair_search_clear
+        // 70=repair_filter_chip, 71=repair_search_box, 72=repair_search_clear,
+        // 73=maximize_toggle, 74=safe_game_boost, 75=safe_lag_reduction
         int param = 0;
     };
 
@@ -73,6 +73,7 @@ private:
     void draw_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col);
     void draw_hud_brackets(D2D1_RECT_F r, float len, D2D1_COLOR_F col, float stroke = 1.5f);
     void draw_animated_checkmark(D2D1_POINT_2F center, float size, float progress, D2D1_COLOR_F col, float stroke = 1.8f);
+    void draw_nav_icon(int icon_id, D2D1_POINT_2F center, D2D1_COLOR_F col);
     void spawn_click_pulse(D2D1_RECT_F r, D2D1_COLOR_F col);
     void draw_text(const std::wstring& txt, IDWriteTextFormat* fmt, D2D1_RECT_F r, D2D1_COLOR_F col);
     void draw_btn(D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg,
@@ -86,7 +87,6 @@ private:
     void trigger_update_check(bool silent);
     void trigger_update_install();
 
-    std::wstring pick_profile_file(bool save_dialog);
     void restart_pc_now();
     void check_first_run_whats_new();
     void load_ui_settings();
@@ -229,6 +229,11 @@ private:
     ComPtr<IDWriteTextFormat> font_brand_sub_;
     ComPtr<IDWriteTextFormat> font_brand_micro_;
     ComPtr<IDWriteTextFormat> font_group_;
+    ComPtr<IDWriteTextFormat> font_hero_;
+    ComPtr<IDWriteTextFormat> font_subtitle_;
+    ComPtr<IDWriteTextFormat> font_cta_;
+    ComPtr<IDWriteTextFormat> font_cta_sub_;
+    ComPtr<IDWriteTextFormat> font_brand_left_;
 };
 
 } // namespace maxopt

@@ -9,29 +9,27 @@
 namespace maxopt {
 using namespace ui_detail;
 
-void MainWindow::fill_rrect(D2D1_RECT_F r, float, D2D1_COLOR_F col) {
+void MainWindow::fill_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col) {
     brush_->SetColor(col);
-    rt_->FillRectangle(r, brush_.ptr);
+    if (rad > 0.5f) {
+        rt_->FillRoundedRectangle(D2D1::RoundedRect(r, rad, rad), brush_.ptr);
+    } else {
+        rt_->FillRectangle(r, brush_.ptr);
+    }
 }
 
-void MainWindow::draw_rrect(D2D1_RECT_F r, float, D2D1_COLOR_F col) {
+void MainWindow::draw_rrect(D2D1_RECT_F r, float rad, D2D1_COLOR_F col) {
     brush_->SetColor(col);
-    rt_->DrawRectangle({r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f}, brush_.ptr, 1.0f);
+    D2D1_RECT_F inset{r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f};
+    if (rad > 0.5f) {
+        rt_->DrawRoundedRectangle(D2D1::RoundedRect(inset, rad, rad), brush_.ptr, 1.0f);
+    } else {
+        rt_->DrawRectangle(inset, brush_.ptr, 1.0f);
+    }
 }
 
-void MainWindow::draw_hud_brackets(D2D1_RECT_F r, float len, D2D1_COLOR_F col, float stroke) {
-    float l = std::min(len, std::min((r.right - r.left) * 0.35f, (r.bottom - r.top) * 0.35f));
-    if (l < 2.0f) return;
-    brush_->SetColor(col);
-    float o = stroke * 0.5f;
-    rt_->DrawLine({r.left, r.top + o}, {r.left + l, r.top + o}, brush_.ptr, stroke);
-    rt_->DrawLine({r.left + o, r.top}, {r.left + o, r.top + l}, brush_.ptr, stroke);
-    rt_->DrawLine({r.right - l, r.top + o}, {r.right, r.top + o}, brush_.ptr, stroke);
-    rt_->DrawLine({r.right - o, r.top}, {r.right - o, r.top + l}, brush_.ptr, stroke);
-    rt_->DrawLine({r.left, r.bottom - o}, {r.left + l, r.bottom - o}, brush_.ptr, stroke);
-    rt_->DrawLine({r.left + o, r.bottom - l}, {r.left + o, r.bottom}, brush_.ptr, stroke);
-    rt_->DrawLine({r.right - l, r.bottom - o}, {r.right, r.bottom - o}, brush_.ptr, stroke);
-    rt_->DrawLine({r.right - o, r.bottom - l}, {r.right - o, r.bottom}, brush_.ptr, stroke);
+void MainWindow::draw_hud_brackets(D2D1_RECT_F, float, D2D1_COLOR_F, float) {
+    // Minimalist rounded UI surface
 }
 
 void MainWindow::draw_animated_checkmark(D2D1_POINT_2F center, float size, float progress, D2D1_COLOR_F col, float stroke) {
@@ -46,6 +44,80 @@ void MainWindow::draw_animated_checkmark(D2D1_POINT_2F center, float size, float
     if (seg.leg2 > 0.01f) {
         D2D1_POINT_2F m2{logic::lerp_float(p1.x, p2.x, seg.leg2), logic::lerp_float(p1.y, p2.y, seg.leg2)};
         rt_->DrawLine(p1, m2, brush_.ptr, stroke);
+    }
+}
+
+void MainWindow::draw_nav_icon(int icon_id, D2D1_POINT_2F c, D2D1_COLOR_F col) {
+    brush_->SetColor(col);
+    const float s = 1.4f;
+    switch (icon_id) {
+        case 0: { // Home (house)
+            rt_->DrawLine({c.x - 6.5f, c.y - 0.5f}, {c.x, c.y - 6.5f}, brush_.ptr, s);
+            rt_->DrawLine({c.x, c.y - 6.5f}, {c.x + 6.5f, c.y - 0.5f}, brush_.ptr, s);
+            rt_->DrawRoundedRectangle(D2D1::RoundedRect({c.x - 4.5f, c.y - 0.5f, c.x + 4.5f, c.y + 6.0f}, 1.0f, 1.0f), brush_.ptr, s);
+            rt_->DrawLine({c.x - 1.5f, c.y + 6.0f}, {c.x - 1.5f, c.y + 2.2f}, brush_.ptr, s);
+            rt_->DrawLine({c.x + 1.5f, c.y + 6.0f}, {c.x + 1.5f, c.y + 2.2f}, brush_.ptr, s);
+            break;
+        }
+        case 1: { // Troubleshooter (wrench)
+            rt_->DrawLine({c.x - 4.5f, c.y + 4.5f}, {c.x + 2.0f, c.y - 2.0f}, brush_.ptr, s + 0.3f);
+            rt_->DrawEllipse(D2D1::Ellipse({c.x + 3.5f, c.y - 3.5f}, 3.0f, 3.0f), brush_.ptr, s);
+            rt_->FillEllipse(D2D1::Ellipse({c.x - 4.5f, c.y + 4.5f}, 1.3f, 1.3f), brush_.ptr);
+            break;
+        }
+        case 2: { // Restore (undo clock)
+            rt_->DrawEllipse(D2D1::Ellipse(c, 5.8f, 5.8f), brush_.ptr, s);
+            rt_->DrawLine({c.x, c.y - 3.2f}, {c.x, c.y + 0.4f}, brush_.ptr, s);
+            rt_->DrawLine({c.x, c.y + 0.4f}, {c.x + 2.8f, c.y + 2.0f}, brush_.ptr, s);
+            break;
+        }
+        case 3: { // Settings (gear)
+            rt_->DrawEllipse(D2D1::Ellipse(c, 2.4f, 2.4f), brush_.ptr, s);
+            rt_->DrawEllipse(D2D1::Ellipse(c, 5.2f, 5.2f), brush_.ptr, s);
+            rt_->DrawLine({c.x, c.y - 7.0f}, {c.x, c.y - 5.2f}, brush_.ptr, s);
+            rt_->DrawLine({c.x, c.y + 5.2f}, {c.x, c.y + 7.0f}, brush_.ptr, s);
+            rt_->DrawLine({c.x - 7.0f, c.y}, {c.x - 5.2f, c.y}, brush_.ptr, s);
+            rt_->DrawLine({c.x + 5.2f, c.y}, {c.x + 7.0f, c.y}, brush_.ptr, s);
+            break;
+        }
+        case 4: { // Performance (bolt)
+            rt_->DrawLine({c.x + 1.5f, c.y - 6.5f}, {c.x - 3.8f, c.y + 0.5f}, brush_.ptr, s);
+            rt_->DrawLine({c.x - 3.8f, c.y + 0.5f}, {c.x + 0.8f, c.y + 0.5f}, brush_.ptr, s);
+            rt_->DrawLine({c.x + 0.8f, c.y + 0.5f}, {c.x - 1.5f, c.y + 6.5f}, brush_.ptr, s);
+            rt_->DrawLine({c.x - 1.5f, c.y + 6.5f}, {c.x + 4.0f, c.y - 0.8f}, brush_.ptr, s);
+            break;
+        }
+        case 5: { // Debloat / Shield
+            rt_->DrawLine({c.x, c.y - 6.5f}, {c.x + 5.5f, c.y - 4.0f}, brush_.ptr, s);
+            rt_->DrawLine({c.x + 5.5f, c.y - 4.0f}, {c.x + 4.8f, c.y + 2.0f}, brush_.ptr, s);
+            rt_->DrawLine({c.x + 4.8f, c.y + 2.0f}, {c.x, c.y + 6.5f}, brush_.ptr, s);
+            rt_->DrawLine({c.x, c.y + 6.5f}, {c.x - 4.8f, c.y + 2.0f}, brush_.ptr, s);
+            rt_->DrawLine({c.x - 4.8f, c.y + 2.0f}, {c.x - 5.5f, c.y - 4.0f}, brush_.ptr, s);
+            rt_->DrawLine({c.x - 5.5f, c.y - 4.0f}, {c.x, c.y - 6.5f}, brush_.ptr, s);
+            break;
+        }
+        case 6: { // Game Boost (gamepad)
+            rt_->DrawRoundedRectangle(D2D1::RoundedRect({c.x - 7.5f, c.y - 4.5f, c.x + 7.5f, c.y + 4.5f}, 3.5f, 3.5f), brush_.ptr, s);
+            rt_->DrawLine({c.x - 4.8f, c.y}, {c.x - 1.6f, c.y}, brush_.ptr, s);
+            rt_->DrawLine({c.x - 3.2f, c.y - 1.6f}, {c.x - 3.2f, c.y + 1.6f}, brush_.ptr, s);
+            rt_->FillEllipse(D2D1::Ellipse({c.x + 2.5f, c.y + 1.0f}, 1.0f, 1.0f), brush_.ptr);
+            rt_->FillEllipse(D2D1::Ellipse({c.x + 4.6f, c.y - 1.0f}, 1.0f, 1.0f), brush_.ptr);
+            break;
+        }
+        case 7: { // Lag Reduction (globe)
+            rt_->DrawEllipse(D2D1::Ellipse(c, 6.2f, 6.2f), brush_.ptr, s);
+            rt_->DrawEllipse(D2D1::Ellipse(c, 2.8f, 6.2f), brush_.ptr, 1.1f);
+            rt_->DrawLine({c.x - 6.0f, c.y}, {c.x + 6.0f, c.y}, brush_.ptr, 1.1f);
+            break;
+        }
+        case 8: { // Cache Clean (sparkle/broom)
+            rt_->DrawLine({c.x - 4.5f, c.y + 4.5f}, {c.x + 4.5f, c.y - 4.5f}, brush_.ptr, s);
+            rt_->DrawLine({c.x - 5.5f, c.y + 1.5f}, {c.x - 1.5f, c.y + 5.5f}, brush_.ptr, s);
+            rt_->DrawLine({c.x - 1.5f, c.y - 5.5f}, {c.x - 1.5f, c.y - 2.0f}, brush_.ptr, 1.1f);
+            rt_->DrawLine({c.x - 3.2f, c.y - 3.8f}, {c.x + 0.2f, c.y - 3.8f}, brush_.ptr, 1.1f);
+            break;
+        }
+        default: break;
     }
 }
 
@@ -85,17 +157,8 @@ void MainWindow::draw_btn(D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F
 
     D2D1_RECT_F dr = pressed ? D2D1::RectF(r.left, r.top + 1.0f, r.right, r.bottom + 1.0f) : r;
     D2D1_COLOR_F fill_col = pressed ? lerp_color(bg, theme::kBtnPressed, 0.55f) : lerp_color(bg, hover_bg, ht);
-    fill_rrect(dr, 0.0f, fill_col);
-    if (!pressed) {
-        brush_->SetColor(theme::kTopHighlight);
-        rt_->DrawLine({dr.left + 1.0f, dr.top + 1.5f}, {dr.right - 1.0f, dr.top + 1.5f}, brush_.ptr, 1.0f);
-    }
-    draw_rrect(dr, 0.0f, lerp_color(base_border, hover_border, ht));
-    if (ht > 0.15f) {
-        D2D1_COLOR_F tick_col = is_green ? theme::kGreen : (is_amber ? theme::kAmber : (is_red ? theme::kRed : theme::kText));
-        tick_col.a = ht * 0.72f;
-        draw_hud_brackets(dr, 4.5f, tick_col, 1.25f);
-    }
+    fill_rrect(dr, 7.0f, fill_col);
+    draw_rrect(dr, 7.0f, lerp_color(base_border, hover_border, ht));
     draw_text(label, font_badge_.ptr, dr, fg);
     hits_.push_back({hit_r, kind, param});
 }
@@ -130,116 +193,37 @@ void MainWindow::render() {
     const bool modal_open = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
     const float bottom_bar_h = kFooterH + (reboot_banner_visible_.load() ? kRebootH : 0.0f);
 
+    // Full-width Minimalist Top Header Bar + Left Sidebar Surface
     brush_->SetColor(theme::kRail);
-    rt_->FillRectangle(D2D1::RectF(0, 0, kRailW, sz.height - kFooterH), brush_.ptr);
+    rt_->FillRectangle(D2D1::RectF(0, 0, sz.width, kTitleH), brush_.ptr);
+    rt_->FillRectangle(D2D1::RectF(0, kTitleH, kRailW, sz.height - kFooterH), brush_.ptr);
+    rt_->FillRectangle(D2D1::RectF(0, sz.height - kFooterH, sz.width, sz.height), brush_.ptr);
 
     brush_->SetColor(theme::kBorder);
-    rt_->DrawLine({kRailW, kTitleH}, {sz.width, kTitleH}, brush_.ptr, 1.0f);
-    rt_->DrawLine({kRailW, 0}, {kRailW, sz.height - kFooterH}, brush_.ptr, 1.0f);
+    rt_->DrawLine({0, kTitleH}, {sz.width, kTitleH}, brush_.ptr, 1.0f);
+    rt_->DrawLine({kRailW, kTitleH}, {kRailW, sz.height - kFooterH}, brush_.ptr, 1.0f);
     rt_->DrawLine({0, sz.height - kFooterH}, {sz.width, sz.height - kFooterH}, brush_.ptr, 1.0f);
-
-    // Sharp Tactical HUD Brand Card at top of the left rail (zero rounded corners)
-    D2D1_RECT_F brand_box{12.0f, 12.0f, kRailW - 12.0f, 156.0f};
-    bool brand_hot = !modal_open && pt_in_rect(mouse_dip_, brand_box);
-    float mid_b = (brand_box.left + brand_box.right) * 0.5f;
-
-    // Outer sharp dark frame & recessed inner HUD plate
-    brush_->SetColor(theme::hex(0x0B0E14));
-    rt_->FillRectangle(brand_box, brush_.ptr);
-    D2D1_RECT_F inner_b{brand_box.left + 4.0f, brand_box.top + 4.0f, brand_box.right - 4.0f, brand_box.bottom - 4.0f};
-    brush_->SetColor(brand_hot ? theme::kCardHover : theme::kCard);
-    rt_->FillRectangle(inner_b, brush_.ptr);
-
-    // Subtle technical grid & top ruler ticks inside the HUD plate
-    brush_->SetColor(theme::hex(0x334155, 0.20f));
-    for (float gx = inner_b.left + 28.0f; gx < inner_b.right - 8.0f; gx += 28.0f) {
-        rt_->DrawLine({gx, inner_b.top}, {gx, inner_b.bottom}, brush_.ptr, 0.75f);
-    }
-    for (float gy = inner_b.top + 28.0f; gy < inner_b.bottom - 8.0f; gy += 28.0f) {
-        rt_->DrawLine({inner_b.left, gy}, {inner_b.right, gy}, brush_.ptr, 0.75f);
-    }
-    brush_->SetColor(theme::hex(0x64748B, 0.35f));
-    for (float tx = mid_b - 48.0f; tx <= mid_b + 48.0f; tx += 8.0f) {
-        float th = (std::fabs(tx - mid_b) < 1.0f || std::fabs(std::fmod(tx - mid_b, 24.0f)) < 1.0f) ? 5.0f : 3.0f;
-        rt_->DrawLine({tx, inner_b.top + 1.0f}, {tx, inner_b.top + 1.0f + th}, brush_.ptr, 1.0f);
-    }
-
-    // Crisp outer border & inner hairline
-    brush_->SetColor(brand_hot ? theme::kBorderStrong : theme::kBorder);
-    rt_->DrawRectangle({brand_box.left + 0.5f, brand_box.top + 0.5f, brand_box.right - 0.5f, brand_box.bottom - 0.5f}, brush_.ptr, 1.0f);
-    brush_->SetColor(theme::hex(0x334155, 0.45f));
-    rt_->DrawRectangle({inner_b.left + 0.5f, inner_b.top + 0.5f, inner_b.right - 0.5f, inner_b.bottom - 0.5f}, brush_.ptr, 1.0f);
-
-    // Tactical sharp L-corner brackets
-    const float brk = 10.0f;
-    brush_->SetColor(brand_hot ? theme::kText : theme::kBorderStrong);
-    rt_->DrawLine({brand_box.left, brand_box.top + 0.75f}, {brand_box.left + brk, brand_box.top + 0.75f}, brush_.ptr, 1.5f);
-    rt_->DrawLine({brand_box.left + 0.75f, brand_box.top}, {brand_box.left + 0.75f, brand_box.top + brk}, brush_.ptr, 1.5f);
-    rt_->DrawLine({brand_box.right - brk, brand_box.top + 0.75f}, {brand_box.right, brand_box.top + 0.75f}, brush_.ptr, 1.5f);
-    rt_->DrawLine({brand_box.right - 0.75f, brand_box.top}, {brand_box.right - 0.75f, brand_box.top + brk}, brush_.ptr, 1.5f);
-    rt_->DrawLine({brand_box.left, brand_box.bottom - 0.75f}, {brand_box.left + brk, brand_box.bottom - 0.75f}, brush_.ptr, 1.5f);
-    rt_->DrawLine({brand_box.left + 0.75f, brand_box.bottom - brk}, {brand_box.left + 0.75f, brand_box.bottom}, brush_.ptr, 1.5f);
-    rt_->DrawLine({brand_box.right - brk, brand_box.bottom - 0.75f}, {brand_box.right, brand_box.bottom - 0.75f}, brush_.ptr, 1.5f);
-    rt_->DrawLine({brand_box.right - 0.75f, brand_box.bottom - brk}, {brand_box.right - 0.75f, brand_box.bottom}, brush_.ptr, 1.5f);
-
-    // Top-left accent notch, bottom-right amber notch & top/bottom center accent bars
-    brush_->SetColor(theme::kGreen);
-    rt_->FillRectangle({brand_box.left + 2.0f, brand_box.top + 2.0f, brand_box.left + 7.0f, brand_box.top + 7.0f}, brush_.ptr);
-    rt_->FillRectangle({mid_b - 22.0f, brand_box.top, mid_b + 22.0f, brand_box.top + 2.0f}, brush_.ptr);
-    brush_->SetColor(D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, 0.7f));
-    rt_->FillRectangle({mid_b - 18.0f, brand_box.bottom - 2.0f, mid_b + 18.0f, brand_box.bottom}, brush_.ptr);
-    brush_->SetColor(theme::kAmber);
-    rt_->FillRectangle({brand_box.right - 7.0f, brand_box.bottom - 7.0f, brand_box.right - 2.0f, brand_box.bottom - 2.0f}, brush_.ptr);
-
-    // Centered emblem with subtle HUD halo ring
-    const float logo_cy = brand_box.top + 44.0f;
-    brush_->SetColor(D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, brand_hot ? 0.22f : 0.12f));
-    rt_->DrawEllipse(D2D1::Ellipse({mid_b, logo_cy}, 35.5f, 35.5f), brush_.ptr, 1.5f);
-    draw_app_logo({mid_b - 33.0f, logo_cy - 33.0f, mid_b + 33.0f, logo_cy + 33.0f});
-
-    // Centered Title, Accented Subtitle with flanking lines, and Micro Tagline
-    draw_text(L"FuckWindowsBai", font_brand_.ptr,
-              {inner_b.left + 4.0f, brand_box.top + 81.0f, inner_b.right - 4.0f, brand_box.top + 105.0f}, theme::kText);
-
-    const float sub_mid_y = brand_box.top + 114.0f;
-    brush_->SetColor(D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, 0.45f));
-    rt_->DrawLine({inner_b.left + 12.0f, sub_mid_y}, {mid_b - 64.0f, sub_mid_y}, brush_.ptr, 1.0f);
-    rt_->DrawLine({mid_b + 64.0f, sub_mid_y}, {inner_b.right - 12.0f, sub_mid_y}, brush_.ptr, 1.0f);
-    draw_text(L"WINDOWS OPTIMIZER", font_brand_sub_.ptr,
-              {inner_b.left + 4.0f, brand_box.top + 105.0f, inner_b.right - 4.0f, brand_box.top + 123.0f}, theme::kGreen);
-
-    draw_text(L"ONE-TIME RUN  \u2022  MAX ENGINE", font_brand_micro_.ptr,
-              {inner_b.left + 4.0f, brand_box.top + 122.0f, inner_b.right - 4.0f, brand_box.bottom - 6.0f}, theme::kMuted);
-    hits_.push_back({brand_box, 11, 0});
-
-    // Top Bar: Status pills on left, Global Search (Ctrl+F) in center, Update + window controls on right
-    D2D1_RECT_F pill{kRailW + 14, 15, kRailW + 114, 39};
-    fill_rrect(pill, 6.0f, theme::kGreenBg);
-    draw_rrect(pill, 6.0f, theme::kGreen);
-    draw_text(L"Vanguard-Safe", font_badge_.ptr, pill, theme::kGreen);
-
-    D2D1_RECT_F ver_pill{kRailW + 122, 15, kRailW + 180, 39};
-    bool ver_hot = !modal_open && pt_in_rect(mouse_dip_, ver_pill);
-    fill_rrect(ver_pill, 6.0f, ver_hot ? theme::kCardHover : theme::kCard);
-    draw_rrect(ver_pill, 6.0f, ver_hot ? theme::kText : theme::kBorder);
-    draw_text(std::wstring(L"v") + kAppVersion, font_badge_.ptr, ver_pill, ver_hot ? theme::kText : theme::kMuted);
-    hits_.push_back({ver_pill, 36, 0});
 
     auto draw_btn = [&](D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg,
                         int kind, int param, bool clip_to_view = false) {
         this->draw_btn(r, label, bg, fg, kind, param, modal_open, bottom_bar_h, sz, clip_to_view);
     };
 
-    int procs = engine_.live_process_count();
-    D2D1_RECT_F proc_pill{kRailW + 186, 15, kRailW + 286, 39};
-    fill_rrect(proc_pill, 0.0f, theme::kCard);
-    draw_rrect(proc_pill, 0.0f, theme::kBorder);
-    draw_text(L"Procs: " + std::to_wstring(procs), font_badge_.ptr, proc_pill, theme::kSubtleText);
+    // Header Left: Clean Shield Logo + FuckWindowsBai + Version + Subtitle
+    D2D1_RECT_F brand_hit{14.0f, 10.0f, 224.0f, kTitleH - 8.0f};
+    if (logo_bmp_) {
+        draw_app_logo({16.0f, 15.0f, 44.0f, 43.0f});
+    } else {
+        draw_nav_icon(5, {30.0f, 29.0f}, theme::kSubtleText);
+    }
+    draw_text(L"FuckWindowsBai", font_brand_left_.ptr, {52.0f, 11.0f, 186.0f, 32.0f}, theme::kText);
+    draw_text(L"One-Click PC Optimizer", font_group_.ptr, {52.0f, 32.0f, 210.0f, 48.0f}, theme::kMuted);
+    hits_.push_back({brand_hit, 11, 0});
 
-    draw_btn({kRailW + 292, 15, kRailW + 398, 39},
-             advanced_mode_ ? L"Advanced Mode" : L"Simple Mode",
-             advanced_mode_ ? theme::kAmberBg : theme::kGreenBg,
-             advanced_mode_ ? theme::kAmber : theme::kGreen, 66, 0);
+    D2D1_RECT_F ver_rc{186.0f, 14.0f, 240.0f, 32.0f};
+    bool ver_hot = !modal_open && pt_in_rect(mouse_dip_, ver_rc);
+    draw_text(std::wstring(L"v") + kAppVersion, font_small_.ptr, ver_rc, ver_hot ? theme::kText : theme::kMuted);
+    hits_.push_back({ver_rc, 36, 0});
 
     UpdateInfo uinfo;
     {
@@ -247,46 +231,106 @@ void MainWindow::render() {
         uinfo = update_info_;
     }
 
+    // Header Right: Clean Minimalist Window Controls (-, [], X)
     float right_x = sz.width - 14.0f;
-    draw_btn({right_x - 32, 12, right_x, 42}, L"X", theme::kCard, theme::kMuted, 8, 0);
-    right_x -= 38.0f;
-    draw_btn({right_x - 32, 12, right_x, 42}, L"_", theme::kCard, theme::kMuted, 7, 0);
-    right_x -= 38.0f;
+    auto draw_win_ctrl = [&](D2D1_RECT_F rc, int kind, bool is_close) {
+        bool hot = !modal_open && pt_in_rect(mouse_dip_, rc);
+        uint64_t hk = make_hit_key(kind, 0);
+        if (hot) hovered_hit_key_ = hk;
+        float ht = 0.0f;
+        if (auto it = hover_alphas_.find(hk); it != hover_alphas_.end()) ht = it->second;
+        else if (hot) ht = 0.25f;
+        if (ht > 0.01f) {
+            fill_rrect(rc, 6.0f, lerp_color(theme::kRail, is_close ? theme::kRedBg : theme::kCardHover, ht));
+        }
+        D2D1_COLOR_F fg = lerp_color(theme::kMuted, is_close ? theme::kRed : theme::kText, ht);
+        float cx = (rc.left + rc.right) * 0.5f;
+        float cy = (rc.top + rc.bottom) * 0.5f;
+        brush_->SetColor(fg);
+        if (kind == 7) {
+            rt_->DrawLine({cx - 5.0f, cy}, {cx + 5.0f, cy}, brush_.ptr, 1.3f);
+        } else if (kind == 73) {
+            rt_->DrawRectangle({cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f}, brush_.ptr, 1.3f);
+        } else {
+            rt_->DrawLine({cx - 4.5f, cy - 4.5f}, {cx + 4.5f, cy + 4.5f}, brush_.ptr, 1.3f);
+            rt_->DrawLine({cx + 4.5f, cy - 4.5f}, {cx - 4.5f, cy + 4.5f}, brush_.ptr, 1.3f);
+        }
+        hits_.push_back({rc, kind, 0});
+    };
+    draw_win_ctrl({right_x - 30.0f, 14.0f, right_x, 44.0f}, 8, true);
+    right_x -= 34.0f;
+    draw_win_ctrl({right_x - 30.0f, 14.0f, right_x, 44.0f}, 73, false);
+    right_x -= 34.0f;
+    draw_win_ctrl({right_x - 30.0f, 14.0f, right_x, 44.0f}, 7, false);
+    right_x -= 44.0f;
 
-    std::wstring upd_label = uinfo.available ? (L"Update " + uinfo.latest_version) : L"Check Update";
-    draw_btn({right_x - 112, 12, right_x, 42}, upd_label,
-             uinfo.available ? theme::kGreenBg : theme::kCard,
-             uinfo.available ? theme::kGreen : theme::kText, 10, 0);
-    right_x -= 122.0f;
+    // Segmented Pill Toggle: [ • Simple | Advanced ]
+    const float tog_w = 160.0f;
+    D2D1_RECT_F tog_outer{right_x - tog_w, 14.0f, right_x, 44.0f};
+    fill_rrect(tog_outer, 15.0f, theme::kBg);
+    draw_rrect(tog_outer, 15.0f, theme::kBorder);
+    const float tog_mid = (tog_outer.left + tog_outer.right) * 0.5f;
+    D2D1_RECT_F simp_rc{tog_outer.left + 3.0f, tog_outer.top + 3.0f, tog_mid - 1.0f, tog_outer.bottom - 3.0f};
+    D2D1_RECT_F adv_rc{tog_mid + 1.0f, tog_outer.top + 3.0f, tog_outer.right - 3.0f, tog_outer.bottom - 3.0f};
 
-    // Amber Drift count pill in Top Bar when Windows resets any applied baseline tweaks
-    const size_t top_drift = engine_.drifted_count();
-    float search_l = kRailW + 406.0f;
-    if (top_drift > 0) {
-        draw_btn({kRailW + 404.0f, 15.0f, kRailW + 478.0f, 39.0f},
-                 L"Drift: " + std::to_wstring(top_drift),
-                 theme::kAmberBg, theme::kAmber, 48, 0);
-        search_l = kRailW + 486.0f;
+    bool simp_hot = !modal_open && pt_in_rect(mouse_dip_, simp_rc);
+    bool adv_hot  = !modal_open && pt_in_rect(mouse_dip_, adv_rc);
+    if (!advanced_mode_) {
+        fill_rrect(simp_rc, 12.0f, theme::kCardHover);
+        draw_rrect(simp_rc, 12.0f, theme::kBorderStrong);
+        brush_->SetColor(theme::kGreen);
+        rt_->FillEllipse(D2D1::Ellipse({simp_rc.left + 14.0f, (simp_rc.top + simp_rc.bottom) * 0.5f}, 3.2f, 3.2f), brush_.ptr);
+        draw_text(L"Simple", font_badge_.ptr, {simp_rc.left + 12.0f, simp_rc.top, simp_rc.right, simp_rc.bottom}, theme::kText);
+        draw_text(L"Advanced", font_badge_.ptr, adv_rc, adv_hot ? theme::kText : theme::kMuted);
+    } else {
+        fill_rrect(adv_rc, 12.0f, theme::kAmberBg);
+        draw_rrect(adv_rc, 12.0f, theme::kAmber);
+        brush_->SetColor(theme::kAmber);
+        rt_->FillEllipse(D2D1::Ellipse({adv_rc.left + 10.0f, (adv_rc.top + adv_rc.bottom) * 0.5f}, 3.0f, 3.0f), brush_.ptr);
+        draw_text(L"Simple", font_badge_.ptr, simp_rc, simp_hot ? theme::kText : theme::kMuted);
+        draw_text(L"Advanced", font_badge_.ptr, {adv_rc.left + 8.0f, adv_rc.top, adv_rc.right, adv_rc.bottom}, theme::kAmber);
+    }
+    hits_.push_back({simp_rc, 66, 0});
+    hits_.push_back({adv_rc, 66, 1});
+    right_x -= (tog_w + 12.0f);
+
+    if (uinfo.available) {
+        std::wstring upd_label = L"Update " + uinfo.latest_version;
+        draw_btn({right_x - 106.0f, 15.0f, right_x, 43.0f}, upd_label, theme::kGreenBg, theme::kGreen, 10, 0);
+        right_x -= 114.0f;
     }
 
-    // Compact Global Search Box (Ctrl+F) in Top Bar
-    float search_r = std::min(right_x, search_l + 260.0f);
-    if (search_r - search_l >= 110.0f) {
-        D2D1_RECT_F sbox{search_l, 13, search_r, 41};
-        fill_rrect(sbox, 6.0f, theme::kCard);
-        draw_rrect(sbox, 6.0f, (search_focused_ || !search_query_.empty()) ? theme::kBorderStrong : theme::kBorder);
-        std::wstring stxt = search_query_.empty()
-            ? (search_focused_ ? L"|" : L"Search tweaks (Ctrl+F)...")
-            : (search_query_ + (search_focused_ ? L"|" : L""));
-        draw_text(stxt, font_small_.ptr, {sbox.left + 9, sbox.top + 5, sbox.right - 24, sbox.bottom - 3},
-                  search_query_.empty() ? theme::kMuted : theme::kText);
-        hits_.push_back({sbox, 23, 0});
-        if (!search_query_.empty()) {
-            draw_btn({sbox.right - 22, sbox.top + 4, sbox.right - 4, sbox.bottom - 4}, L"x", theme::kBg, theme::kMuted, 24, 0);
+    const size_t top_drift = engine_.drifted_count();
+    if (top_drift > 0) {
+        draw_btn({right_x - 76.0f, 15.0f, right_x, 43.0f},
+                 L"Drift: " + std::to_wstring(top_drift),
+                 theme::kAmberBg, theme::kAmber, 48, 0);
+        right_x -= 84.0f;
+    }
+
+    // Compact Global Search Box (Ctrl+F) shown in Advanced Mode or when searching
+    const bool show_top_search = (advanced_mode_ || search_focused_ || !search_query_.empty() || filter_mode_ != 0);
+    if (show_top_search) {
+        float search_l = std::max(kRailW + 46.0f, right_x - 250.0f);
+        if (right_x - search_l >= 120.0f) {
+            D2D1_RECT_F sbox{search_l, 15.0f, right_x, 43.0f};
+            fill_rrect(sbox, 8.0f, theme::kBg);
+            draw_rrect(sbox, 8.0f, (search_focused_ || !search_query_.empty()) ? theme::kBorderStrong : theme::kBorder);
+            std::wstring stxt = search_query_.empty()
+                ? (search_focused_ ? L"|" : L"Search tweaks (Ctrl+F)...")
+                : (search_query_ + (search_focused_ ? L"|" : L""));
+            draw_text(stxt, font_small_.ptr, {sbox.left + 10.0f, sbox.top + 5.0f, sbox.right - 24.0f, sbox.bottom - 3.0f},
+                      search_query_.empty() ? theme::kMuted : theme::kText);
+            hits_.push_back({sbox, 23, 0});
+            if (!search_query_.empty()) {
+                draw_btn({sbox.right - 22.0f, sbox.top + 4.0f, sbox.right - 4.0f, sbox.bottom - 4.0f}, L"x", theme::kCard, theme::kMuted, 24, 0);
+            }
         }
     }
 
-    // Gather live counts for the 4 categorized nav items & 8 categories
+    int procs = engine_.live_process_count();
+
+    // Gather live counts for navigation items & categories
     auto items = engine_.snapshot_views();
     auto startup_items = engine_.snapshot_startup();
     auto appx_items = engine_.snapshot_appx();
@@ -299,12 +343,31 @@ void MainWindow::render() {
     int cat_rec_applied[8]{};
     int total_all = 0, applied_all = 0, perf_tot = 0, perf_app = 0, deb_tot = 0, deb_app = 0;
     int reboot_cnt = 0;
+    int bal_total = 0, bal_done = 0;
+    int gb_total = 0, gb_done = 0;
+    int lag_total = 0, lag_done = 0;
+    auto sys_now = engine_.system_summary();
     for (const auto& tv : items) {
         int c = static_cast<int>(tv.category);
         bool done = (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded);
         ++total_all;
         if (done) ++applied_all;
         if (tv.state == TweakState::RebootNeeded) ++reboot_cnt;
+        if (!tv.is_optional &&
+            !logic::should_skip_tweak_for_hardware(tv.id, sys_now.on_battery, sys_now.low_ram) &&
+            !logic::should_skip_tweak_for_balanced_preset(tv.id)) {
+            ++bal_total;
+            if (done) ++bal_done;
+        }
+        if (logic::is_safe_game_boost_tweak(tv.id) &&
+            !logic::should_skip_tweak_for_hardware(tv.id, sys_now.on_battery, sys_now.low_ram)) {
+            ++gb_total;
+            if (done) ++gb_done;
+        }
+        if (logic::is_safe_lag_reduction_tweak(tv.id)) {
+            ++lag_total;
+            if (done) ++lag_done;
+        }
         if (c >= 0 && c < 8) {
             cat_total[c]++;
             if (done) cat_applied[c]++;
@@ -317,15 +380,13 @@ void MainWindow::render() {
         }
     }
 
-    // 4-item Categorized Left Navigation Rail
-    float nav_y = 168.0f;
-    draw_text(L"SECTIONS", font_group_.ptr, {22, nav_y, kRailW - 14, nav_y + 16.0f}, theme::kMuted);
-    nav_y += 22.0f;
-
+    // Minimalist Left Navigation Rail (4 items in Simple Mode, 6 items in Advanced Mode)
+    float nav_y = kTitleH + 18.0f;
     const bool in_search_mode = (!search_query_.empty() || filter_mode_ != 0);
-    for (int slot = 0; slot < kNavCount; ++slot) {
-        const int i = kNavDisplayOrder[slot];
-        D2D1_RECT_F nr{12, nav_y, kRailW - 12, nav_y + 42.0f};
+    const int nav_len = advanced_mode_ ? kAdvNavCount : kSimpleNavCount;
+    for (int slot = 0; slot < nav_len; ++slot) {
+        const int i = advanced_mode_ ? kAdvNavOrder[slot] : kSimpleNavOrder[slot];
+        D2D1_RECT_F nr{12.0f, nav_y, kRailW - 12.0f, nav_y + 38.0f};
         bool sel = (!in_search_mode && selected_nav_ == i);
         bool hot = !modal_open && pt_in_rect(mouse_dip_, nr);
         uint64_t nkey = make_hit_key(1, i);
@@ -336,52 +397,68 @@ void MainWindow::render() {
 
         if (sel || nht > 0.01f) {
             D2D1_COLOR_F nbg = sel ? theme::kCardHover : lerp_color(theme::kRail, theme::kCard, nht);
-            fill_rrect(nr, 0.0f, nbg);
-            draw_rrect(nr, 0.0f, sel ? theme::kBorderStrong : lerp_color(theme::kRail, theme::kBorder, nht));
+            fill_rrect(nr, 8.0f, nbg);
+            if (sel) draw_rrect(nr, 8.0f, theme::kBorder);
         }
         if (sel && nav_indicator_y_ < 0.0f) {
-            nav_indicator_y_ = nr.top + 7.0f;
+            nav_indicator_y_ = nr.top + 8.0f;
         }
-        D2D1_COLOR_F ntxt = sel ? theme::kText : lerp_color(theme::kMuted, theme::kText, nht * 0.7f);
-        draw_text(kNavLabels[i], font_body_.ptr, {nr.left + 14, nr.top + 10, nr.right - 58, nr.bottom - 6}, ntxt);
+        D2D1_COLOR_F ntxt = sel ? theme::kText : lerp_color(theme::kMuted, theme::kText, nht * 0.75f);
+        int icon_id = 0;
+        if (i == kNavHome) icon_id = 0;
+        else if (i == kNavTools) icon_id = 1;
+        else if (i == kNavProfiles) icon_id = 2;
+        else if (i == kNavSettings) icon_id = 3;
+        else if (i == kNavPerf) icon_id = 4;
+        else if (i == kNavDebloat) icon_id = 5;
 
-        std::wstring cnt;
-        bool all_done = false;
-        if (i == kNavHome) {
-            cnt = L"Start";
-            all_done = (applied_all > 0);
-        } else if (i == kNavPerf) {
-            cnt = std::to_wstring(perf_app) + L"/" + std::to_wstring(perf_tot);
-            all_done = (perf_tot > 0 && perf_app == perf_tot);
-        } else if (i == kNavDebloat) {
-            cnt = std::to_wstring(deb_app) + L"/" + std::to_wstring(deb_tot);
-            all_done = (deb_tot > 0 && deb_app == deb_tot);
-        } else if (i == kNavTools) {
-            cnt = std::to_wstring(repair_items.size()) + L" fix";
+        draw_nav_icon(icon_id, {nr.left + 18.0f, (nr.top + nr.bottom) * 0.5f}, sel ? theme::kText : ntxt);
+        draw_text(nav_display_label(i, advanced_mode_), font_body_.ptr,
+                  {nr.left + 36.0f, nr.top + 8.0f, nr.right - (advanced_mode_ ? 46.0f : 22.0f), nr.bottom - 6.0f}, ntxt);
+
+        if (!advanced_mode_) {
+            if (sel) {
+                brush_->SetColor(theme::kGreen);
+                rt_->FillEllipse(D2D1::Ellipse({nr.right - 14.0f, (nr.top + nr.bottom) * 0.5f}, 3.5f, 3.5f), brush_.ptr);
+            }
         } else {
-            cnt = std::to_wstring(applied_all) + L"/" + std::to_wstring(total_all);
-            all_done = (total_all > 0 && applied_all == total_all);
+            std::wstring cnt;
+            bool all_done = false;
+            if (i == kNavPerf) {
+                cnt = std::to_wstring(perf_app) + L"/" + std::to_wstring(perf_tot);
+                all_done = (perf_tot > 0 && perf_app == perf_tot);
+            } else if (i == kNavDebloat) {
+                cnt = std::to_wstring(deb_app) + L"/" + std::to_wstring(deb_tot);
+                all_done = (deb_tot > 0 && deb_app == deb_tot);
+            } else if (i == kNavTools) {
+                cnt = std::to_wstring(repair_items.size());
+            } else if (i == kNavHome && sel) {
+                brush_->SetColor(theme::kGreen);
+                rt_->FillEllipse(D2D1::Ellipse({nr.right - 14.0f, (nr.top + nr.bottom) * 0.5f}, 3.2f, 3.2f), brush_.ptr);
+            }
+            if (!cnt.empty()) {
+                draw_text(cnt, font_badge_.ptr, {nr.right - 46.0f, nr.top + 8.0f, nr.right - 8.0f, nr.bottom - 8.0f},
+                          all_done ? theme::kGreen : theme::kMuted);
+            }
         }
-        draw_text(cnt, font_badge_.ptr, {nr.right - 58, nr.top + 10, nr.right - 6, nr.bottom - 10}, all_done ? theme::kGreen : theme::kMuted);
         hits_.push_back({nr, 1, i});
-        nav_y += 48.0f;
-    }
-    if (!in_search_mode && nav_indicator_y_ >= 0.0f) {
-        float iy = logic::snap_px(nav_indicator_y_, static_cast<float>(dpi_));
-        brush_->SetColor(theme::kGreen);
-        rt_->FillRectangle({12.0f, iy, 15.5f, iy + 28.0f}, brush_.ptr);
+        nav_y += 44.0f;
     }
 
-    // Sidebar Bottom Quick Controls (Export/Import Profile)
-    const float rail_bot_top = sz.height - kFooterH - 52.0f;
-    if (rail_bot_top > nav_y + 12.0f) {
+    // Bottom of Sidebar: Clean Safe Mode Active status badge
+    const float sb_foot_y = sz.height - kFooterH - 42.0f;
+    if (sb_foot_y > nav_y + 12.0f) {
         brush_->SetColor(theme::kBorder);
-        rt_->DrawLine({14.0f, rail_bot_top}, {kRailW - 14.0f, rail_bot_top}, brush_.ptr, 1.0f);
-
-        float py = rail_bot_top + 12.0f;
-        float half_w = (kRailW - 30.0f) * 0.5f;
-        draw_btn({12.0f, py, 12.0f + half_w, py + 28.0f}, L"Export Profile", theme::kCard, theme::kSubtleText, 20, 0);
-        draw_btn({18.0f + half_w, py, kRailW - 12.0f, py + 28.0f}, L"Import Profile", theme::kCard, theme::kSubtleText, 21, 0);
+        rt_->DrawLine({14.0f, sb_foot_y}, {kRailW - 14.0f, sb_foot_y}, brush_.ptr, 1.0f);
+        if (!advanced_mode_) {
+            draw_animated_checkmark({26.0f, sb_foot_y + 21.0f}, 10.0f, 1.0f, theme::kGreen, 1.8f);
+            draw_text(L"Safe Mode Active", font_small_.ptr, {38.0f, sb_foot_y + 11.0f, kRailW - 12.0f, sb_foot_y + 32.0f}, theme::kMuted);
+        } else {
+            brush_->SetColor(theme::kAmber);
+            rt_->FillEllipse(D2D1::Ellipse({26.0f, sb_foot_y + 21.0f}, 3.5f, 3.5f), brush_.ptr);
+            draw_text(L"Advanced (" + std::to_wstring(procs) + L" procs)", font_small_.ptr,
+                      {38.0f, sb_foot_y + 11.0f, kRailW - 12.0f, sb_foot_y + 32.0f}, theme::kMuted);
+        }
     }
 
     // Main content viewport
@@ -444,7 +521,7 @@ void MainWindow::render() {
                 card_border = lerp_color(theme::kBorder, glow_col, 0.25f + 0.75f * sweep.border_alpha);
             }
 
-            fill_rrect(cr, 0.0f, card_bg);
+            fill_rrect(cr, 10.0f, card_bg);
             // Subtle machined top inner highlight
             brush_->SetColor(theme::kTopHighlight);
             rt_->DrawLine({cr.left + 1.0f, cr.top + 1.5f}, {cr.right - 1.0f, cr.top + 1.5f}, brush_.ptr, 1.0f);
@@ -484,8 +561,8 @@ void MainWindow::render() {
             }
 
             brush_->SetColor(card_border);
-            rt_->DrawRectangle({cr.left + 0.5f, cr.top + 0.5f, cr.right - 0.5f, cr.bottom - 0.5f},
-                               brush_.ptr, (is_running || is_flashing) ? 1.5f : 1.0f);
+            rt_->DrawRoundedRectangle(D2D1::RoundedRect({cr.left + 0.5f, cr.top + 0.5f, cr.right - 0.5f, cr.bottom - 0.5f}, 10.0f, 10.0f),
+                                      brush_.ptr, (is_running || is_flashing) ? 1.5f : 1.0f);
             if (hi > 0.15f || is_flashing) {
                 D2D1_COLOR_F bcol = is_flashing ? glow_col : (tv.state == TweakState::Applied ? theme::kGreen : theme::kBorderStrong);
                 bcol.a = is_flashing ? (0.35f + 0.65f * sweep.border_alpha) : (hi * 0.85f);
@@ -504,8 +581,8 @@ void MainWindow::render() {
             float st_w = (tv.state == TweakState::RebootNeeded) ? 104.0f
                        : (is_running ? 88.0f : (show_chk ? 80.0f : 68.0f));
             D2D1_RECT_F badge{px, py, px + st_w, py + ph};
-            fill_rrect(badge, 0.0f, is_running ? theme::kGreenBg : st_bg);
-            draw_rrect(badge, 0.0f, is_running ? theme::kGreen : (tv.state == TweakState::Default ? theme::kBorder : st_col));
+            fill_rrect(badge, 6.0f, is_running ? theme::kGreenBg : st_bg);
+            draw_rrect(badge, 6.0f, is_running ? theme::kGreen : (tv.state == TweakState::Default ? theme::kBorder : st_col));
             if (show_chk) {
                 float chk_t = is_flashing ? std::clamp(static_cast<float>((now_ms - flash_start_ms_) / 360.0), 0.0f, 1.0f) : 1.0f;
                 draw_animated_checkmark({badge.left + 11.0f, (badge.top + badge.bottom) * 0.5f}, 9.5f, chk_t, theme::kGreen, 1.8f);
@@ -519,15 +596,15 @@ void MainWindow::render() {
                 std::wstring_view imp = logic::tweak_impact_tag(static_cast<int>(tv.category), tv.id);
                 float imp_w = (imp.size() > 10) ? 94.0f : 78.0f;
                 D2D1_RECT_F imp_rc{px, py, px + imp_w, py + ph};
-                fill_rrect(imp_rc, 0.0f, theme::kBg);
-                draw_rrect(imp_rc, 0.0f, theme::kBorderStrong);
+                fill_rrect(imp_rc, 6.0f, theme::kBg);
+                draw_rrect(imp_rc, 6.0f, theme::kBorderStrong);
                 draw_text(std::wstring(imp), font_badge_.ptr, imp_rc, theme::kSubtleText);
                 px += imp_w + 8.0f;
             }
             if (tv.is_optional) {
                 D2D1_RECT_F opt_rc{px, py, px + 114.0f, py + ph};
-                fill_rrect(opt_rc, 0.0f, theme::kAmberBg);
-                draw_rrect(opt_rc, 0.0f, theme::kAmber);
+                fill_rrect(opt_rc, 6.0f, theme::kAmberBg);
+                draw_rrect(opt_rc, 6.0f, theme::kAmber);
                 draw_text(L"Caution: Optional", font_badge_.ptr, opt_rc, theme::kAmber);
                 px += 122.0f;
             }
@@ -600,124 +677,143 @@ void MainWindow::render() {
             content_y += 40.0f;
         }
     }
-    // ==================== 4. QUICK START HOME (Newbie-Friendly Guided Setup & Goal Presets) ====================
+    // ==================== 4. HOME (Minimalist 1-Click Beginner Dashboard) ====================
     else if (selected_nav_ == kNavHome) {
-        auto sys = engine_.system_summary();
-        int rec_total = 0, rec_done = 0;
-        for (const auto& tv : items) {
-            if (tv.is_optional) continue;
-            ++rec_total;
-            if (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) ++rec_done;
-        }
-        float ratio = logic::compute_progress_ratio(rec_done, rec_total);
-        target_safe_ratio_ = ratio;
-        if (smooth_safe_ratio_ < 0.0f) smooth_safe_ratio_ = ratio;
-        else if (std::fabs(smooth_safe_ratio_ - target_safe_ratio_) > 0.002f) request_anim_frame();
+        const float avail_w = (card_r - card_l);
+        const float hero_w = std::clamp(avail_w - 40.0f, 560.0f, 740.0f);
+        const float hero_l = kRailW + ((sz.width - kRailW) - hero_w) * 0.5f;
+        const float hero_r = hero_l + hero_w;
+        const float avail_h = sz.height - kTitleH - bottom_bar_h;
+        const float total_home_h = 430.0f;
+        const float top_pad = std::max(18.0f, (avail_h - total_home_h) * 0.42f);
+        content_y = top_pad + view_slide_y;
 
-        const bool step1_done = engine_.has_backup_snapshot() || applied_all > 0;
-        const bool step2_done = (applied_all > 0);
-        const bool step3_done = (applied_all > 0 && !reboot_banner_visible_.load());
+        // Centered Hero Heading & Subtitle
+        float hy = kTitleH + content_y - snapped_scroll_y;
+        draw_text(L"Optimize your PC for gaming", font_hero_.ptr, {hero_l, hy, hero_r, hy + 38.0f}, theme::kText);
+        draw_text(L"One click to lower latency, reduce ping, and boost game smoothness safely.",
+                  font_subtitle_.ptr, {hero_l, hy + 42.0f, hero_r, hy + 66.0f}, theme::kMuted);
+        content_y += 88.0f;
 
-        // Guided 3-Step First-Run Strip: 1. Backup -> 2. Optimize -> 3. Reboot
-        float gy = kTitleH + content_y - snapped_scroll_y;
-        D2D1_RECT_F guide_rc{card_l, gy, card_r, gy + 64.0f};
-        if (guide_rc.bottom >= kTitleH && guide_rc.top <= sz.height - bottom_bar_h) {
-            fill_rrect(guide_rc, 0.0f, theme::kCard);
-            draw_rrect(guide_rc, 0.0f, theme::kBorderStrong);
-            draw_hud_brackets(guide_rc, 8.0f, theme::kGreen, 1.5f);
+        // Centered Hero Card with Large Emerald 1-Click CTA + Trust Pill
+        float hcy = kTitleH + content_y - snapped_scroll_y;
+        D2D1_RECT_F hero_card{hero_l, hcy, hero_r, hcy + 178.0f};
+        if (hero_card.bottom >= kTitleH && hero_card.top <= sz.height - bottom_bar_h) {
+            fill_rrect(hero_card, 12.0f, theme::kCard);
+            draw_rrect(hero_card, 12.0f, theme::kBorder);
 
-            const wchar_t* step_titles[3] = {L"1. Create Backup", L"2. Apply Preset", L"3. Reboot PC"};
-            const bool step_done[3] = {step1_done, step2_done, step3_done};
-            float seg_w = (guide_rc.right - guide_rc.left - 32.0f) / 3.0f;
-            for (int si = 0; si < 3; ++si) {
-                float sx = guide_rc.left + 16.0f + seg_w * static_cast<float>(si);
-                D2D1_RECT_F sr{sx, guide_rc.top + 12.0f, sx + seg_w - 10.0f, guide_rc.bottom - 12.0f};
-                fill_rrect(sr, 0.0f, step_done[si] ? theme::kGreenBg : theme::kBg);
-                draw_rrect(sr, 0.0f, step_done[si] ? theme::kGreen : theme::kBorder);
-                if (step_done[si]) {
-                    draw_animated_checkmark({sr.left + 16.0f, (sr.top + sr.bottom) * 0.5f}, 11.0f, 1.0f, theme::kGreen, 2.0f);
-                } else {
-                    brush_->SetColor(theme::kBorderStrong);
-                    rt_->DrawRectangle({sr.left + 11.0f, (sr.top + sr.bottom) * 0.5f - 5.0f,
-                                        sr.left + 21.0f, (sr.top + sr.bottom) * 0.5f + 5.0f}, brush_.ptr, 1.25f);
+            // Large Solid Emerald 1-Click Optimization Button
+            const float cta_w = std::min(344.0f, hero_w - 48.0f);
+            const float cta_l = hero_l + (hero_w - cta_w) * 0.5f;
+            D2D1_RECT_F cta_rc{cta_l, hero_card.top + 30.0f, cta_l + cta_w, hero_card.top + 96.0f};
+            bool cta_hot = !modal_open && pt_in_rect(mouse_dip_, cta_rc);
+            uint64_t cta_key = make_hit_key(67, 0);
+            if (cta_hot) hovered_hit_key_ = cta_key;
+            bool cta_pressed = (!modal_open && cta_hot && pressed_hit_key_ == cta_key);
+            float cta_ht = 0.0f;
+            if (auto it = hover_alphas_.find(cta_key); it != hover_alphas_.end()) cta_ht = it->second;
+            else if (cta_hot) cta_ht = 0.25f;
+
+            D2D1_RECT_F cta_dr = cta_pressed ? D2D1::RectF(cta_rc.left, cta_rc.top + 1.0f, cta_rc.right, cta_rc.bottom + 1.0f) : cta_rc;
+            D2D1_COLOR_F glow_bg = theme::kGreen;
+            glow_bg.a = 0.14f + cta_ht * 0.12f;
+            fill_rrect({cta_dr.left - 3.0f, cta_dr.top - 3.0f, cta_dr.right + 3.0f, cta_dr.bottom + 3.0f}, 12.0f, glow_bg);
+
+            D2D1_COLOR_F cta_fill = cta_pressed
+                ? lerp_color(theme::kGreenSolid, theme::kBg, 0.22f)
+                : lerp_color(theme::kGreenSolid, theme::kGreenSolidHover, cta_ht);
+            fill_rrect(cta_dr, 10.0f, cta_fill);
+
+            if (now_ms >= batch_flash_start_ms_ && (now_ms - batch_flash_start_ms_) < 1100.0) {
+                auto sw = logic::compute_completion_sweep(now_ms - batch_flash_start_ms_, 1100.0);
+                if (sw.active && sw.sweep_alpha > 0.01f) {
+                    float bw = cta_w * 0.30f;
+                    float bl = cta_dr.left + (cta_w + bw) * sw.sweep_pos - bw;
+                    float cl = std::max(cta_dr.left, bl);
+                    float crx = std::min(cta_dr.right, bl + bw);
+                    if (crx > cl) {
+                        fill_rrect({cl, cta_dr.top, crx, cta_dr.bottom}, 8.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, sw.sweep_alpha * 0.65f));
+                    }
                 }
-                draw_text(step_titles[si], font_body_.ptr, {sr.left + 30.0f, sr.top + 9.0f, sr.right - 8.0f, sr.bottom - 6.0f},
-                          step_done[si] ? theme::kGreen : theme::kText);
             }
-        }
-        content_y += 76.0f;
 
-        auto draw_home_card = [&](const wchar_t* title, const wchar_t* desc, D2D1_COLOR_F acc,
-                                  const std::function<void(D2D1_RECT_F)>& body_fn, float h) {
-            float cy = kTitleH + content_y - snapped_scroll_y;
-            D2D1_RECT_F cr{card_l, cy, card_r, cy + h};
-            if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
-                fill_rrect(cr, 0.0f, theme::kCard);
-                brush_->SetColor(theme::kTopHighlight);
-                rt_->DrawLine({cr.left + 1.0f, cr.top + 1.5f}, {cr.right - 1.0f, cr.top + 1.5f}, brush_.ptr, 1.0f);
-                draw_rrect(cr, 0.0f, theme::kBorder);
-                brush_->SetColor(acc);
-                rt_->FillRectangle({cr.left, cr.top, cr.left + 3.5f, cr.bottom}, brush_.ptr);
-                draw_text(title, font_title_.ptr, {cr.left + 18.0f, cr.top + 10.0f, cr.right - 20.0f, cr.top + 36.0f}, theme::kText);
-                draw_text(desc, font_small_.ptr, {cr.left + 18.0f, cr.top + 36.0f, cr.right - 20.0f, cr.top + 58.0f}, theme::kMuted);
-                body_fn(cr);
-            }
-            content_y += h + 12.0f;
+            const bool bal_all_on = (bal_total > 0 && bal_done >= bal_total);
+            std::wstring cta_title = busy_.load() ? L"Optimizing your PC..."
+                                   : (bal_all_on ? L"PC Optimized  (Re-Run)" : L"Start 1-Click Optimization");
+            std::wstring cta_sub = L"Applies " + std::to_wstring(bal_total) + L" safe recommended tweaks  \u2022  100% reversible";
+            draw_text(cta_title, font_cta_.ptr, {cta_dr.left + 10.0f, cta_dr.top + 10.0f, cta_dr.right - 10.0f, cta_dr.top + 38.0f}, theme::hex(0xFFFFFF));
+            draw_text(cta_sub, font_cta_sub_.ptr, {cta_dr.left + 10.0f, cta_dr.top + 36.0f, cta_dr.right - 10.0f, cta_dr.bottom - 8.0f}, theme::hex(0xE6FFF5, 0.92f));
+            hits_.push_back({cta_rc, 67, 0});
+
+            // Trust Pill beneath CTA
+            const float pill_w = std::min(460.0f, hero_w - 40.0f);
+            const float pill_l = hero_l + (hero_w - pill_w) * 0.5f;
+            D2D1_RECT_F trust_rc{pill_l, hero_card.top + 118.0f, pill_l + pill_w, hero_card.top + 150.0f};
+            fill_rrect(trust_rc, 8.0f, theme::kCardHover);
+            draw_rrect(trust_rc, 8.0f, theme::kBorder);
+            draw_animated_checkmark({trust_rc.left + 18.0f, (trust_rc.top + trust_rc.bottom) * 0.5f}, 9.5f, 1.0f, theme::kGreen, 1.7f);
+            std::wstring trust_txt = std::wstring(L"Anti-Cheat Safe (Vanguard, Faceit, EAC)   \u2022   ") +
+                                     (engine_.has_backup_snapshot() ? L"System Restore Point created" : L"Auto Restore Point included");
+            draw_text(trust_txt, font_small_.ptr, {trust_rc.left + 30.0f, trust_rc.top + 6.0f, trust_rc.right - 12.0f, trust_rc.bottom - 4.0f}, theme::kMuted);
+        }
+        content_y += 196.0f;
+
+        // 3 Minimalist Feature Cards Side-by-Side (Game Boost, Lag Reduction, Cache Clean)
+        float fcy = kTitleH + content_y - snapped_scroll_y;
+        const float gap = 14.0f;
+        const float col_w = (hero_w - gap * 2.0f) / 3.0f;
+        const float col_h = 144.0f;
+
+        std::wstring clean_last = engine_.last_shader_clean_summary();
+        struct QuickCard {
+            int icon_id;
+            const wchar_t* title;
+            std::wstring desc;
+            bool active;
+            const wchar_t* badge_txt;
+            int hit_kind;
+        };
+        const QuickCard qcards[3] = {
+            {6, L"Game Boost", L"Improves mouse/keyboard response and thread scheduling.",
+             (gb_total > 0 && gb_done == gb_total), (gb_total > 0 && gb_done == gb_total) ? L"Active" : L"Ready", 74},
+            {7, L"Lag Reduction", L"Optimizes TCP & DNS for lower multiplayer ping.",
+             (lag_total > 0 && lag_done == lag_total), (lag_total > 0 && lag_done == lag_total) ? L"Active" : L"Ready", 75},
+            {8, L"Cache Clean", clean_last.empty() ? L"Cleans temporary shader caches and disk clutter." : clean_last,
+             !clean_last.empty(), clean_last.empty() ? L"Ready" : L"Cleaned", 57}
         };
 
-        // Block 1: Backup & Safety
-        draw_home_card(
-            L"Step 1: Protect Your PC Before Making Changes",
-            L"Creates a Windows System Restore Point and local JSON snapshot so you can undo everything in one click.",
-            theme::kSubtleText,
-            [&](D2D1_RECT_F cr) {
-                draw_btn({cr.left + 18.0f, cr.bottom - 40.0f, cr.left + 206.0f, cr.bottom - 10.0f},
-                         L"Create Restore Point", theme::kBtnPrimary, theme::kText, 4, 0, true);
-                draw_btn({cr.left + 216.0f, cr.bottom - 40.0f, cr.left + 394.0f, cr.bottom - 10.0f},
-                         L"Open System Restore", theme::kBg, theme::kSubtleText, 44, 0, true);
-                draw_text(sys.hardware_profile_tag() + L"  |  " + sys.one_line(), font_small_.ptr,
-                          {cr.left + 408.0f, cr.bottom - 34.0f, cr.right - 16.0f, cr.bottom - 12.0f}, theme::kMuted);
-            }, 110.0f);
+        if (fcy + col_h >= kTitleH && fcy <= sz.height - bottom_bar_h) {
+            for (int ci = 0; ci < 3; ++ci) {
+                float cl = hero_l + static_cast<float>(ci) * (col_w + gap);
+                D2D1_RECT_F qc{cl, fcy, cl + col_w, fcy + col_h};
+                bool hot = !modal_open && pt_in_rect(mouse_dip_, qc);
+                uint64_t qk = make_hit_key(qcards[ci].hit_kind, 0);
+                if (hot) hovered_hit_key_ = qk;
+                bool pressed = (!modal_open && hot && pressed_hit_key_ == qk);
+                float qht = 0.0f;
+                if (auto it = hover_alphas_.find(qk); it != hover_alphas_.end()) qht = it->second;
+                else if (hot) qht = 0.25f;
 
-        // Block 2: Goal-Based Presets
-        draw_home_card(
-            L"Step 2: Pick an Optimization Goal (100% Reversible)",
-            L"Balanced Gaming keeps Memory Compression & full IDM download speeds. Competitive adds low-latency network & GPU tweaks.",
-            theme::kGreen,
-            [&](D2D1_RECT_F cr) {
-                std::wstring plbl = L"Optimization Status: " + std::to_wstring(rec_done) + L" / " +
-                                    std::to_wstring(rec_total) + L" safe tweaks active (" +
-                                    std::to_wstring(static_cast<int>(ratio * 100.0f)) + L"%)";
-                draw_text(plbl, font_small_.ptr, {cr.left + 18.0f, cr.top + 62.0f, cr.left + 350.0f, cr.top + 84.0f}, theme::kText);
-                D2D1_RECT_F pbg{cr.left + 356.0f, cr.top + 67.0f, cr.right - 18.0f, cr.top + 79.0f};
-                fill_rrect(pbg, 0.0f, theme::kBg);
-                draw_rrect(pbg, 0.0f, theme::kBorder);
-                float fw = (pbg.right - pbg.left) * std::clamp(smooth_safe_ratio_, 0.0f, 1.0f);
-                if (fw > 2.0f) {
-                    fill_rrect({pbg.left, pbg.top, pbg.left + fw, pbg.bottom}, 0.0f, theme::kGreen);
-                }
+                D2D1_RECT_F qdr = pressed ? D2D1::RectF(qc.left, qc.top + 1.0f, qc.right, qc.bottom + 1.0f) : qc;
+                fill_rrect(qdr, 10.0f, lerp_color(theme::kCard, theme::kCardHover, qht));
+                draw_rrect(qdr, 10.0f, lerp_color(theme::kBorder, qcards[ci].active ? theme::kGreen : theme::kBorderStrong, qht));
 
-                draw_btn({cr.left + 18.0f, cr.bottom - 42.0f, cr.left + 226.0f, cr.bottom - 10.0f},
-                         L"Balanced Gaming (Safest)", theme::kGreenBg, theme::kGreen, 67, 0, true);
-                draw_btn({cr.left + 236.0f, cr.bottom - 42.0f, cr.left + 444.0f, cr.bottom - 10.0f},
-                         L"Competitive Low-Latency", theme::kBtnPrimary, theme::kText, 5, 0, true);
-                draw_btn({cr.left + 454.0f, cr.bottom - 42.0f, cr.left + 644.0f, cr.bottom - 10.0f},
-                         L"Restore Stock Windows", theme::kBg, theme::kMuted, 6, 0, true);
-            }, 142.0f);
+                draw_nav_icon(qcards[ci].icon_id, {qdr.left + 24.0f, qdr.top + 28.0f}, theme::kSubtleText);
+                draw_text(qcards[ci].title, font_title_.ptr, {qdr.left + 40.0f, qdr.top + 16.0f, qdr.right - 14.0f, qdr.top + 40.0f}, theme::kText);
+                draw_text(qcards[ci].desc, font_small_.ptr, {qdr.left + 16.0f, qdr.top + 48.0f, qdr.right - 16.0f, qdr.bottom - 44.0f}, theme::kMuted);
 
-        // Block 3: Fix a Broken Feature & Quick Tools
-        draw_home_card(
-            L"Step 3: Fix a Broken Feature or Inspect System Health",
-            L"Something acting up (Settings crash, slow IDM downloads, VALORANT VAN-81, high VRAM)? Jump straight to 31 one-click fixes.",
-            theme::kAmber,
-            [&](D2D1_RECT_F cr) {
-                draw_btn({cr.left + 18.0f, cr.bottom - 40.0f, cr.left + 226.0f, cr.bottom - 10.0f},
-                         L"Open 31-Fix Troubleshooter", theme::kAmberBg, theme::kAmber, 68, 0, true);
-                draw_btn({cr.left + 236.0f, cr.bottom - 40.0f, cr.left + 436.0f, cr.bottom - 10.0f},
-                         L"Shader Cleaner & Monitor", theme::kBtnPrimary, theme::kText, 69, 0, true);
-                draw_btn({cr.left + 446.0f, cr.bottom - 40.0f, cr.left + 626.0f, cr.bottom - 10.0f},
-                         L"Browse Individual Tweaks", theme::kBg, theme::kSubtleText, 1, kNavPerf, true);
-            }, 110.0f);
+                // Compact Status Pill (• Ready / • Active / • Cleaned)
+                D2D1_RECT_F stp{qdr.left + 16.0f, qdr.bottom - 34.0f, qdr.left + 84.0f, qdr.bottom - 14.0f};
+                fill_rrect(stp, 10.0f, theme::kGreenBg);
+                draw_rrect(stp, 10.0f, D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, qcards[ci].active ? 0.75f : 0.35f));
+                brush_->SetColor(theme::kGreen);
+                rt_->FillEllipse(D2D1::Ellipse({stp.left + 11.0f, (stp.top + stp.bottom) * 0.5f}, 2.8f, 2.8f), brush_.ptr);
+                draw_text(qcards[ci].badge_txt, font_badge_.ptr, {stp.left + 12.0f, stp.top, stp.right - 2.0f, stp.bottom}, theme::kGreen);
+
+                hits_.push_back({qc, qcards[ci].hit_kind, 0});
+            }
+        }
+        content_y += col_h + 20.0f;
     }
     // ==================== 0. PERFORMANCE & 1. DEBLOAT ====================
     else if (selected_nav_ == kNavPerf || selected_nav_ == kNavDebloat) {
@@ -852,40 +948,44 @@ void MainWindow::render() {
             content_y += 48.0f;
         }
     }
-    // ==================== 2. SYSTEM TOOLS (Health + Startup, AppX, Tasks, 31-Fix Troubleshooter, Monitor) ====================
+    // ==================== 2. SYSTEM TOOLS (Troubleshooter in Simple Mode; full 5-tab suite in Advanced Mode) ====================
     else if (selected_nav_ == kNavTools) {
-        // Live System Health & Latency Readout strip
-        float ly = kTitleH + content_y - snapped_scroll_y;
-        D2D1_RECT_F hlth_rc{card_l, ly, card_r, ly + 42.0f};
-        if (hlth_rc.bottom >= kTitleH && hlth_rc.top <= sz.height - bottom_bar_h) {
-            fill_rrect(hlth_rc, 8.0f, theme::kBg);
-            draw_rrect(hlth_rc, 8.0f, theme::kBorder);
-            draw_text(engine_.system_summary().health_line(procs), font_small_.ptr,
-                      {hlth_rc.left + 14, hlth_rc.top + 11, hlth_rc.right - 108, hlth_rc.bottom - 8}, theme::kSubtleText);
-            draw_btn({hlth_rc.right - 98, hlth_rc.top + 7, hlth_rc.right - 10, hlth_rc.bottom - 7},
-                     L"Refresh", theme::kCard, theme::kSubtleText, 47, 0, true);
-        }
-        content_y += 52.0f;
-
-        float ty = kTitleH + content_y - snapped_scroll_y;
-        if (ty + 40.0f >= kTitleH && ty <= sz.height - bottom_bar_h) {
-            float avail_w = card_r - card_l;
-            float sw = std::clamp((avail_w - 4.0f * 6.0f) / 5.0f, 118.0f, 160.0f);
-            float tx = card_l;
-            for (int s = 0; s < 5; ++s) {
-                std::wstring slbl = kToolsSubLabels[s];
-                if (s == 0) slbl += L" (" + std::to_wstring(startup_items.size()) + L")";
-                else if (s == 1 && !appx_items.empty()) slbl += L" (" + std::to_wstring(appx_items.size()) + L")";
-                else if (s == 2 && !task_items.empty()) slbl += L" (" + std::to_wstring(task_items.size()) + L")";
-                else if (s == 3) slbl += L" (" + std::to_wstring(repair_items.size()) + L")";
-                bool sel = (tools_sub_ == s);
-                draw_btn({tx, ty, tx + sw, ty + 34.0f}, slbl,
-                         sel ? (s == 3 ? theme::kAmberBg : theme::kBtnPrimary) : theme::kCard,
-                         sel ? (s == 3 ? theme::kAmber : theme::kText) : theme::kMuted, 39, s, true);
-                tx += sw + 6.0f;
+        if (!advanced_mode_) {
+            tools_sub_ = 3;
+        } else {
+            // Live System Health & Latency Readout strip
+            float ly = kTitleH + content_y - snapped_scroll_y;
+            D2D1_RECT_F hlth_rc{card_l, ly, card_r, ly + 42.0f};
+            if (hlth_rc.bottom >= kTitleH && hlth_rc.top <= sz.height - bottom_bar_h) {
+                fill_rrect(hlth_rc, 8.0f, theme::kBg);
+                draw_rrect(hlth_rc, 8.0f, theme::kBorder);
+                draw_text(engine_.system_summary().health_line(procs), font_small_.ptr,
+                          {hlth_rc.left + 14, hlth_rc.top + 11, hlth_rc.right - 108, hlth_rc.bottom - 8}, theme::kSubtleText);
+                draw_btn({hlth_rc.right - 98, hlth_rc.top + 7, hlth_rc.right - 10, hlth_rc.bottom - 7},
+                         L"Refresh", theme::kCard, theme::kSubtleText, 47, 0, true);
             }
+            content_y += 52.0f;
+
+            float ty = kTitleH + content_y - snapped_scroll_y;
+            if (ty + 40.0f >= kTitleH && ty <= sz.height - bottom_bar_h) {
+                float avail_w = card_r - card_l;
+                float sw = std::clamp((avail_w - 4.0f * 6.0f) / 5.0f, 118.0f, 160.0f);
+                float tx = card_l;
+                for (int s = 0; s < 5; ++s) {
+                    std::wstring slbl = kToolsSubLabels[s];
+                    if (s == 0) slbl += L" (" + std::to_wstring(startup_items.size()) + L")";
+                    else if (s == 1 && !appx_items.empty()) slbl += L" (" + std::to_wstring(appx_items.size()) + L")";
+                    else if (s == 2 && !task_items.empty()) slbl += L" (" + std::to_wstring(task_items.size()) + L")";
+                    else if (s == 3) slbl += L" (" + std::to_wstring(repair_items.size()) + L")";
+                    bool sel = (tools_sub_ == s);
+                    draw_btn({tx, ty, tx + sw, ty + 34.0f}, slbl,
+                             sel ? (s == 3 ? theme::kAmberBg : theme::kBtnPrimary) : theme::kCard,
+                             sel ? (s == 3 ? theme::kAmber : theme::kText) : theme::kMuted, 39, s, true);
+                    tx += sw + 6.0f;
+                }
+            }
+            content_y += 46.0f;
         }
-        content_y += 46.0f;
 
         if (tools_sub_ == 0) {
             float by = kTitleH + content_y - snapped_scroll_y;
@@ -1110,7 +1210,7 @@ void MainWindow::render() {
                         rborder = lerp_color(theme::kBorder, rglow, 0.25f + 0.75f * rsweep.border_alpha);
                     }
 
-                    fill_rrect(cr, 0.0f, rbg);
+                    fill_rrect(cr, 10.0f, rbg);
                     brush_->SetColor(theme::kTopHighlight);
                     rt_->DrawLine({cr.left + 1.0f, cr.top + 1.5f}, {cr.right - 1.0f, cr.top + 1.5f}, brush_.ptr, 1.0f);
 
@@ -1146,8 +1246,8 @@ void MainWindow::render() {
                     }
 
                     brush_->SetColor(rborder);
-                    rt_->DrawRectangle({cr.left + 0.5f, cr.top + 0.5f, cr.right - 0.5f, cr.bottom - 0.5f},
-                                       brush_.ptr, (is_running || rsweep.active) ? 1.5f : 1.0f);
+                    rt_->DrawRoundedRectangle(D2D1::RoundedRect({cr.left + 0.5f, cr.top + 0.5f, cr.right - 0.5f, cr.bottom - 0.5f}, 10.0f, 10.0f),
+                                      brush_.ptr, (is_running || rsweep.active) ? 1.5f : 1.0f);
                     if (rht > 0.15f || rsweep.active) {
                         D2D1_COLOR_F bcol = rsweep.active ? rglow : rrail;
                         bcol.a = rsweep.active ? (0.35f + 0.65f * rsweep.border_alpha) : (rht * 0.85f);
@@ -1296,7 +1396,7 @@ void MainWindow::render() {
             }
         }
     }
-    // ==================== 3. PROFILES & BACKUPS (Hardware Status, Presets, JSON Profiles, Restore Points, Session Log) ====================
+    // ==================== 3. RESTORE & PRESETS ====================
     else if (selected_nav_ == kNavProfiles) {
         auto sys = engine_.system_summary();
         int rec_total = 0, rec_done = 0;
@@ -1308,30 +1408,40 @@ void MainWindow::render() {
         float ratio = logic::compute_progress_ratio(rec_done, rec_total);
 
         auto draw_section_card = [&](const wchar_t* title, const wchar_t* subtitle, D2D1_COLOR_F acc,
-                                     const std::function<void(D2D1_RECT_F)>& body_fn, float h = 106.0f) {
+                                     const std::function<void(D2D1_RECT_F)>& body_fn, float h = 112.0f) {
             float y = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F cr{card_l, y, card_r, y + h};
             if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
                 fill_rrect(cr, 10.0f, theme::kCard);
                 draw_rrect(cr, 10.0f, theme::kBorder);
-                fill_rrect({cr.left + 1.5f, cr.top + 10.0f, cr.left + 5.0f, cr.bottom - 10.0f}, 2.0f, acc);
-                draw_text(title, font_title_.ptr, {cr.left + 18, cr.top + 10, cr.right - 20, cr.top + 36}, theme::kText);
-                draw_text(subtitle, font_small_.ptr, {cr.left + 18, cr.top + 36, cr.right - 20, cr.top + 56}, theme::kMuted);
+                fill_rrect({cr.left + 1.5f, cr.top + 12.0f, cr.left + 4.5f, cr.bottom - 12.0f}, 1.5f, acc);
+                draw_text(title, font_title_.ptr, {cr.left + 18, cr.top + 12, cr.right - 20, cr.top + 36}, theme::kText);
+                draw_text(subtitle, font_small_.ptr, {cr.left + 18, cr.top + 38, cr.right - 20, cr.top + 58}, theme::kMuted);
                 body_fn(cr);
             }
             content_y += h + 12.0f;
         };
 
+        draw_section_card(
+            L"Restore & Rollback Protection",
+            L"Every optimization is 100% reversible. Restore stock Windows settings or open Windows System Restore anytime.",
+            theme::kGreen,
+            [&](D2D1_RECT_F cr) {
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 196, cr.bottom - 10}, L"Restore Stock Windows", theme::kRedBg, theme::kRed, 6, 0, true);
+                draw_btn({cr.left + 206, cr.bottom - 40, cr.left + 388, cr.bottom - 10}, L"Create Restore Point", theme::kBtnPrimary, theme::kText, 4, 0, true);
+                draw_btn({cr.left + 398, cr.bottom - 40, cr.left + 572, cr.bottom - 10}, L"Open System Restore", theme::kBg, theme::kSubtleText, 44, 0, true);
+            }, 112.0f);
+
         std::wstring hw_line = sys.hardware_profile_tag() + L"  -  " + sys.one_line();
         draw_section_card(
-            L"Hardware-Aware Smart Preset & System Overview",
+            L"Optimization Presets & System Overview",
             hw_line.c_str(),
             theme::kText,
             [&](D2D1_RECT_F cr) {
-                std::wstring plbl = L"Safe Gaming Optimization: " + std::to_wstring(rec_done) + L" / " +
+                std::wstring plbl = L"Safe Gaming Progress: " + std::to_wstring(rec_done) + L" / " +
                                     std::to_wstring(rec_total) + L" (" + std::to_wstring(static_cast<int>(ratio * 100.0f)) + L"%)";
-                draw_text(plbl, font_small_.ptr, {cr.left + 18, cr.top + 60, cr.left + 324, cr.top + 82}, theme::kText);
-                D2D1_RECT_F pbg{cr.left + 330, cr.top + 65, cr.right - 18, cr.top + 77};
+                draw_text(plbl, font_small_.ptr, {cr.left + 18, cr.top + 62, cr.left + 300, cr.top + 84}, theme::kText);
+                D2D1_RECT_F pbg{cr.left + 306, cr.top + 67, cr.right - 18, cr.top + 79};
                 fill_rrect(pbg, 6.0f, theme::kBg);
                 draw_rrect(pbg, 6.0f, theme::kBorder);
                 target_safe_ratio_ = ratio;
@@ -1340,24 +1450,15 @@ void MainWindow::render() {
                 float fw = (pbg.right - pbg.left) * std::clamp(smooth_safe_ratio_, 0.0f, 1.0f);
                 bool safe_all_applied = (rec_total > 0 && rec_done == rec_total);
                 if (fw > 2.0f) {
-                    fill_rrect({pbg.left, pbg.top, pbg.left + fw, pbg.bottom}, 0.0f, theme::kGreen);
-                    bool prog_gliding = (std::fabs(smooth_safe_ratio_ - target_safe_ratio_) > 0.004f) ||
-                                        (now_ms >= batch_flash_start_ms_ && (now_ms - batch_flash_start_ms_) < 1300.0);
-                    if (prog_gliding) {
-                        float sw = std::min(64.0f, fw * 0.4f);
-                        float ph = static_cast<float>(std::fmod(now_ms, 850.0)) / 850.0f;
-                        float sl = pbg.left + (fw - sw) * ph;
-                        fill_rrect({sl, pbg.top, sl + sw, pbg.bottom}, 0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.38f));
-                    }
+                    fill_rrect({pbg.left, pbg.top, pbg.left + fw, pbg.bottom}, 6.0f, theme::kGreen);
                 }
-                draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 196, cr.bottom - 8}, L"Balanced Gaming (Safest)",
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 196, cr.bottom - 10}, L"Balanced Gaming (Safest)",
                          theme::kGreenBg, theme::kGreen, 67, 0, true);
-                draw_btn({cr.left + 204, cr.bottom - 38, cr.left + 372, cr.bottom - 8}, L"Competitive Preset",
+                draw_btn({cr.left + 206, cr.bottom - 40, cr.left + 374, cr.bottom - 10}, L"Competitive Preset",
                          safe_all_applied ? theme::kGreenBg : theme::kBtnPrimary,
                          safe_all_applied ? theme::kGreen : theme::kText, 5, 0, true);
-                draw_btn({cr.left + 380, cr.bottom - 38, cr.left + 536, cr.bottom - 8}, L"Restore Stock Windows", theme::kBg, theme::kMuted, 6, 0, true);
-                draw_btn({cr.left + 544, cr.bottom - 38, cr.left + 686, cr.bottom - 8}, L"Audit Changed (" + std::to_wstring(applied_all) + L")", theme::kCard, theme::kText, 22, 1, true);
-            }, 132.0f);
+                draw_btn({cr.left + 384, cr.bottom - 40, cr.left + 530, cr.bottom - 10}, L"Audit Changed (" + std::to_wstring(applied_all) + L")", theme::kBg, theme::kText, 22, 1, true);
+            }, 136.0f);
 
         size_t drift_cnt = engine_.drifted_count();
         auto drift_list = engine_.drifted_names();
@@ -1373,72 +1474,93 @@ void MainWindow::render() {
             if (drift_list.size() > 3) drift_sub += L" ...";
         }
         draw_section_card(
-            L"Tweak Drift Detector (Post-Windows-Update Recovery)",
+            L"Tweak Drift Detector & Quick Repair Shortcuts",
             drift_sub.c_str(),
             drift_cnt > 0 ? theme::kAmber : theme::kGreen,
             [&](D2D1_RECT_F cr) {
-                bool logon_on = engine_.auto_reapply_logon_enabled();
-                draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 196, cr.bottom - 8},
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 196, cr.bottom - 10},
                          drift_cnt > 0 ? (L"Re-Apply Drifted (" + std::to_wstring(drift_cnt) + L")") : L"No Drift Detected",
                          drift_cnt > 0 ? theme::kAmberBg : theme::kGreenBg,
                          drift_cnt > 0 ? theme::kAmber : theme::kGreen, 46, 0, true);
-                draw_btn({cr.left + 204, cr.bottom - 38, cr.left + 424, cr.bottom - 8},
-                         logon_on ? L"Auto-Reapply at Logon: ON" : L"Auto-Reapply at Logon: OFF",
-                         logon_on ? theme::kGreenBg : theme::kBg,
-                         logon_on ? theme::kGreen : theme::kMuted, 64, 0, true);
-                draw_btn({cr.left + 432, cr.bottom - 38, cr.left + 656, cr.bottom - 8},
-                         auto_reapply_on_launch_ ? L"Auto-Reapply on Launch: ON" : L"Auto-Reapply on Launch: OFF",
-                         auto_reapply_on_launch_ ? theme::kGreenBg : theme::kBg,
-                         auto_reapply_on_launch_ ? theme::kGreen : theme::kMuted, 65, 0, true);
-            }, 106.0f);
+                draw_btn({cr.left + 206, cr.bottom - 40, cr.left + 394, cr.bottom - 10}, L"Open 31-Fix Troubleshooter", theme::kBg, theme::kSubtleText, 68, 0, true);
+                draw_btn({cr.left + 404, cr.bottom - 40, cr.left + 592, cr.bottom - 10}, L"Shader Cleaner & Monitor", theme::kBg, theme::kSubtleText, 69, 0, true);
+            }, 112.0f);
+    }
+    // ==================== 5. SETTINGS ====================
+    else if (selected_nav_ == kNavSettings) {
+        auto draw_set_card = [&](const wchar_t* title, const wchar_t* subtitle, D2D1_COLOR_F acc,
+                                 const std::function<void(D2D1_RECT_F)>& body_fn, float h = 112.0f) {
+            float y = kTitleH + content_y - snapped_scroll_y;
+            D2D1_RECT_F cr{card_l, y, card_r, y + h};
+            if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
+                fill_rrect(cr, 10.0f, theme::kCard);
+                draw_rrect(cr, 10.0f, theme::kBorder);
+                fill_rrect({cr.left + 1.5f, cr.top + 12.0f, cr.left + 4.5f, cr.bottom - 12.0f}, 1.5f, acc);
+                draw_text(title, font_title_.ptr, {cr.left + 18, cr.top + 12, cr.right - 20, cr.top + 36}, theme::kText);
+                draw_text(subtitle, font_small_.ptr, {cr.left + 18, cr.top + 38, cr.right - 20, cr.top + 58}, theme::kMuted);
+                body_fn(cr);
+            }
+            content_y += h + 12.0f;
+        };
 
-        draw_section_card(
-            L"Accent Color Presets (Dark Slate Canvas)",
-            L"Switch the active highlight accent across toggles, badges, progress bars, and active tabs.",
+        draw_set_card(
+            L"Interface Mode",
+            L"Simple Mode keeps the clean 1-click beginner view. Advanced Mode unlocks all 65 modules, Startup, AppX, Tasks, and Monitor.",
+            theme::kGreen,
+            [&](D2D1_RECT_F cr) {
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 168, cr.bottom - 10}, L"Simple Mode",
+                         !advanced_mode_ ? theme::kGreenBg : theme::kBg,
+                         !advanced_mode_ ? theme::kGreen : theme::kMuted, 66, 0, true);
+                draw_btn({cr.left + 178, cr.bottom - 40, cr.left + 338, cr.bottom - 10}, L"Advanced Mode",
+                         advanced_mode_ ? theme::kAmberBg : theme::kBg,
+                         advanced_mode_ ? theme::kAmber : theme::kMuted, 66, 1, true);
+            }, 112.0f);
+
+        draw_set_card(
+            L"Accent Color Presets",
+            L"Customize the active accent color across buttons, status pills, and highlights.",
             theme::kGreen,
             [&](D2D1_RECT_F cr) {
                 float ax = cr.left + 18.0f;
                 for (int ai = 0; ai < 4; ++ai) {
                     bool sel = (accent_preset_ == ai);
-                    draw_btn({ax, cr.bottom - 38, ax + 114, cr.bottom - 8},
+                    draw_btn({ax, cr.bottom - 40, ax + 114, cr.bottom - 10},
                              theme::accent_preset_name(ai),
                              sel ? theme::kGreenBg : theme::kBg,
                              sel ? theme::kGreen : theme::kMuted, 55, ai, true);
                     ax += 122.0f;
                 }
-            }, 106.0f);
+            }, 112.0f);
 
-        draw_section_card(
-            L"Custom Optimization Profiles (JSON)",
-            L"Save your exact applied tweaks to a portable .json file or import a saved profile after a fresh Windows install.",
-            theme::kBorderStrong,
+        draw_set_card(
+            L"Post-Windows-Update Auto-Reapply",
+            L"Automatically re-apply drifted tweaks if Windows Update resets your settings (zero background process residency).",
+            theme::kSubtleText,
             [&](D2D1_RECT_F cr) {
-                draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 168, cr.bottom - 8}, L"Export Profile...", theme::kBtnPrimary, theme::kText, 20, 0, true);
-                draw_btn({cr.left + 178, cr.bottom - 38, cr.left + 328, cr.bottom - 8}, L"Import Profile...", theme::kBg, theme::kText, 21, 0, true);
-            }, 106.0f);
+                bool logon_on = engine_.auto_reapply_logon_enabled();
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 238, cr.bottom - 10},
+                         logon_on ? L"Auto-Reapply at Logon: ON" : L"Auto-Reapply at Logon: OFF",
+                         logon_on ? theme::kGreenBg : theme::kBg,
+                         logon_on ? theme::kGreen : theme::kMuted, 64, 0, true);
+                draw_btn({cr.left + 248, cr.bottom - 40, cr.left + 472, cr.bottom - 10},
+                         auto_reapply_on_launch_ ? L"Auto-Reapply on Launch: ON" : L"Auto-Reapply on Launch: OFF",
+                         auto_reapply_on_launch_ ? theme::kGreenBg : theme::kBg,
+                         auto_reapply_on_launch_ ? theme::kGreen : theme::kMuted, 65, 0, true);
+            }, 112.0f);
 
-        draw_section_card(
-            L"System Restore & Rollback Snapshots",
-            L"Snapshots are saved automatically to %ProgramData%\\FuckWindowsBai\\snapshots\\ before applying any tweak.",
-            theme::kText,
-            [&](D2D1_RECT_F cr) {
-                draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 206, cr.bottom - 8}, L"Create Restore Point", theme::kBtnPrimary, theme::kText, 4, 0, true);
-                draw_btn({cr.left + 216, cr.bottom - 38, cr.left + 394, cr.bottom - 8}, L"Open System Restore", theme::kBg, theme::kText, 44, 0, true);
-            }, 106.0f);
-
-        draw_section_card(
-            L"Persistent Session Action Log",
-            L"Every registry write, service toggle, and API status code is written to %ProgramData%\\FuckWindowsBai\\logs\\session.log.",
+        draw_set_card(
+            L"Updates, Session Log & About",
+            L"Check GitHub for the latest release, view recent changes, or inspect the persistent session action log.",
             theme::kAmber,
             [&](D2D1_RECT_F cr) {
-                auto lines = engine_.log_lines();
-                std::wstring preview;
-                size_t start = (lines.size() > 5) ? (lines.size() - 5) : 0;
-                for (size_t i = start; i < lines.size(); ++i) preview += lines[i] + L"\n";
-                if (preview.empty()) preview = L"No actions logged yet in this session.";
-                draw_text(preview, font_small_.ptr, {cr.left + 18, cr.top + 60, cr.right - 18, cr.bottom - 44}, theme::kText);
-                draw_btn({cr.left + 18, cr.bottom - 38, cr.left + 178, cr.bottom - 8}, L"Open Full Log", theme::kBg, theme::kText, 35, 0, true);
-            }, 184.0f);
+                std::wstring u_lbl = uinfo.available ? (L"Install Update " + uinfo.latest_version) : L"Check for Updates";
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 180, cr.bottom - 10}, u_lbl,
+                         uinfo.available ? theme::kGreenBg : theme::kBtnPrimary,
+                         uinfo.available ? theme::kGreen : theme::kText, 10, 0, true);
+                draw_btn({cr.left + 190, cr.bottom - 40, cr.left + 324, cr.bottom - 10}, L"Open Session Log", theme::kBg, theme::kText, 35, 0, true);
+                draw_btn({cr.left + 334, cr.bottom - 40, cr.left + 448, cr.bottom - 10}, L"What's New", theme::kBg, theme::kSubtleText, 36, 0, true);
+                draw_btn({cr.left + 458, cr.bottom - 40, cr.left + 560, cr.bottom - 10}, L"About", theme::kBg, theme::kSubtleText, 11, 0, true);
+            }, 112.0f);
     }
 
     float view_h = sz.height - kTitleH - bottom_bar_h;
@@ -1480,20 +1602,23 @@ void MainWindow::render() {
         draw_btn({rb.right - 36, rb.top + 4, rb.right - 10, rb.bottom - 4}, L"X", theme::kCard, theme::kMuted, 34, 0);
     }
 
-    // Clickable Footer (opens Persistent Session Log Modal) + What's New
+    // Clean Minimalist Footer
     std::wstring foot;
     if (busy_.load()) {
         std::lock_guard lock(ui_mtx_);
         foot = busy_text_;
+    } else if (!advanced_mode_ && selected_nav_ == kNavHome) {
+        foot = L"All optimizations are 100% reversible. Press \"Restore\" at any time to undo.";
     } else {
         foot = engine_.last_log();
     }
 
     float prog = update_progress_.load();
-    D2D1_RECT_F foot_rc{14, sz.height - kFooterH + 8, sz.width - 216, sz.height - 4};
+    D2D1_RECT_F foot_rc{kRailW + 18.0f, sz.height - kFooterH + 9.0f, sz.width - 218.0f, sz.height - 5.0f};
     draw_text(foot, font_small_.ptr, foot_rc, busy_.load() ? theme::kText : theme::kMuted);
-    draw_btn({sz.width - 208, sz.height - kFooterH + 5, sz.width - 108, sz.height - 5}, L"What's New", theme::kCard, theme::kText, 36, 0);
-    draw_btn({sz.width - 100, sz.height - kFooterH + 5, sz.width - 12, sz.height - 5}, L"Session Log", theme::kCard, theme::kMuted, 35, 0);
+    draw_text(std::wstring(L"v") + kAppVersion, font_small_.ptr, {16.0f, sz.height - kFooterH + 9.0f, kRailW - 14.0f, sz.height - 5.0f}, theme::kMuted);
+    draw_btn({sz.width - 208.0f, sz.height - kFooterH + 6.0f, sz.width - 110.0f, sz.height - 6.0f}, L"What's New", theme::kCard, theme::kSubtleText, 36, 0);
+    draw_btn({sz.width - 102.0f, sz.height - kFooterH + 6.0f, sz.width - 14.0f, sz.height - 6.0f}, L"Session Log", theme::kCard, theme::kMuted, 35, 0);
     hits_.push_back({foot_rc, 35, 0});
 
     // Expanding tactile click pulses on recently clicked action buttons
@@ -1504,7 +1629,7 @@ void MainWindow::render() {
                        cp.rect.right + ps.expand_px, cp.rect.bottom + ps.expand_px};
         D2D1_COLOR_F pcol{cp.color.r, cp.color.g, cp.color.b, ps.alpha};
         brush_->SetColor(pcol);
-        rt_->DrawRectangle({pr.left + 0.5f, pr.top + 0.5f, pr.right - 0.5f, pr.bottom - 0.5f}, brush_.ptr, 1.5f);
+        rt_->DrawRoundedRectangle(D2D1::RoundedRect({pr.left + 0.5f, pr.top + 0.5f, pr.right - 0.5f, pr.bottom - 0.5f}, 10.0f, 10.0f), brush_.ptr, 1.5f);
     }
 
     // Top-of-viewport laser scan bar + sharp tactical Busy HUD pill when running fixes/tweaks
@@ -1524,9 +1649,9 @@ void MainWindow::render() {
         float px = kRailW + (sz.width - kRailW - pw) * 0.5f;
         float py = sz.height - bottom_bar_h - 62.0f;
         D2D1_RECT_F pill_rc{px, py, px + pw, py + 48.0f};
-        fill_rrect({pill_rc.left + 3, pill_rc.top + 4, pill_rc.right + 3, pill_rc.bottom + 4}, 0.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.52f));
-        fill_rrect(pill_rc, 0.0f, theme::hex(0x111722, 0.98f));
-        draw_rrect(pill_rc, 0.0f, theme::kBorderStrong);
+        fill_rrect({pill_rc.left + 2, pill_rc.top + 4, pill_rc.right + 2, pill_rc.bottom + 4}, 10.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.52f));
+        fill_rrect(pill_rc, 10.0f, theme::hex(0x141B24, 0.98f));
+        draw_rrect(pill_rc, 10.0f, theme::kBorderStrong);
         draw_hud_brackets(pill_rc, 8.0f, theme::kGreen, 1.5f);
 
         float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(std::fmod(now_ms, 850.0)) * 0.00739f);
@@ -1535,12 +1660,12 @@ void MainWindow::render() {
         draw_text(foot, font_body_.ptr, {pill_rc.left + 32.0f, pill_rc.top + 8.0f, pill_rc.right - 14.0f, pill_rc.top + 30.0f}, theme::kText);
 
         D2D1_RECT_F trk{pill_rc.left + 14.0f, pill_rc.bottom - 10.0f, pill_rc.right - 14.0f, pill_rc.bottom - 5.0f};
-        fill_rrect(trk, 0.0f, theme::kBg);
+        fill_rrect(trk, 2.5f, theme::kBg);
         float tw = trk.right - trk.left;
         float seg_w = tw * 0.30f;
         float phase = static_cast<float>(std::fmod(now_ms, 1100.0)) / 1100.0f;
         float seg_l = trk.left + (tw - seg_w) * (0.5f - 0.5f * std::cos(phase * 6.28318f));
-        fill_rrect({seg_l, trk.top, seg_l + seg_w, trk.bottom}, 0.0f, theme::kGreen);
+        fill_rrect({seg_l, trk.top, seg_l + seg_w, trk.bottom}, 2.5f, theme::kGreen);
     }
 
     // Animated Sharp Tactical Toast Notification with animated vector checkmark
@@ -1561,16 +1686,16 @@ void MainWindow::render() {
             else if (toast_kind_ == 2) { acc = theme::kAmber; badge_fg = theme::kAmber; tag = L"WARNING"; }
             else if (toast_kind_ == 3) { acc = theme::kRed;   badge_fg = theme::kRed;   tag = L"ERROR"; }
 
-            fill_rrect({trc.left + 3, trc.top + 4, trc.right + 3, trc.bottom + 4}, 0.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.52f * ts.alpha));
-            fill_rrect(trc, 0.0f, theme::hex(0x0E141F, 0.97f * ts.alpha));
+            fill_rrect({trc.left + 2, trc.top + 4, trc.right + 2, trc.bottom + 4}, 10.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.52f * ts.alpha));
+            fill_rrect(trc, 10.0f, theme::hex(0x141B24, 0.97f * ts.alpha));
             D2D1_COLOR_F acc_a{acc.r, acc.g, acc.b, ts.alpha};
-            draw_rrect(trc, 0.0f, D2D1::ColorF(acc.r, acc.g, acc.b, 0.72f * ts.alpha));
+            draw_rrect(trc, 10.0f, D2D1::ColorF(acc.r, acc.g, acc.b, 0.72f * ts.alpha));
             draw_hud_brackets(trc, 8.0f, acc_a, 1.5f);
-            fill_rrect({trc.left, trc.top, trc.left + 3.5f, trc.bottom}, 0.0f, acc_a);
+            fill_rrect({trc.left + 2.0f, trc.top + 10.0f, trc.left + 5.0f, trc.bottom - 10.0f}, 1.5f, acc_a);
 
             D2D1_RECT_F badge{trc.left + 12.0f, trc.top + 14.0f, trc.left + 84.0f, trc.top + 36.0f};
-            fill_rrect(badge, 0.0f, D2D1::ColorF(acc.r, acc.g, acc.b, 0.14f * ts.alpha));
-            draw_rrect(badge, 0.0f, acc_a);
+            fill_rrect(badge, 6.0f, D2D1::ColorF(acc.r, acc.g, acc.b, 0.14f * ts.alpha));
+            draw_rrect(badge, 6.0f, acc_a);
             if (toast_kind_ == 1) {
                 float chk_t = std::clamp(static_cast<float>(elapsed_toast / 320.0), 0.0f, 1.0f);
                 draw_animated_checkmark({badge.left + 12.0f, (badge.top + badge.bottom) * 0.5f}, 9.5f, chk_t, acc_a, 1.8f);
@@ -1602,8 +1727,8 @@ void MainWindow::render() {
         float mh = 168.0f;
         D2D1_RECT_F m{sz.width * 0.5f - mw * 0.5f, sz.height * 0.5f - mh * 0.5f,
                       sz.width * 0.5f + mw * 0.5f, sz.height * 0.5f + mh * 0.5f};
-        fill_rrect(m, 0.0f, theme::kCard);
-        draw_rrect(m, 0.0f, theme::kBorderStrong);
+        fill_rrect(m, 12.0f, theme::kCard);
+        draw_rrect(m, 12.0f, theme::kBorderStrong);
         draw_hud_brackets(m, 12.0f, theme::kGreen, 1.5f);
 
         std::wstring utitle = L"Updating FuckWindowsBai" + (uinfo.latest_version.empty() ? L"" : (L" to " + uinfo.latest_version));

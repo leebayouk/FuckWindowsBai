@@ -34,6 +34,7 @@
 #include "tweaks/cleanup_tweak.hpp"
 #include "tweaks/kernel_io_tweak.hpp"
 #include "tweaks/ifeo_timer_tweak.hpp"
+#include "tweaks/modern_gaming_tweak.hpp"
 #include "tweaks/bcd_tweak.hpp"
 #include "tweaks/cpu_mitigation_tweak.hpp"
 #include "tweaks/audio_tweak.hpp"
@@ -90,6 +91,7 @@ OptimizerEngine::OptimizerEngine() {
     add_tweak(std::make_unique<MsiInterruptTweak>());
     add_tweak(std::make_unique<InterruptAffinityTweak>());
     add_tweak(std::make_unique<GpuLatencyTweak>());
+    add_tweak(std::make_unique<DirectXWindowedVrrTweak>());
     add_tweak(std::make_unique<NvidiaGpuTweak>());
     add_tweak(std::make_unique<NvidiaDriverLatencyTweak>());
     add_tweak(std::make_unique<NvidiaDeepDriverTweak>());
@@ -103,6 +105,7 @@ OptimizerEngine::OptimizerEngine() {
 
     // 3. Network & Latency
     add_tweak(std::make_unique<NicLatencyTweak>());
+    add_tweak(std::make_unique<TcpModernCongestionTweak>());
     add_tweak(std::make_unique<TcpQosTweak>());
     add_tweak(std::make_unique<NetworkRscLsoTweak>());
     add_tweak(std::make_unique<NetworkRssTuningTweak>());
@@ -137,6 +140,7 @@ OptimizerEngine::OptimizerEngine() {
         }
     ));
     add_tweak(std::make_unique<ShellDebloatTweak>());
+    add_tweak(std::make_unique<WindowsRecallAiDisableTweak>());
     add_tweak(std::make_unique<EdgeOneDriveVisualTweak>());
     add_tweak(std::make_unique<VisualPerfPresetTweak>());
     add_tweak(std::make_unique<PrivacyAdsTweak>());
@@ -348,13 +352,6 @@ std::filesystem::path app_data_root() {
     return base;
 }
 
-std::filesystem::path default_profile_path() {
-    std::filesystem::path dir = app_data_root() / L"profiles";
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    return dir / L"custom_profile.json";
-}
-
 std::filesystem::path baseline_file_path() {
     return app_data_root() / L"applied_baseline.json";
 }
@@ -375,8 +372,10 @@ TweakResult OptimizerEngine::apply_one(size_t index) {
     std::wstring path;
     snap_.save_to_disk(path);
     std::wstring detail;
-    TweakState st = tweaks_[index]->inspect(detail);
-    if (res.ok && res.reboot_needed) st = TweakState::RebootNeeded;
+    TweakState inspected_st = tweaks_[index]->inspect(detail);
+    TweakState st = (res.ok && res.reboot_needed && inspected_st == TweakState::Applied)
+                        ? TweakState::RebootNeeded
+                        : inspected_st;
     int pc = query_process_count();
     std::wstring log_msg = tweaks_[index]->name() + L": " + res.message;
     {
@@ -385,7 +384,9 @@ TweakResult OptimizerEngine::apply_one(size_t index) {
         views_[index].detail = detail;
         proc_count_ = pc;
         last_log_ = log_msg;
-        if (res.ok) record_baseline_applied(wide_id_to_utf8(views_[index].id));
+        if (res.ok && inspected_st == TweakState::Applied) {
+            record_baseline_applied(wide_id_to_utf8(views_[index].id));
+        }
         recompute_drift_locked();
     }
     log_.append(log_msg);
@@ -432,6 +433,7 @@ TweakResult OptimizerEngine::apply_balanced_preset() {
     size_t total_rec = 0;
     size_t skipped = 0;
     bool reboot = false;
+    std::vector<size_t> applied_indices;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->is_optional() ||
             logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram) ||
@@ -441,17 +443,96 @@ TweakResult OptimizerEngine::apply_balanced_preset() {
         }
         ++total_rec;
         auto r = tweaks_[i]->apply(snap_);
-        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id()), false); }
+        if (r.ok) { ++ok; applied_indices.push_back(i); }
         if (r.reboot_needed) reboot = true;
     }
-    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     std::wstring path;
     snap_.save_to_disk(path);
     inspect_all();
+    {
+        std::lock_guard lock(mtx_);
+        for (size_t idx : applied_indices) {
+            if (idx < views_.size() && views_[idx].state == TweakState::Applied) {
+                record_baseline_applied(wide_id_to_utf8(views_[idx].id), false);
+            }
+        }
+        save_baseline_ids();
+        recompute_drift_locked();
+    }
 
     std::wstring msg = L"Balanced Gaming Preset: applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total_rec) +
                        L" safest tweaks (Memory Compression & full download speeds preserved)" +
                        (reboot ? L" - Reboot recommended" : L"");
+    set_log(msg);
+    return {ok > 0, reboot, msg};
+}
+
+TweakResult OptimizerEngine::apply_safe_game_boost() {
+    bool on_bat = false;
+    bool low_ram = false;
+    {
+        std::lock_guard lock(mtx_);
+        on_bat = sys_info_.on_battery;
+        low_ram = sys_info_.low_ram;
+    }
+    size_t ok = 0;
+    size_t total = 0;
+    bool reboot = false;
+    std::vector<size_t> applied_indices;
+    for (size_t i = 0; i < tweaks_.size(); ++i) {
+        if (!logic::is_safe_game_boost_tweak(tweaks_[i]->id())) continue;
+        if (logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram)) continue;
+        ++total;
+        auto r = tweaks_[i]->apply(snap_);
+        if (r.ok) { ++ok; applied_indices.push_back(i); }
+        if (r.reboot_needed) reboot = true;
+    }
+    std::wstring path;
+    snap_.save_to_disk(path);
+    inspect_all();
+    {
+        std::lock_guard lock(mtx_);
+        for (size_t idx : applied_indices) {
+            if (idx < views_.size() && views_[idx].state == TweakState::Applied) {
+                record_baseline_applied(wide_id_to_utf8(views_[idx].id), false);
+            }
+        }
+        save_baseline_ids();
+        recompute_drift_locked();
+    }
+    std::wstring msg = L"Game Boost: applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total) +
+                       L" safe responsiveness & scheduling tweaks" + (reboot ? L" (reboot recommended)" : L"");
+    set_log(msg);
+    return {ok > 0, reboot, msg};
+}
+
+TweakResult OptimizerEngine::apply_safe_lag_reduction() {
+    size_t ok = 0;
+    size_t total = 0;
+    bool reboot = false;
+    std::vector<size_t> applied_indices;
+    for (size_t i = 0; i < tweaks_.size(); ++i) {
+        if (!logic::is_safe_lag_reduction_tweak(tweaks_[i]->id())) continue;
+        ++total;
+        auto r = tweaks_[i]->apply(snap_);
+        if (r.ok) { ++ok; applied_indices.push_back(i); }
+        if (r.reboot_needed) reboot = true;
+    }
+    std::wstring path;
+    snap_.save_to_disk(path);
+    inspect_all();
+    {
+        std::lock_guard lock(mtx_);
+        for (size_t idx : applied_indices) {
+            if (idx < views_.size() && views_[idx].state == TweakState::Applied) {
+                record_baseline_applied(wide_id_to_utf8(views_[idx].id), false);
+            }
+        }
+        save_baseline_ids();
+        recompute_drift_locked();
+    }
+    std::wstring msg = L"Lag Reduction: applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total) +
+                       L" safe TCP & DNS tweaks (full download speed preserved)" + (reboot ? L" (reboot recommended)" : L"");
     set_log(msg);
     return {ok > 0, reboot, msg};
 }
@@ -472,6 +553,7 @@ TweakResult OptimizerEngine::apply_all() {
     size_t skipped_opt = 0;
     size_t skipped_hw = 0;
     bool reboot = false;
+    std::vector<size_t> applied_indices;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->is_optional()) {
             ++skipped_opt;
@@ -483,13 +565,22 @@ TweakResult OptimizerEngine::apply_all() {
         }
         ++total_rec;
         auto r = tweaks_[i]->apply(snap_);
-        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id()), false); }
+        if (r.ok) { ++ok; applied_indices.push_back(i); }
         if (r.reboot_needed) reboot = true;
     }
-    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     std::wstring path;
     snap_.save_to_disk(path);
     inspect_all();
+    {
+        std::lock_guard lock(mtx_);
+        for (size_t idx : applied_indices) {
+            if (idx < views_.size() && views_[idx].state == TweakState::Applied) {
+                record_baseline_applied(wide_id_to_utf8(views_[idx].id), false);
+            }
+        }
+        save_baseline_ids();
+        recompute_drift_locked();
+    }
 
     std::wstring msg = L"Smart Preset: applied " + std::to_wstring(ok) + L"/" + std::to_wstring(total_rec) +
                        L" Safe tweaks (" + std::to_wstring(skipped_opt) + L" optional" +
@@ -504,6 +595,7 @@ TweakResult OptimizerEngine::revert_all() {
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->revert(snap_).ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id()), false); }
     }
+    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     inspect_all();
     std::wstring msg = L"Reverted " + std::to_wstring(ok) + L" tweak module(s) from snapshot";
     set_log(msg);
@@ -515,6 +607,7 @@ TweakResult OptimizerEngine::apply_category(Category cat) {
     size_t total_rec = 0;
     size_t skipped_opt = 0;
     bool reboot = false;
+    std::vector<size_t> applied_indices;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->category() != cat) continue;
         if (tweaks_[i]->is_optional()) {
@@ -523,13 +616,22 @@ TweakResult OptimizerEngine::apply_category(Category cat) {
         }
         ++total_rec;
         auto r = tweaks_[i]->apply(snap_);
-        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id()), false); }
+        if (r.ok) { ++ok; applied_indices.push_back(i); }
         if (r.reboot_needed) reboot = true;
     }
-    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     std::wstring path;
     snap_.save_to_disk(path);
     inspect_all();
+    {
+        std::lock_guard lock(mtx_);
+        for (size_t idx : applied_indices) {
+            if (idx < views_.size() && views_[idx].state == TweakState::Applied) {
+                record_baseline_applied(wide_id_to_utf8(views_[idx].id), false);
+            }
+        }
+        save_baseline_ids();
+        recompute_drift_locked();
+    }
 
     std::wstring msg = std::wstring(category_label(cat)) + L": applied " + std::to_wstring(ok) +
                        L"/" + std::to_wstring(total_rec) + L" safe tweak(s)";
@@ -548,6 +650,7 @@ TweakResult OptimizerEngine::revert_category(Category cat) {
         if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id()), false); }
         if (r.reboot_needed) reboot = true;
     }
+    { std::lock_guard lock(mtx_); save_baseline_ids(); }
     inspect_all();
     std::wstring msg = std::wstring(category_label(cat)) + L": reverted " + std::to_wstring(ok) + L" tweak(s)";
     set_log(msg);
@@ -608,81 +711,6 @@ TweakResult OptimizerEngine::set_all_safe_startup(bool enable) {
 SystemSummary OptimizerEngine::system_summary() const {
     std::lock_guard lock(mtx_);
     return sys_info_;
-}
-
-TweakResult OptimizerEngine::export_profile_to(const std::wstring& path_opt) {
-    std::vector<std::string> applied_ids;
-    {
-        std::lock_guard lock(mtx_);
-        for (const auto& tv : views_) {
-            if (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) {
-                applied_ids.push_back(wide_id_to_utf8(tv.id));
-            }
-        }
-    }
-
-    auto path = path_opt.empty() ? default_profile_path() : std::filesystem::path(path_opt);
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out) {
-        std::wstring err = L"Failed to write profile file: " + path.wstring();
-        set_log(err);
-        return {false, false, err};
-    }
-    out << logic::serialize_profile_json(applied_ids);
-    out.close();
-
-    std::wstring msg = L"Exported " + std::to_wstring(applied_ids.size()) + L" applied tweak(s) -> " + path.wstring();
-    set_log(msg);
-    return {true, false, msg};
-}
-
-TweakResult OptimizerEngine::import_profile_from(const std::wstring& path_opt) {
-    auto path = path_opt.empty() ? default_profile_path() : std::filesystem::path(path_opt);
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        std::wstring err = L"No saved profile found at " + path.wstring() + L" (click Export Profile first)";
-        set_log(err);
-        return {false, false, err};
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    auto ids = logic::parse_profile_json(ss.str());
-    if (ids.empty()) {
-        std::wstring err = L"Profile file contains 0 tweak IDs";
-        set_log(err);
-        return {false, false, err};
-    }
-
-    std::wstring rp_status;
-    snap_.create_restore_point(L"FuckWindowsBai Profile Import", rp_status);
-
-    size_t applied = 0;
-    bool reboot = false;
-    for (size_t i = 0; i < tweaks_.size(); ++i) {
-        std::string tid = wide_id_to_utf8(tweaks_[i]->id());
-        bool wanted = false;
-        for (const auto& id : ids) {
-            if (id == tid) { wanted = true; break; }
-        }
-        if (!wanted) continue;
-        auto res = tweaks_[i]->apply(snap_);
-        if (res.ok) {
-            ++applied;
-            std::lock_guard lock(mtx_);
-            record_baseline_applied(tid, false);
-        }
-        if (res.reboot_needed) reboot = true;
-    }
-
-    { std::lock_guard lock(mtx_); save_baseline_ids(); }
-    std::wstring snap_path;
-    snap_.save_to_disk(snap_path);
-    inspect_all();
-
-    std::wstring msg = L"Imported profile: applied " + std::to_wstring(applied) + L"/" +
-                       std::to_wstring(ids.size()) + L" tweak(s)" + (reboot ? L" (reboot recommended)" : L"");
-    set_log(msg);
-    return {applied > 0, reboot, msg};
 }
 
 void OptimizerEngine::scan_appx() {
@@ -762,9 +790,19 @@ void OptimizerEngine::load_baseline_ids() {
     if (!in) return;
     std::ostringstream ss;
     ss << in.rdbuf();
-    auto ids = logic::parse_profile_json(ss.str());
+    auto raw_ids = logic::parse_profile_json(ss.str());
+    std::vector<std::string> clean;
+    clean.reserve(raw_ids.size());
+    for (auto& id : raw_ids) {
+        if (logic::is_drift_trackable_tweak(id) &&
+            std::find(clean.begin(), clean.end(), id) == clean.end()) {
+            clean.push_back(std::move(id));
+        }
+    }
+    bool pruned = (clean.size() != raw_ids.size());
     std::lock_guard lock(mtx_);
-    baseline_ids_ = std::move(ids);
+    baseline_ids_ = std::move(clean);
+    if (pruned) save_baseline_ids();
 }
 
 void OptimizerEngine::save_baseline_ids() const {
@@ -774,7 +812,7 @@ void OptimizerEngine::save_baseline_ids() const {
 }
 
 void OptimizerEngine::record_baseline_applied(const std::string& id, bool persist) {
-    if (id.empty()) return;
+    if (!logic::is_drift_trackable_tweak(id)) return;
     if (std::find(baseline_ids_.begin(), baseline_ids_.end(), id) == baseline_ids_.end()) {
         baseline_ids_.push_back(id);
         if (persist) save_baseline_ids();

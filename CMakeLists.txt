@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindowsBai VERSION 3.2.0 LANGUAGES CXX)
+project(FuckWindowsBai VERSION 3.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,6 +62,7 @@ add_executable(FuckWindowsBai WIN32
     src/tweaks/cleanup_tweak.cpp
     src/tweaks/kernel_io_tweak.cpp
     src/tweaks/ifeo_timer_tweak.cpp
+    src/tweaks/modern_gaming_tweak.cpp
     src/ui/window_core.cpp
     src/ui/window_render.cpp
     src/ui/window_modals.cpp

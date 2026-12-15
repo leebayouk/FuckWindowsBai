@@ -203,15 +203,21 @@ TweakResult DiscordGamingTweak::apply(SnapshotManager&) {
 TweakResult DiscordGamingTweak::revert(SnapshotManager&) {
     auto p = discord_settings_path();
     if (p.empty()) return {true, false, L"Discord not installed"};
-    if (restore_backup(p)) {
-        return {true, false, L"Restored original Discord settings.json from backup"};
-    }
+    restore_backup(p);
+    std::error_code ec;
+    auto bak = p;
+    bak += L".fwb.bak";
+    std::filesystem::remove(bak, ec);
+
     std::string body;
     if (!read_file_text(p, body)) return {true, false, L"Discord settings.json not present"};
     body = logic::patch_json_bool_field(body, "enableHardwareAcceleration", true);
     body = logic::patch_json_bool_field(body, "MINIMIZE_TO_TRAY", true);
-    write_file_text(p, body);
-    return {true, false, L"Restored Discord Minimize-to-Tray and Hardware Acceleration"};
+    body = logic::patch_json_bool_field(body, "OPEN_ON_STARTUP", true);
+    if (!write_file_text(p, body)) {
+        return {false, false, L"Failed to write Discord settings.json (close Discord completely first and retry)"};
+    }
+    return {true, false, L"Restored Discord Minimize-to-Tray, Auto-Startup & HW Acceleration (close Discord first if it was open)"};
 }
 
 // ===================== 2. SteamLowRamTweak =====================

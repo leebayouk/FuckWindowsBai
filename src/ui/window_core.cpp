@@ -8,7 +8,6 @@
 #include <dwmapi.h>
 #include <objbase.h>
 #include <shlobj.h>
-#include <shobjidl.h>
 #include <wincodec.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -53,7 +52,21 @@ bool MainWindow::init_d2d() {
     if (!mk_font(10.2f, DWRITE_FONT_WEIGHT_BOLD, font_brand_sub_)) return false;
     if (!mk_font(8.8f,  DWRITE_FONT_WEIGHT_SEMI_BOLD, font_brand_micro_)) return false;
     if (!mk_font(10.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_group_)) return false;
+    if (!mk_font(28.0f, DWRITE_FONT_WEIGHT_BOLD, font_hero_)) return false;
+    if (!mk_font(14.0f, DWRITE_FONT_WEIGHT_NORMAL, font_subtitle_)) return false;
+    if (!mk_font(16.0f, DWRITE_FONT_WEIGHT_BOLD, font_cta_)) return false;
+    if (!mk_font(11.6f, DWRITE_FONT_WEIGHT_NORMAL, font_cta_sub_)) return false;
+    if (!mk_font(15.5f, DWRITE_FONT_WEIGHT_BOLD, font_brand_left_)) return false;
 
+    font_hero_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    font_hero_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_subtitle_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    font_subtitle_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_cta_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    font_cta_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_cta_sub_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    font_cta_sub_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_brand_left_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_title_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_badge_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
     font_badge_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -216,41 +229,6 @@ bool MainWindow::ensure_render_target() {
     return true;
 }
 
-std::wstring MainWindow::pick_profile_file(bool save_dialog) {
-    COMDLG_FILTERSPEC filters[1] = {{L"FuckWindowsBai Profile (*.json)", L"*.json"}};
-    if (save_dialog) {
-        ComPtr<IFileSaveDialog> dlg;
-        if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.put()))) || !dlg) {
-            return {};
-        }
-        dlg->SetFileTypes(1, filters);
-        dlg->SetDefaultExtension(L"json");
-        dlg->SetFileName(L"FuckWindowsBai-profile.json");
-        if (FAILED(dlg->Show(hwnd_))) return {};
-        ComPtr<IShellItem> item;
-        if (FAILED(dlg->GetResult(item.put())) || !item) return {};
-        PWSTR p = nullptr;
-        if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)) || !p) return {};
-        std::wstring out(p);
-        CoTaskMemFree(p);
-        return out;
-    } else {
-        ComPtr<IFileOpenDialog> dlg;
-        if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.put()))) || !dlg) {
-            return {};
-        }
-        dlg->SetFileTypes(1, filters);
-        if (FAILED(dlg->Show(hwnd_))) return {};
-        ComPtr<IShellItem> item;
-        if (FAILED(dlg->GetResult(item.put())) || !item) return {};
-        PWSTR p = nullptr;
-        if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)) || !p) return {};
-        std::wstring out(p);
-        CoTaskMemFree(p);
-        return out;
-    }
-}
-
 void MainWindow::restart_pc_now() {
     enable_privilege(SE_SHUTDOWN_NAME);
     if (!InitiateSystemShutdownExW(nullptr, const_cast<LPWSTR>(L"FuckWindowsBai applying reboot-required optimizations"),
@@ -361,7 +339,7 @@ bool MainWindow::create(HINSTANCE inst) {
 
     BOOL dark = TRUE;
     DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
-    DWORD corner = kDwmCornerDoNotRound;
+    DWORD corner = kDwmCornerRound;
     DwmSetWindowAttribute(hwnd_, kDwmWindowCornerPreference, &corner, sizeof(corner));
 
     SetTimer(hwnd_, kHealthTimerId, kHealthIntervalMs, nullptr);
@@ -433,7 +411,7 @@ bool MainWindow::step_animations(float dt_sec) {
     if (std::fabs(modal_scroll_y_ - modal_target_scroll_y_) > 0.2f) active = true;
 
     // Smooth active left-rail bar slide
-    float target_nav_y = 190.0f + static_cast<float>(nav_display_pos(selected_nav_)) * 48.0f + 7.0f;
+    float target_nav_y = kTitleH + 18.0f + static_cast<float>(nav_display_pos(selected_nav_, advanced_mode_)) * 44.0f + 8.0f;
     if (nav_indicator_y_ < 0.0f) {
         nav_indicator_y_ = target_nav_y;
     } else {
@@ -671,6 +649,9 @@ void MainWindow::trigger_update_install() {
 void MainWindow::switch_main_nav(int nav_idx) {
     if (nav_idx < 0 || nav_idx >= kNavCount) return;
     selected_nav_ = nav_idx;
+    if (!advanced_mode_ && nav_idx == kNavTools) {
+        tools_sub_ = 3;
+    }
     focused_tweak_idx_ = -1;
     view_transition_t_ = 0.0f;
     reset_scroll_immediate();
@@ -778,7 +759,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             D2D1_POINT_2F dip{to_dip(cli.x), to_dip(cli.y)};
             const bool any_modal = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 ||
                                     about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
-            if (!any_modal && dip.y < kTitleH && dip.x >= kRailW) {
+            if (!any_modal && dip.y < kTitleH) {
                 for (const auto& h : hits_) {
                     if (pt_in_rect(dip, h.rect)) return HTCLIENT;
                 }
@@ -856,9 +837,10 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
-                int slot = logic::map_ctrl_digit_to_nav(static_cast<unsigned int>(wp), kNavCount);
+                int nav_limit = advanced_mode_ ? kAdvNavCount : kSimpleNavCount;
+                int slot = logic::map_ctrl_digit_to_nav(static_cast<unsigned int>(wp), nav_limit);
                 if (slot >= 0) {
-                    switch_main_nav(kNavDisplayOrder[slot]);
+                    switch_main_nav(advanced_mode_ ? kAdvNavOrder[slot] : kSimpleNavOrder[slot]);
                     return 0;
                 }
             }
@@ -1152,6 +1134,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 24) { search_query_.clear(); filter_mode_ = 0; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 22) { filter_mode_ = h.param; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 7)  { ShowWindow(hwnd_, SW_MINIMIZE); return 0; }
+                if (h.kind == 73) { ShowWindow(hwnd_, IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE); return 0; }
                 if (h.kind == 8)  { DestroyWindow(hwnd_); return 0; }
                 if (h.kind == 11) { about_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 35) { log_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
@@ -1184,13 +1167,27 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
                 if (h.kind == 66) {
-                    advanced_mode_ = !advanced_mode_;
+                    bool next_adv = (h.param == 0) ? false : (h.param == 1 ? true : !advanced_mode_);
+                    if (next_adv == advanced_mode_) return 0;
+                    advanced_mode_ = next_adv;
+                    if (!advanced_mode_) {
+                        if (selected_nav_ == kNavPerf || selected_nav_ == kNavDebloat) {
+                            selected_nav_ = kNavHome;
+                        } else if (selected_nav_ == kNavTools) {
+                            tools_sub_ = 3;
+                        }
+                        search_query_.clear();
+                        filter_mode_ = 0;
+                    }
+                    view_transition_t_ = 0.0f;
+                    reset_scroll_immediate();
                     save_ui_settings();
                     spawn_click_pulse(h.rect, advanced_mode_ ? theme::kAmber : theme::kGreen);
                     show_toast(advanced_mode_
-                                   ? L"Advanced Mode: showing all 62 modules including Caution/Optional tweaks"
-                                   : L"Simple Mode: hiding Caution/Optional tweaks and showing plain impact tags",
+                                   ? L"Advanced Mode: full sidebar & all 65 modules unlocked"
+                                   : L"Simple Mode: clean 1-click dashboard active",
                                advanced_mode_ ? 2 : 1);
+                    request_anim_frame();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
@@ -1249,8 +1246,20 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Creating restore point & snapshot...", [this] { engine_.create_snapshot(); });
                 } else if (h.kind == 67) {
                     spawn_click_pulse(h.rect, theme::kGreen);
-                    run_async(L"Applying Balanced Gaming (Safest) preset...", [this] {
+                    run_async(L"Applying 1-Click Safe Optimization...", [this] {
                         auto r = engine_.apply_balanced_preset();
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true, -1, -1, true);
+                } else if (h.kind == 74) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
+                    run_async(L"Applying safe Game Boost optimizations...", [this] {
+                        auto r = engine_.apply_safe_game_boost();
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true, -1, -1, true);
+                } else if (h.kind == 75) {
+                    spawn_click_pulse(h.rect, theme::kGreen);
+                    run_async(L"Applying safe Lag Reduction (TCP & DNS)...", [this] {
+                        auto r = engine_.apply_safe_lag_reduction();
                         if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
                     }, true, -1, -1, true);
                 } else if (h.kind == 5) {
@@ -1298,19 +1307,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     run_async(L"Re-enabling all safe startup items...", [this] { engine_.set_all_safe_startup(true); });
                 } else if (h.kind == 19) {
                     run_async(L"Scanning startup apps & services...", [this] { engine_.scan_startup(); });
-                } else if (h.kind == 20) {
-                    std::wstring chosen = pick_profile_file(true);
-                    if (!chosen.empty()) {
-                        run_async(L"Exporting profile...", [this, chosen] { engine_.export_profile_to(chosen); });
-                    }
-                } else if (h.kind == 21) {
-                    std::wstring chosen = pick_profile_file(false);
-                    if (!chosen.empty()) {
-                        run_async(L"Importing & applying profile...", [this, chosen] {
-                            auto r = engine_.import_profile_from(chosen);
-                            if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
-                        });
-                    }
+
                 } else if (h.kind == 25) {
                     int idx = h.param;
                     run_async(L"Removing AppX package...", [this, idx] { engine_.remove_appx_item(static_cast<size_t>(idx)); });

@@ -46,6 +46,8 @@ public:
     TweakResult apply_one(size_t index);
     TweakResult revert_one(size_t index);
     TweakResult apply_balanced_preset();
+    TweakResult apply_safe_game_boost();
+    TweakResult apply_safe_lag_reduction();
     TweakResult apply_all();
     TweakResult revert_all();
     bool has_backup_snapshot() const;
@@ -57,8 +59,6 @@ public:
     TweakResult toggle_startup(size_t index, bool enable);
     TweakResult set_all_safe_startup(bool enable);
 
-    TweakResult export_profile_to(const std::wstring& path_opt = L"");
-    TweakResult import_profile_from(const std::wstring& path_opt = L"");
     SystemSummary system_summary() const;
 
     void scan_appx();

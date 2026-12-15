@@ -15,49 +15,57 @@ inline constexpr UINT kHealthIntervalMs = 2000;
 
 inline constexpr DWORD kDwmUseImmersiveDarkMode = 20;
 inline constexpr DWORD kDwmWindowCornerPreference = 33;
-inline constexpr DWORD kDwmCornerDoNotRound = 1;
+inline constexpr DWORD kDwmCornerRound = 2;
 
-inline constexpr float kTitleH = 54.0f;
-inline constexpr float kRailW  = 256.0f;
+inline constexpr float kTitleH  = 58.0f;
+inline constexpr float kRailW   = 216.0f;
 inline constexpr float kFooterH = 38.0f;
 inline constexpr float kRebootH = 34.0f;
-inline constexpr float kMinWinW = 1040.0f;
+inline constexpr float kMinWinW = 1000.0f;
 inline constexpr float kMinWinH = 620.0f;
 
-inline constexpr int kNavCount    = 5;
+inline constexpr int kNavCount    = 6;
 inline constexpr int kNavPerf     = 0;
 inline constexpr int kNavDebloat  = 1;
 inline constexpr int kNavTools    = 2;
 inline constexpr int kNavProfiles = 3;
 inline constexpr int kNavHome     = 4;
+inline constexpr int kNavSettings = 5;
 
-// Visual rail order: Home (Ctrl+1) at top, followed by Performance..Profiles (Ctrl+2..5)
-inline constexpr int kNavDisplayOrder[kNavCount] = {
-    kNavHome, kNavPerf, kNavDebloat, kNavTools, kNavProfiles
+inline constexpr int kSimpleNavCount = 4;
+inline constexpr int kSimpleNavOrder[kSimpleNavCount] = {
+    kNavHome, kNavTools, kNavProfiles, kNavSettings
 };
 
-inline int nav_display_pos(int nav_id) {
-    for (int i = 0; i < kNavCount; ++i) {
-        if (kNavDisplayOrder[i] == nav_id) return i;
+inline constexpr int kAdvNavCount = 6;
+inline constexpr int kAdvNavOrder[kAdvNavCount] = {
+    kNavHome, kNavPerf, kNavDebloat, kNavTools, kNavProfiles, kNavSettings
+};
+
+inline int nav_display_pos(int nav_id, bool advanced_mode) {
+    if (!advanced_mode) {
+        for (int i = 0; i < kSimpleNavCount; ++i) {
+            if (kSimpleNavOrder[i] == nav_id) return i;
+        }
+        return 0;
+    }
+    for (int i = 0; i < kAdvNavCount; ++i) {
+        if (kAdvNavOrder[i] == nav_id) return i;
     }
     return 0;
 }
 
-inline constexpr const wchar_t* kNavLabels[kNavCount] = {
-    L"Performance",
-    L"Debloat",
-    L"System Tools",
-    L"Profiles & Backups",
-    L"Quick Start"
-};
-
-inline constexpr const wchar_t* kRepairFilterLabels[5] = {
-    L"All",
-    L"Games & Anti-Cheat",
-    L"Internet & Downloads",
-    L"Windows & Settings",
-    L"Audio, USB & GPU"
-};
+inline const wchar_t* nav_display_label(int nav_id, bool advanced_mode) {
+    switch (nav_id) {
+        case kNavHome:     return L"Home";
+        case kNavPerf:     return L"Performance";
+        case kNavDebloat:  return L"Debloat";
+        case kNavTools:    return advanced_mode ? L"System Tools" : L"Troubleshooter";
+        case kNavProfiles: return advanced_mode ? L"Restore & Presets" : L"Restore";
+        case kNavSettings: return L"Settings";
+        default:           return L"Home";
+    }
+}
 
 inline constexpr const wchar_t* kPerfSubLabels[4] = {
     L"CPU & Kernel",
@@ -79,6 +87,14 @@ inline constexpr const wchar_t* kToolsSubLabels[5] = {
     L"Tasks",
     L"Repairs",
     L"Monitor"
+};
+
+inline constexpr const wchar_t* kRepairFilterLabels[5] = {
+    L"All",
+    L"Games & Anti-Cheat",
+    L"Internet & Downloads",
+    L"Windows & Settings",
+    L"Audio, USB & GPU"
 };
 
 struct PingPreset {

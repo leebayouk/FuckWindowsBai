@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.2.0");
-    CHECK(notes[2].version == L"v3.0.2");
+    CHECK(notes[0].version == L"v3.4.0");
+    CHECK(notes[2].version == L"v3.2.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -484,8 +484,41 @@ int main() {
     CHECK(!tooltip_for_hit(1, 4, 4).empty() && !tooltip_for_hit(66, 0, 4).empty() && !tooltip_for_hit(70, 0, 2).empty());
     CHECK(is_newer_version(L"3.1.0", L"v3.2.0"));
 
+    // DirectXUserGlobalSettings semicolon key=value helpers & new v3.3.0 tweaks
+    std::wstring dx_s = L"AutoHDREnable=0;SwapEffectUpgradeEnable=0;";
+    CHECK(read_semicolon_kv(dx_s, L"AutoHDREnable") == L"0");
+    CHECK(read_semicolon_kv(dx_s, L"SwapEffectUpgradeEnable") == L"0");
+    CHECK(!read_semicolon_kv(dx_s, L"VRROptimizeEnable").has_value());
+    dx_s = patch_semicolon_kv(dx_s, L"SwapEffectUpgradeEnable", L"1");
+    dx_s = patch_semicolon_kv(dx_s, L"VRROptimizeEnable", L"1");
+    CHECK(read_semicolon_kv(dx_s, L"AutoHDREnable") == L"0");
+    CHECK(read_semicolon_kv(dx_s, L"SwapEffectUpgradeEnable") == L"1");
+    CHECK(read_semicolon_kv(dx_s, L"VRROptimizeEnable") == L"1");
+    CHECK(!should_skip_tweak_for_balanced_preset(L"dx_windowed_vrr"));
+    CHECK(!should_skip_tweak_for_balanced_preset(L"net_tcp_bbr_cubic"));
+    CHECK(is_newer_version(L"3.2.0", L"v3.3.0"));
+
+    // Drift trackability fix, safe Home card presets & v3.4.0 minimalist UI tests
+    CHECK(!is_drift_trackable_tweak("standby_purge"));
+    CHECK(!is_drift_trackable_tweak("net_stack_reset"));
+    CHECK(!is_drift_trackable_tweak("temp_shader_cleanup"));
+    CHECK(!is_drift_trackable_tweak("daily_app_cache_clean"));
+    CHECK(is_drift_trackable_tweak("power_plan"));
+    {
+        std::vector<std::string> base = {"standby_purge", "temp_shader_cleanup", "power_plan"};
+        std::vector<std::pair<std::string, bool>> live = {{"standby_purge", false}, {"temp_shader_cleanup", false}, {"power_plan", true}};
+        CHECK(compute_drifted_tweak_ids(base, live).empty());
+    }
+    CHECK(is_safe_game_boost_tweak(L"power_plan") && is_safe_game_boost_tweak(L"dx_windowed_vrr"));
+    CHECK(!is_safe_game_boost_tweak(L"mem_compression_off"));
+    CHECK(is_safe_lag_reduction_tweak(L"net_tcp_bbr_cubic") && is_safe_lag_reduction_tweak(L"dns_benchmark_switch"));
+    CHECK(!is_safe_lag_reduction_tweak(L"net_rsc_lso"));
+    CHECK(!tooltip_for_hit(1, 5, 5).empty() && !tooltip_for_hit(73, 0, 4).empty() &&
+          !tooltip_for_hit(74, 0, 4).empty() && !tooltip_for_hit(75, 0, 4).empty());
+    CHECK(is_newer_version(L"3.3.0", L"v3.4.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 288 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 309 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

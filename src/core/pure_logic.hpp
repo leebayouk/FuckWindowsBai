@@ -653,8 +653,9 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                 case 0: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations (Ctrl+1).";
                 case 1: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Ctrl+2).";
                 case 2: return L"System Tools: Startup Manager, AppX Browser, Scheduled Tasks, 31-Fix Troubleshooter & Monitor (Ctrl+3).";
-                case 3: return L"Profiles & Backups: Smart Preset, Drift Auto-Reapply, Accent Themes, JSON Profiles, Restore Points & Log (Ctrl+5).";
-                case 4: return L"Quick Start Home: Guided 3-step setup, goal-based presets, and instant access to repairs (Ctrl+1).";
+                case 3: return L"Restore & Presets: System Restore points, rollback snapshots, Drift Detector, and stock Windows reset.";
+                case 4: return L"Home: 1-Click Safe Optimization, Game Boost, Lag Reduction, and Cache Clean (Ctrl+1).";
+                case 5: return L"Settings: Interface Mode, Accent Color Presets, Auto-Reapply, Updates, and Session Log.";
                 default: return {};
             }
         case 4:  return L"Creates a Windows System Restore Point and saves a local JSON rollback snapshot.";
@@ -665,8 +666,6 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 11: return L"About FuckWindowsBai, detected hardware summary, and snapshot/log folder paths.";
         case 17: return L"Disables all non-essential startup apps & services while keeping System / AC items intact.";
         case 18: return L"Re-enables all listed startup apps and services.";
-        case 20: return L"Export your currently applied tweaks to a portable .json profile file.";
-        case 21: return L"Import a saved .json profile and apply its tweaks in one click.";
         case 23: return L"Search across all tweaks in every category (shortcut: Ctrl+F, press Esc to clear).";
         case 35: return L"Open the persistent timestamped session log (%ProgramData%\\FuckWindowsBai\\logs\\session.log).";
         case 36: return L"View the 3 most recent FuckWindowsBai updates and changelog highlights.";
@@ -716,13 +715,16 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 63: return L"Terminate this non-system background process immediately.";
         case 64: return L"Registers a one-shot Windows logon task (30s delay, Highest privileges) that silently re-applies drifted tweaks and exits immediately.";
         case 65: return L"Automatically re-applies any tweaks Windows reset whenever you open FuckWindowsBai.";
-        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 62 modules.";
+        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 65 modules.";
         case 67: return L"Balanced Gaming (Safest): Optimizes Windows while keeping Memory Compression, full IDM download speeds, and stock GPU/DX12 defaults.";
         case 68: return L"Jump straight to the 31-Fix Troubleshooter to repair Settings, anti-cheat, audio, network, or video playback.";
         case 69: return L"Jump straight to System Monitor for GPU shader cache cleaning, live ping/jitter tests, and background RAM inspection.";
         case 70: return L"Filter the 31 one-click repairs by symptom category.";
         case 71: return L"Type a symptom (for example: slow download, settings, audio, van-81) to filter repairs.";
         case 72: return L"Clear the Troubleshooter search text and show all repairs.";
+        case 73: return L"Maximize or restore the window.";
+        case 74: return L"Applies safe Game Boost tweaks (power plan, MMCSS, raw input, DX11 Flip-Model/VRR) without high VRAM overhead.";
+        case 75: return L"Applies safe Lag Reduction tweaks (Modern TCP BBR2/CUBIC + Fastest DNS) while keeping full download speeds.";
         default: return {};
     }
 }
@@ -838,13 +840,21 @@ inline float lerp_float(float a, float b, float t) {
     return a + (b - a) * c;
 }
 
-// 1. Tweak Drift Detector: returns baseline tweak IDs that are no longer applied on the live system
+// 1. Tweak Drift Detector: excludes one-shot maintenance actions & returns baseline tweak IDs no longer applied
+inline bool is_drift_trackable_tweak(std::string_view tweak_id) {
+    return !tweak_id.empty() &&
+           tweak_id != "standby_purge" &&
+           tweak_id != "net_stack_reset" &&
+           tweak_id != "temp_shader_cleanup" &&
+           tweak_id != "daily_app_cache_clean";
+}
+
 inline std::vector<std::string> compute_drifted_tweak_ids(
     const std::vector<std::string>& baseline_ids,
     const std::vector<std::pair<std::string, bool>>& live_states) {
     std::vector<std::string> drifted;
     for (const auto& bid : baseline_ids) {
-        if (bid.empty()) continue;
+        if (!is_drift_trackable_tweak(bid)) continue;
         bool found_live = false;
         bool is_applied = false;
         for (const auto& [lid, applied] : live_states) {
@@ -1233,6 +1243,84 @@ inline bool matches_repair_filter(std::wstring_view id, std::wstring_view title,
         }
     }
     return true;
+}
+
+
+// 19. Semicolon-delimited key=value helpers (for DirectXUserGlobalSettings: SwapEffectUpgradeEnable=1;VRROptimizeEnable=1;)
+inline std::optional<std::wstring> read_semicolon_kv(std::wstring_view raw, std::wstring_view key) {
+    size_t pos = 0;
+    while (pos < raw.size()) {
+        size_t semi = raw.find(L';', pos);
+        std::wstring_view seg = (semi == std::wstring_view::npos) ? raw.substr(pos) : raw.substr(pos, semi - pos);
+        size_t eq = seg.find(L'=');
+        if (eq != std::wstring_view::npos) {
+            std::wstring_view k = seg.substr(0, eq);
+            while (!k.empty() && (k.front() == L' ' || k.front() == L'\t')) k.remove_prefix(1);
+            while (!k.empty() && (k.back() == L' ' || k.back() == L'\t')) k.remove_suffix(1);
+            if (iequals_wide(k, key)) {
+                std::wstring_view v = seg.substr(eq + 1);
+                while (!v.empty() && (v.front() == L' ' || v.front() == L'\t')) v.remove_prefix(1);
+                while (!v.empty() && (v.back() == L' ' || v.back() == L'\t')) v.remove_suffix(1);
+                return std::wstring(v);
+            }
+        }
+        if (semi == std::wstring_view::npos) break;
+        pos = semi + 1;
+    }
+    return std::nullopt;
+}
+
+inline std::wstring patch_semicolon_kv(std::wstring_view raw, std::wstring_view key, std::wstring_view val) {
+    std::wstring out;
+    bool replaced = false;
+    size_t pos = 0;
+    while (pos < raw.size()) {
+        size_t semi = raw.find(L';', pos);
+        std::wstring_view seg = (semi == std::wstring_view::npos) ? raw.substr(pos) : raw.substr(pos, semi - pos);
+        size_t eq = seg.find(L'=');
+        if (eq != std::wstring_view::npos) {
+            std::wstring_view k = seg.substr(0, eq);
+            while (!k.empty() && (k.front() == L' ' || k.front() == L'\t')) k.remove_prefix(1);
+            while (!k.empty() && (k.back() == L' ' || k.back() == L'\t')) k.remove_suffix(1);
+            if (iequals_wide(k, key)) {
+                if (!replaced) {
+                    out.append(key);
+                    out.push_back(L'=');
+                    out.append(val);
+                    out.push_back(L';');
+                    replaced = true;
+                }
+            } else if (!seg.empty()) {
+                out.append(seg);
+                out.push_back(L';');
+            }
+        }
+        if (semi == std::wstring_view::npos) break;
+        pos = semi + 1;
+    }
+    if (!replaced) {
+        out.append(key);
+        out.push_back(L'=');
+        out.append(val);
+        out.push_back(L';');
+    }
+    return out;
+}
+
+
+// 20. Safe 1-Click Home Card Preset Selectors (v3.4.0)
+inline bool is_safe_game_boost_tweak(std::wstring_view tweak_id) {
+    return iequals_wide(tweak_id, L"power_plan") ||
+           iequals_wide(tweak_id, L"mmcss_games") ||
+           iequals_wide(tweak_id, L"input_latency") ||
+           iequals_wide(tweak_id, L"dx_windowed_vrr") ||
+           iequals_wide(tweak_id, L"win_responsiveness");
+}
+
+inline bool is_safe_lag_reduction_tweak(std::wstring_view tweak_id) {
+    return iequals_wide(tweak_id, L"net_tcp_bbr_cubic") ||
+           iequals_wide(tweak_id, L"dns_benchmark_switch") ||
+           iequals_wide(tweak_id, L"tcp_qos");
 }
 
 } // namespace maxopt::logic
