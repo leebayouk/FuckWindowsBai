@@ -8,8 +8,8 @@ IDR_FONT_SEMIBOLD RCDATA "Lato-Semibold.ttf"
 IDR_FONT_BOLD     RCDATA "Lato-Bold.ttf"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 3,8,0,0
- PRODUCTVERSION 3,8,0,0
+ FILEVERSION 3,8,1,0
+ PRODUCTVERSION 3,8,1,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -22,11 +22,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "leebayouk"
             VALUE "FileDescription", "FuckWindowsBai - Windows Gaming Optimizer & Troubleshooter"
-            VALUE "FileVersion", "3.8.0.0"
+            VALUE "FileVersion", "3.8.1.0"
             VALUE "InternalName", "FuckWindowsBai.exe"
             VALUE "OriginalFilename", "FuckWindowsBai.exe"
             VALUE "ProductName", "FuckWindowsBai"
-            VALUE "ProductVersion", "3.8.0.0"
+            VALUE "ProductVersion", "3.8.1.0"
         END
     END
     BLOCK "VarFileInfo"
