@@ -341,7 +341,7 @@ std::wstring SystemSummary::health_line(int proc_count) const {
 
 std::wstring SystemSummary::hardware_profile_tag() const {
     std::wstring form = has_battery ? (on_battery ? L"Laptop (Battery)" : L"Laptop (AC)") : L"Desktop";
-    std::wstring ram = low_ram ? L"8 GB Class" : L"16 GB+ RAM";
+    std::wstring ram = logic::format_ram_tier_badge(ram_total_mb);
     std::wstring drv = has_ssd ? L"SSD/NVMe" : L"HDD";
     return form + L" | " + ram + L" | " + drv;
 }

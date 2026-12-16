@@ -57,7 +57,9 @@ TweakResult AudioLatencyTweak::apply(SnapshotManager& snap) {
 
     size_t tuned = 0;
     for (const auto& pk : find_audio_power_keys()) {
-        // 0xFF 0xFF 0xFF 0xFF disables ConservationIdleTime / PerformanceIdleTime timeout
+        snap.record_reg_binary(HKEY_LOCAL_MACHINE, pk.c_str(), L"ConservationIdleTime");
+        snap.record_reg_binary(HKEY_LOCAL_MACHINE, pk.c_str(), L"PerformanceIdleTime");
+        snap.record_reg_binary(HKEY_LOCAL_MACHINE, pk.c_str(), L"IdlePowerState");
         if (write_bin_4(HKEY_LOCAL_MACHINE, pk.c_str(), L"ConservationIdleTime", 0xFF, 0xFF, 0xFF, 0xFF) == ERROR_SUCCESS &&
             write_bin_4(HKEY_LOCAL_MACHINE, pk.c_str(), L"PerformanceIdleTime", 0xFF, 0xFF, 0xFF, 0xFF) == ERROR_SUCCESS) {
             write_bin_4(HKEY_LOCAL_MACHINE, pk.c_str(), L"IdlePowerState", 0x00, 0x00, 0x00, 0x00);
@@ -73,9 +75,16 @@ TweakResult AudioLatencyTweak::revert(SnapshotManager& snap) {
     else reg::write_dword(HKEY_CURRENT_USER, kAudioDuckKey, L"UserDuckingPreference", 1);
 
     for (const auto& pk : find_audio_power_keys()) {
-        write_bin_4(HKEY_LOCAL_MACHINE, pk.c_str(), L"ConservationIdleTime", 0x0A, 0x00, 0x00, 0x00);
-        write_bin_4(HKEY_LOCAL_MACHINE, pk.c_str(), L"PerformanceIdleTime", 0x0A, 0x00, 0x00, 0x00);
-        write_bin_4(HKEY_LOCAL_MACHINE, pk.c_str(), L"IdlePowerState", 0x03, 0x00, 0x00, 0x00);
+        auto restore_bin = [&](const wchar_t* val, BYTE b0, BYTE b1, BYTE b2, BYTE b3) {
+            if (auto r = snap.find_reg(HKEY_LOCAL_MACHINE, pk.c_str(), val); r && r->existed && !r->bin_val.empty()) {
+                reg::write_binary(HKEY_LOCAL_MACHINE, pk.c_str(), val, r->bin_val);
+            } else {
+                write_bin_4(HKEY_LOCAL_MACHINE, pk.c_str(), val, b0, b1, b2, b3);
+            }
+        };
+        restore_bin(L"ConservationIdleTime", 0x0A, 0x00, 0x00, 0x00);
+        restore_bin(L"PerformanceIdleTime", 0x0A, 0x00, 0x00, 0x00);
+        restore_bin(L"IdlePowerState", 0x03, 0x00, 0x00, 0x00);
     }
     return {true, false, L"Restored Windows Audio ducking and idle power defaults"};
 }

@@ -130,17 +130,10 @@ TweakResult TcpModernCongestionTweak::apply(SnapshotManager&) {
     run_hidden_netsh(L"int tcp set global autotuninglevel=normal");
     run_hidden_netsh(L"int tcp set global fastopen=enabled");
 
-    bool bbr2_ok = run_hidden_netsh(L"int tcp set supplemental Template=Internet CongestionProvider=bbr2");
-    if (bbr2_ok) {
-        run_hidden_netsh(L"int tcp set supplemental Template=InternetCustom CongestionProvider=bbr2");
-        reg::write_string(HKEY_LOCAL_MACHINE, kStateKey, kTcpStateVal, L"BBR2");
-        return {true, false, L"Enabled BBR2 congestion control, AutoTuning Normal & TCP Fast Open (full download speed preserved)"};
-    }
-
     bool cubic_ok = run_hidden_netsh(L"int tcp set supplemental Template=Internet CongestionProvider=cubic");
     run_hidden_netsh(L"int tcp set supplemental Template=InternetCustom CongestionProvider=cubic");
     reg::write_string(HKEY_LOCAL_MACHINE, kStateKey, kTcpStateVal, L"CUBIC");
-    return {cubic_ok, false, L"Enabled CUBIC congestion control, AutoTuning Normal & TCP Fast Open (BBR2 unavailable on this OS build)"};
+    return {cubic_ok, false, L"Enabled CUBIC congestion control, AutoTuning Normal & TCP Fast Open (VPN & full download speed safe)"};
 }
 
 TweakResult TcpModernCongestionTweak::revert(SnapshotManager&) {

@@ -97,6 +97,8 @@ public:
 
     TweakResult run_shader_cache_clean();
     std::wstring last_shader_clean_summary() const;
+    void scan_shader_cache_preview();
+    std::wstring shader_cache_preview_summary() const;
     void scan_top_processes();
     std::vector<ProcessInspectItem> snapshot_top_processes() const;
     TweakResult lower_process_priority(size_t index);
@@ -117,8 +119,12 @@ public:
     void clear_opt_comparison();
     void scan_installed_games();
     std::vector<GameEntry> snapshot_games() const;
+    TweakResult add_custom_game(const std::wstring& exe_path);
     TweakResult toggle_game_high_perf_gpu(size_t index, bool enable);
     TweakResult toggle_game_high_cpu_prio(size_t index, bool enable);
+    TweakResult toggle_game_disable_fso(size_t index, bool enable);
+    TweakResult export_profile_to_file(const std::wstring& file_path);
+    TweakResult import_profile_from_file(const std::wstring& file_path, BatchProgressFn on_progress = nullptr);
 
     std::vector<std::wstring> log_lines() const { return log_.lines(); }
     std::wstring log_file_path() const { return log_.log_file_path(); }
@@ -147,6 +153,7 @@ private:
     std::vector<std::string> baseline_ids_;
     std::vector<std::string> drifted_ids_;
     std::wstring last_shader_clean_;
+    std::wstring shader_cache_preview_;
     std::vector<ProcessInspectItem> top_procs_;
     PingMonitorResult last_ping_;
     std::vector<float> ram_history_;

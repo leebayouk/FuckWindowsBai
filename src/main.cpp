@@ -13,9 +13,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd_line, int) {
     const bool cli_reapply  = maxopt::logic::has_cli_flag(args, L"--reapply-drifted") ||
                               maxopt::logic::has_cli_flag(args, L"--reapply");
     const bool cli_balanced = maxopt::logic::has_cli_flag(args, L"--balanced");
-    const bool cli_clean    = maxopt::logic::has_cli_flag(args, L"--clean");
+    const bool cli_clean      = maxopt::logic::has_cli_flag(args, L"--clean");
+    const bool cli_revert_all = maxopt::logic::has_cli_flag(args, L"--revert-all");
 
-    if (cli_reapply || cli_balanced || cli_clean) {
+    if (cli_reapply || cli_balanced || cli_clean || cli_revert_all) {
         maxopt::UniqueHandle mutex(CreateMutexW(nullptr, TRUE, L"Local\\FuckWindowsBai_SilentCli"));
         if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
         if (!maxopt::is_process_elevated()) return 1;
@@ -36,6 +37,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd_line, int) {
             if (cli_clean) {
                 engine.run_shader_cache_clean();
             }
+            if (cli_revert_all) {
+                engine.revert_all();
+            }
         }
         CoUninitialize();
         return 0;
@@ -43,6 +47,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd_line, int) {
 
     maxopt::UniqueHandle mutex(CreateMutexW(nullptr, TRUE, L"Local\\FuckWindowsBai_SafeGaming_Instance"));
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (HWND existing = FindWindowW(L"FuckWindowsBaiMainWindow", nullptr)) {
+            if (IsIconic(existing)) ShowWindow(existing, SW_RESTORE);
+            SetForegroundWindow(existing);
+        }
         return 0;
     }
 

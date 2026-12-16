@@ -1,4 +1,5 @@
 #include "core/engine.hpp"
+#include "core/version.hpp"
 #include "core/win_raii.hpp"
 #include "core/pure_logic.hpp"
 #include <shlobj.h>
@@ -450,10 +451,12 @@ TweakResult OptimizerEngine::apply_balanced_preset(BatchProgressFn on_progress) 
 
     bool on_bat = false;
     bool low_ram = false;
+    bool has_ssd = true;
     {
         std::lock_guard lock(mtx_);
         on_bat = sys_info_.on_battery;
         low_ram = sys_info_.low_ram;
+        has_ssd = sys_info_.has_ssd;
     }
     size_t ok = 0;
     size_t total_rec = 0;
@@ -463,7 +466,7 @@ TweakResult OptimizerEngine::apply_balanced_preset(BatchProgressFn on_progress) 
     std::vector<size_t> plan;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->is_optional() ||
-            logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram) ||
+            logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram, has_ssd) ||
             logic::should_skip_tweak_for_balanced_preset(tweaks_[i]->id())) {
             ++skipped;
             continue;
@@ -516,10 +519,12 @@ TweakResult OptimizerEngine::apply_balanced_preset(BatchProgressFn on_progress) 
 TweakResult OptimizerEngine::apply_safe_game_boost() {
     bool on_bat = false;
     bool low_ram = false;
+    bool has_ssd = true;
     {
         std::lock_guard lock(mtx_);
         on_bat = sys_info_.on_battery;
         low_ram = sys_info_.low_ram;
+        has_ssd = sys_info_.has_ssd;
     }
     size_t ok = 0;
     size_t total = 0;
@@ -527,7 +532,7 @@ TweakResult OptimizerEngine::apply_safe_game_boost() {
     std::vector<size_t> applied_indices;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (!logic::is_safe_game_boost_tweak(tweaks_[i]->id())) continue;
-        if (logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram)) continue;
+        if (logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram, has_ssd)) continue;
         ++total;
         auto r = tweaks_[i]->apply(snap_);
         if (r.ok) { ++ok; applied_indices.push_back(i); }
@@ -592,10 +597,12 @@ TweakResult OptimizerEngine::apply_all(BatchProgressFn on_progress) {
 
     bool on_bat = false;
     bool low_ram = false;
+    bool has_ssd = true;
     {
         std::lock_guard lock(mtx_);
         on_bat = sys_info_.on_battery;
         low_ram = sys_info_.low_ram;
+        has_ssd = sys_info_.has_ssd;
     }
     size_t ok = 0;
     size_t total_rec = 0;
@@ -609,7 +616,7 @@ TweakResult OptimizerEngine::apply_all(BatchProgressFn on_progress) {
             ++skipped_opt;
             continue;
         }
-        if (logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram)) {
+        if (logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram, has_ssd)) {
             ++skipped_hw;
             continue;
         }
@@ -1008,9 +1015,11 @@ TweakResult OptimizerEngine::reapply_drifted() {
 
 TweakResult OptimizerEngine::run_shader_cache_clean() {
     auto sum = clean_gpu_shader_caches_and_dumps();
+    auto prev = preview_gpu_shader_caches_and_dumps();
     {
         std::lock_guard lock(mtx_);
         last_shader_clean_ = sum.message;
+        shader_cache_preview_ = prev.summary;
     }
     set_log(sum.message);
     return {true, false, sum.message};
@@ -1021,7 +1030,19 @@ std::wstring OptimizerEngine::last_shader_clean_summary() const {
     return last_shader_clean_;
 }
 
+void OptimizerEngine::scan_shader_cache_preview() {
+    auto prev = preview_gpu_shader_caches_and_dumps();
+    std::lock_guard lock(mtx_);
+    shader_cache_preview_ = prev.summary;
+}
+
+std::wstring OptimizerEngine::shader_cache_preview_summary() const {
+    std::lock_guard lock(mtx_);
+    return shader_cache_preview_;
+}
+
 void OptimizerEngine::scan_top_processes() {
+    scan_shader_cache_preview();
     auto scanned = scan_top_background_processes(15);
     const size_t cnt = scanned.size();
     int pc = query_process_count();
@@ -1161,7 +1182,7 @@ void OptimizerEngine::scan_installed_games() {
         std::lock_guard lock(mtx_);
         game_scanner_ = std::move(scanned);
     }
-    set_log(L"Scanned Steam, Epic & Riot libraries (" + std::to_wstring(cnt) + L" game(s) found)");
+    set_log(L"Scanned Steam, Epic, Riot, GOG, Xbox & Custom games (" + std::to_wstring(cnt) + L" game(s) found)");
 }
 
 std::vector<GameEntry> OptimizerEngine::snapshot_games() const {
@@ -1189,6 +1210,118 @@ TweakResult OptimizerEngine::toggle_game_high_cpu_prio(size_t index, bool enable
     }
     set_log(msg);
     return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::add_custom_game(const std::wstring& exe_path) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = game_scanner_.add_custom_game(exe_path, msg);
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::toggle_game_disable_fso(size_t index, bool enable) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = game_scanner_.set_disable_fso(index, enable, msg);
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::export_profile_to_file(const std::wstring& file_path) {
+    std::vector<std::string> ids;
+    {
+        std::lock_guard lock(mtx_);
+        for (size_t i = 0; i < views_.size() && i < tweaks_.size(); ++i) {
+            if (views_[i].state == TweakState::Applied || views_[i].state == TweakState::RebootNeeded) {
+                std::wstring wid = tweaks_[i]->id();
+                std::string aid;
+                aid.reserve(wid.size());
+                for (wchar_t ch : wid) aid.push_back(static_cast<char>(ch & 0x7F));
+                ids.push_back(std::move(aid));
+            }
+        }
+    }
+    std::string json = logic::serialize_profile_json(ids);
+
+    std::ofstream out(std::filesystem::path(file_path), std::ios::binary | std::ios::trunc);
+    if (!out) {
+        std::wstring msg = L"Failed to write profile file: " + file_path;
+        set_log(msg);
+        return {false, false, msg};
+    }
+    out.write(json.data(), static_cast<std::streamsize>(json.size()));
+    out.close();
+
+    std::wstring msg = L"Exported " + std::to_wstring(ids.size()) + L" active tweak(s) to profile JSON";
+    set_log(msg);
+    return {true, false, msg};
+}
+
+TweakResult OptimizerEngine::import_profile_from_file(const std::wstring& file_path, BatchProgressFn on_progress) {
+    std::ifstream in(std::filesystem::path(file_path), std::ios::binary);
+    if (!in) {
+        std::wstring msg = L"Could not open profile file: " + file_path;
+        set_log(msg);
+        return {false, false, msg};
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    auto ids = logic::parse_profile_json(ss.str());
+    if (ids.empty()) {
+        std::wstring msg = L"Profile file contained 0 valid tweak IDs";
+        set_log(msg);
+        return {false, false, msg};
+    }
+
+    if (!backup_created_) {
+        create_snapshot();
+    }
+
+    std::vector<size_t> targets;
+    for (const auto& aid : ids) {
+        std::wstring wid(aid.begin(), aid.end());
+        for (size_t i = 0; i < tweaks_.size(); ++i) {
+            if (logic::iequals_wide(tweaks_[i]->id(), wid)) {
+                targets.push_back(i);
+                break;
+            }
+        }
+    }
+
+    size_t applied = 0;
+    bool reboot = false;
+    for (size_t step = 0; step < targets.size(); ++step) {
+        size_t i = targets[step];
+        if (on_progress) on_progress(step + 1, targets.size(), tweaks_[i]->name());
+        std::wstring detail;
+        TweakState st = tweaks_[i]->inspect(detail);
+        if (st == TweakState::Applied || st == TweakState::RebootNeeded) continue;
+        auto res = tweaks_[i]->apply(snap_);
+        if (res.ok) {
+            ++applied;
+            if (res.reboot_needed) reboot = true;
+            std::wstring wid = tweaks_[i]->id();
+            std::string aid;
+            for (wchar_t ch : wid) aid.push_back(static_cast<char>(ch & 0x7F));
+            record_baseline_applied(aid, false);
+        }
+    }
+    save_baseline_ids();
+    std::wstring spath;
+    snap_.save_to_disk(spath);
+    inspect_all();
+
+    std::wstring msg = L"Imported profile: applied " + std::to_wstring(applied) + L" of " +
+                       std::to_wstring(targets.size()) + L" matched tweak(s)";
+    set_log(msg);
+    return {true, reboot, msg};
 }
 
 

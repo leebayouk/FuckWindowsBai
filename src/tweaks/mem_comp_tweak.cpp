@@ -47,7 +47,7 @@ TweakState MemoryCompressionTweak::inspect(std::wstring& detail_out) {
 TweakResult MemoryCompressionTweak::apply(SnapshotManager& snap) {
     unsigned long long ram = installed_ram_mb();
     if (!logic::is_ram_safe_for_no_compression(ram)) {
-        return {false, false, L"Blocked for safety: detected " + std::to_wstring(ram) + L" MB RAM (requires >= 12 GB)"};
+        return {false, false, L"Blocked for safety: detected " + std::to_wstring(ram) + L" MB RAM (requires >= 24 GB)"};
     }
 
     snap.record_reg_dword(HKEY_LOCAL_MACHINE, kMmKey, L"LargeSystemCache");

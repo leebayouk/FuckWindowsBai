@@ -17,11 +17,10 @@ const RespStrRule kRespRules[] = {
     {HKEY_CURRENT_USER,  L"Control Panel\\Accessibility\\StickyKeys",        L"Flags",                    L"506",  L"510"},
     {HKEY_CURRENT_USER,  L"Control Panel\\Accessibility\\ToggleKeys",        L"Flags",                    L"58",   L"62"},
     {HKEY_CURRENT_USER,  L"Control Panel\\Accessibility\\Keyboard Response", L"Flags",                    L"122",  L"126"},
-    {HKEY_CURRENT_USER,  L"Control Panel\\Desktop",                          L"AutoEndTasks",             L"1",    L"0"},
-    {HKEY_CURRENT_USER,  L"Control Panel\\Desktop",                          L"HungAppTimeout",           L"1000", L"5000"},
-    {HKEY_CURRENT_USER,  L"Control Panel\\Desktop",                          L"WaitToKillAppTimeout",     L"2000", L"20000"},
+    {HKEY_CURRENT_USER,  L"Control Panel\\Desktop",                          L"HungAppTimeout",           L"2500", L"5000"},
+    {HKEY_CURRENT_USER,  L"Control Panel\\Desktop",                          L"WaitToKillAppTimeout",     L"5000", L"20000"},
     {HKEY_CURRENT_USER,  L"Control Panel\\Desktop",                          L"LowLevelHooksTimeout",     L"1000", L"5000"},
-    {HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control",              L"WaitToKillServiceTimeout", L"2000", L"5000"}
+    {HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control",              L"WaitToKillServiceTimeout", L"5000", L"5000"}
 };
 } // namespace
 
@@ -44,7 +43,7 @@ TweakResult WinResponsivenessTweak::apply(SnapshotManager& snap) {
         snap.record_reg_string(r.root, r.subkey, r.value);
         if (reg::write_string(r.root, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
     }
-    return {ok > 0, false, L"Disabled StickyKeys/FilterKeys traps & tuned fast shutdown (" + std::to_wstring(ok) + L"/8 keys)"};
+    return {ok > 0, false, L"Disabled StickyKeys/FilterKeys traps & tuned fast shutdown (" + std::to_wstring(ok) + L"/7 keys)"};
 }
 
 TweakResult WinResponsivenessTweak::revert(SnapshotManager& snap) {

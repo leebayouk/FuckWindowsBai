@@ -13,14 +13,17 @@ struct GameEntry {
     std::wstring exe_name;
     bool high_perf_gpu = false;
     bool high_cpu_prio = false;
+    bool disable_fso = false;
 };
 
 class GameScanner {
 public:
     void scan();
     std::vector<GameEntry> entries() const { return entries_; }
+    bool add_custom_game(const std::wstring& exe_path, std::wstring& msg_out);
     bool set_high_perf_gpu(size_t index, bool enable, std::wstring& msg_out);
     bool set_high_cpu_priority(size_t index, bool enable, std::wstring& msg_out);
+    bool set_disable_fso(size_t index, bool enable, std::wstring& msg_out);
 
 private:
     std::vector<GameEntry> entries_;

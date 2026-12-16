@@ -61,24 +61,23 @@ public:
 class InputLatencyTweak : public ITweak {
 public:
     std::wstring id() const override { return L"input_latency"; }
-    std::wstring name() const override { return L"Keyboard & HID Input Buffer Latency Tuning"; }
+    std::wstring name() const override { return L"Keyboard Repeat Response Tuning (Safe HID Queues)"; }
     std::wstring description() const override {
-        return L"Minimizes keyboard repeat delay and trims mouse/keyboard HID input queue size to 20 (leaves Enhance Pointer Precision untouched).";
+        return L"Minimizes keyboard repeat delay and maximizes repeat rate while leaving HID ring buffers and Enhance Pointer Precision untouched.";
     }
     std::wstring what_it_does() const override {
-        return L"Sets KeyboardDelay=0 and KeyboardSpeed=31, and lowers mouclass/kbdclass DataQueueSize from 100 to 20 to minimize HID buffer queuing. Does not modify Windows Enhance Pointer Precision or mouse sensitivity.";
+        return L"Sets KeyboardDelay=0 and KeyboardSpeed=31. Leaves mouclass/kbdclass DataQueueSize at stock 100 so high-polling-rate mice never drop packets during frame hitches, and leaves Enhance Pointer Precision untouched.";
     }
     std::wstring on_enable_info() const override {
-        return L"Keyboard repeat delay drops to minimum and mouse/keyboard HID buffer queue size (20 instead of 100) takes effect after reboot. Your Windows mouse pointer precision and sensitivity settings remain untouched.";
+        return L"Sets minimum keyboard repeat delay and fastest repeat rate without shrinking HID input buffers or modifying mouse pointer precision.";
     }
     std::wstring on_disable_info() const override {
-        return L"Restores your snapshot keyboard repeat settings and resets mouclass/kbdclass DataQueueSize back to 100 (reboot applies HID queue size).";
+        return L"Restores your snapshot keyboard repeat settings and resets any legacy mouclass/kbdclass DataQueueSize overrides back to 100.";
     }
     std::wstring safety_note() const override {
-        return L"100% Vanguard-Safe. Does not inject drivers or hook input. Uses standard Windows Control Panel and HID class parameters. Reboot/sign-out recommended; fully reversible.";
+        return L"100% Vanguard-Safe. Does not shrink HID ring buffers (preventing dropped inputs on 1000Hz+ mice) and never touches Enhance Pointer Precision. Fully reversible.";
     }
     Category category() const override { return Category::GpuInput; }
-    bool requires_reboot() const override { return true; }
 
     TweakState inspect(std::wstring& detail_out) override;
     TweakResult apply(SnapshotManager& snap) override;

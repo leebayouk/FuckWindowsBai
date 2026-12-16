@@ -12,8 +12,28 @@
 namespace maxopt {
 
 namespace {
-constexpr wchar_t kGpuPrefKey[] = L"Software\\Microsoft\\DirectX\\UserGpuPreferences";
-constexpr wchar_t kIfeoRoot[]   = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\";
+constexpr wchar_t kGpuPrefKey[]  = L"Software\\Microsoft\\DirectX\\UserGpuPreferences";
+constexpr wchar_t kIfeoRoot[]    = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\";
+constexpr wchar_t kAppCompatKey[]= L"Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
+
+std::string wide_to_utf8_gs(const std::wstring& w) {
+    if (w.empty()) return {};
+    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    if (sz <= 0) return {};
+    std::string out(static_cast<size_t>(sz), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
+    return out;
+}
+
+std::filesystem::path custom_games_file_path() {
+    wchar_t* prog_data = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        std::filesystem::path p = std::filesystem::path(prog_data) / L"FuckWindowsBai" / L"custom_games.txt";
+        CoTaskMemFree(prog_data);
+        return p;
+    }
+    return std::filesystem::current_path() / L"custom_games.txt";
+}
 
 std::wstring utf8_to_wide(std::string_view s) {
     if (s.empty()) return {};
@@ -63,14 +83,25 @@ std::filesystem::path find_main_game_exe(const std::filesystem::path& dir) {
     };
 
     check_dir(dir, 0);
+    std::error_code top_ec;
+    for (const auto& rel : {
+            dir / L"game" / L"bin" / L"win64",
+            dir / L"bin" / L"win64",
+            dir / L"bin" / L"x64",
+            dir / L"Binaries" / L"Win64"}) {
+        if (std::filesystem::exists(rel, top_ec)) check_dir(rel, 2);
+    }
     for (auto& sub : std::filesystem::directory_iterator(dir, std::filesystem::directory_options::skip_permission_denied, ec)) {
         std::error_code sec;
         if (!sub.is_directory(sec)) continue;
         check_dir(sub.path(), 1);
-        std::filesystem::path bin64 = sub.path() / L"Binaries" / L"Win64";
-        if (std::filesystem::exists(bin64, sec)) check_dir(bin64, 2);
-        std::filesystem::path win64 = sub.path() / L"bin" / L"win64";
-        if (std::filesystem::exists(win64, sec)) check_dir(win64, 2);
+        for (const auto& rel : {
+                sub.path() / L"Binaries" / L"Win64",
+                sub.path() / L"bin" / L"win64",
+                sub.path() / L"bin" / L"x64",
+                sub.path() / L"game" / L"bin" / L"win64"}) {
+            if (std::filesystem::exists(rel, sec)) check_dir(rel, 2);
+        }
     }
     return best;
 }
@@ -97,6 +128,9 @@ void inspect_game_flags(GameEntry& g) {
     std::wstring perf_key = std::wstring(kIfeoRoot) + g.exe_name + L"\\PerfOptions";
     auto prio = reg::read_dword(HKEY_LOCAL_MACHINE, perf_key.c_str(), L"CpuPriorityClass");
     g.high_cpu_prio = (prio.has_value() && *prio == 3);
+
+    auto compat = reg::read_string(HKEY_CURRENT_USER, kAppCompatKey, g.exe_path.c_str());
+    g.disable_fso = compat.has_value() && logic::has_disable_fso_flag(*compat);
 }
 } // namespace
 
@@ -197,6 +231,60 @@ void GameScanner::scan() {
         add_game(L"League of Legends", L"Riot", riot / L"League of Legends" / L"Game" / L"League of Legends.exe");
     }
 
+    // GOG Galaxy / Standalone registry games
+    for (const wchar_t* gog_root : {L"SOFTWARE\\WOW6432Node\\GOG.com\\Games", L"SOFTWARE\\GOG.com\\Games"}) {
+        HKEY raw = nullptr;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, gog_root, 0, KEY_ENUMERATE_SUB_KEYS, &raw) != ERROR_SUCCESS) continue;
+        UniqueHKey root(raw);
+        wchar_t sub[128]{};
+        for (DWORD i = 0; ; ++i) {
+            DWORD len = 128;
+            if (RegEnumKeyExW(root.k, i, sub, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+            std::wstring full = std::wstring(gog_root) + L"\\" + sub;
+            auto gname = reg::read_string(HKEY_LOCAL_MACHINE, full.c_str(), L"gameName");
+            if (!gname || gname->empty()) continue;
+            auto gexe = reg::read_string(HKEY_LOCAL_MACHINE, full.c_str(), L"exe");
+            std::filesystem::path exe_p;
+            std::error_code gec;
+            if (gexe && !gexe->empty() && std::filesystem::exists(*gexe, gec)) {
+                exe_p = *gexe;
+            } else if (auto gpath = reg::read_string(HKEY_LOCAL_MACHINE, full.c_str(), L"path"); gpath && !gpath->empty()) {
+                exe_p = find_main_game_exe(*gpath);
+            }
+            add_game(*gname, L"GOG", exe_p);
+        }
+    }
+
+    // XboxGames folders on fixed drives
+    for (int d = 0; d < 26; ++d) {
+        if ((mask & (1u << d)) == 0) continue;
+        std::wstring root;
+        root.push_back(static_cast<wchar_t>(L'A' + d));
+        root += L":\\";
+        if (GetDriveTypeW(root.c_str()) != DRIVE_FIXED) continue;
+        std::filesystem::path xbox = std::filesystem::path(root) / L"XboxGames";
+        std::error_code xec;
+        if (!std::filesystem::exists(xbox, xec)) continue;
+        for (auto& ent : std::filesystem::directory_iterator(xbox, std::filesystem::directory_options::skip_permission_denied, xec)) {
+            std::error_code sec;
+            if (!ent.is_directory(sec)) continue;
+            std::filesystem::path content = ent.path() / L"Content";
+            auto exe_p = find_main_game_exe(std::filesystem::exists(content, sec) ? content : ent.path());
+            add_game(ent.path().filename().wstring(), L"Xbox", exe_p);
+        }
+    }
+
+    // User-added custom .exe games
+    if (std::ifstream in(custom_games_file_path(), std::ios::binary); in) {
+        std::string line;
+        while (std::getline(in, line)) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+            if (line.empty()) continue;
+            std::filesystem::path p(utf8_to_wide(line));
+            add_game(p.stem().wstring(), L"Custom", p);
+        }
+    }
+
     std::sort(entries_.begin(), entries_.end(), [](const GameEntry& a, const GameEntry& b) {
         return a.name < b.name;
     });
@@ -239,6 +327,62 @@ bool GameScanner::set_high_cpu_priority(size_t index, bool enable, std::wstring&
     }
     g.high_cpu_prio = enable;
     msg_out = g.name + (enable ? L": IFEO High CPU Priority enabled" : L": IFEO High CPU Priority removed");
+    return true;
+}
+
+bool GameScanner::add_custom_game(const std::wstring& exe_path, std::wstring& msg_out) {
+    std::error_code ec;
+    std::filesystem::path p(exe_path);
+    if (exe_path.empty() || !std::filesystem::exists(p, ec) || !std::filesystem::is_regular_file(p, ec)) {
+        msg_out = L"Selected game executable was not found";
+        return false;
+    }
+    std::wstring norm = p.lexically_normal().wstring();
+    for (const auto& e : entries_) {
+        if (logic::iequals_wide(e.exe_path, norm)) {
+            msg_out = e.name + L" is already in the Per-Game Optimizer list";
+            return true;
+        }
+    }
+
+    auto cfg = custom_games_file_path();
+    std::filesystem::create_directories(cfg.parent_path(), ec);
+    if (std::ofstream out(cfg, std::ios::binary | std::ios::app); out) {
+        out << wide_to_utf8_gs(norm) << "\n";
+    }
+
+    GameEntry g;
+    g.name = p.stem().wstring();
+    g.launcher = L"Custom";
+    g.exe_path = norm;
+    g.exe_name = p.filename().wstring();
+    inspect_game_flags(g);
+    entries_.push_back(std::move(g));
+    std::sort(entries_.begin(), entries_.end(), [](const GameEntry& a, const GameEntry& b) {
+        return a.name < b.name;
+    });
+    for (size_t i = 0; i < entries_.size(); ++i) entries_[i].index = i;
+    msg_out = L"Added custom game: " + p.stem().wstring();
+    return true;
+}
+
+bool GameScanner::set_disable_fso(size_t index, bool enable, std::wstring& msg_out) {
+    if (index >= entries_.size()) {
+        msg_out = L"Game index out of range";
+        return false;
+    }
+    auto& g = entries_[index];
+    std::wstring existing = reg::read_string(HKEY_CURRENT_USER, kAppCompatKey, g.exe_path.c_str()).value_or(L"");
+    std::wstring next = logic::build_appcompat_fso_value(existing, enable);
+    LONG rc = next.empty()
+        ? reg::delete_value(HKEY_CURRENT_USER, kAppCompatKey, g.exe_path.c_str())
+        : reg::write_string(HKEY_CURRENT_USER, kAppCompatKey, g.exe_path.c_str(), next);
+    if (rc != ERROR_SUCCESS && rc != ERROR_FILE_NOT_FOUND) {
+        msg_out = L"Failed to update Fullscreen Optimizations flag for " + g.name;
+        return false;
+    }
+    g.disable_fso = enable;
+    msg_out = g.name + (enable ? L": Fullscreen Optimizations disabled" : L": Fullscreen Optimizations restored to default");
     return true;
 }
 

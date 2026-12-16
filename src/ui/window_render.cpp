@@ -1557,9 +1557,13 @@ void MainWindow::render() {
                 draw_text(L"GPU Shader Cache & Crash-Dump Cleaner", font_title_.ptr,
                           {sc_rc.left + 16, sc_rc.top + 8, sc_rc.right - 220, sc_rc.top + 32}, theme::kText);
                 std::wstring last_sc = engine_.last_shader_clean_summary();
-                draw_text(last_sc.empty()
-                              ? L"Wipes stale NVIDIA (DXCache/GLCache), AMD (DxCache/GLCache), DirectX D3DSCache, and Windows crash dumps."
-                              : last_sc,
+                std::wstring prev_sc = engine_.shader_cache_preview_summary();
+                std::wstring sc_line = !last_sc.empty()
+                    ? last_sc
+                    : (!prev_sc.empty()
+                           ? prev_sc
+                           : L"Wipes stale NVIDIA (DXCache/GLCache), AMD (DxCache/GLCache), DirectX D3DSCache, and Windows crash dumps.");
+                draw_text(sc_line,
                           font_small_.ptr, {sc_rc.left + 16, sc_rc.top + 36, sc_rc.right - 220, sc_rc.bottom - 8},
                           last_sc.empty() ? theme::kMuted : theme::kGreen);
                 draw_btn({sc_rc.right - 204, sc_rc.top + 21, sc_rc.right - 14, sc_rc.top + 55},
@@ -1674,11 +1678,13 @@ void MainWindow::render() {
             if (gh_rc.bottom >= kTitleH && gh_rc.top <= sz.height - bottom_bar_h) {
                 fill_rrect(gh_rc, 10.0f, theme::kCard);
                 draw_rrect(gh_rc, 10.0f, theme::kBorder);
-                draw_text(L"Per-Game Optimizer (Steam, Epic & Riot)", font_title_.ptr,
-                          {gh_rc.left + 16, gh_rc.top + 8, gh_rc.right - 160, gh_rc.top + 32}, theme::kText);
-                draw_text(L"Toggle Windows High Performance GPU (preserves AutoHDR) and IFEO High CPU Priority per game executable.",
-                          font_small_.ptr, {gh_rc.left + 16, gh_rc.top + 32, gh_rc.right - 160, gh_rc.bottom - 6}, theme::kMuted);
-                draw_btn({gh_rc.right - 144, gh_rc.top + 13, gh_rc.right - 14, gh_rc.top + 45},
+                draw_text(L"Per-Game Optimizer (Steam, Epic, Riot, GOG, Xbox & Custom)", font_title_.ptr,
+                          {gh_rc.left + 16, gh_rc.top + 8, gh_rc.right - 290, gh_rc.top + 32}, theme::kText);
+                draw_text(L"Toggle High-Perf GPU, IFEO High CPU Priority, and Fullscreen Optimizations per game executable.",
+                          font_small_.ptr, {gh_rc.left + 16, gh_rc.top + 32, gh_rc.right - 290, gh_rc.bottom - 6}, theme::kMuted);
+                draw_btn({gh_rc.right - 280, gh_rc.top + 13, gh_rc.right - 148, gh_rc.top + 45},
+                         L"Add Custom .exe", theme::kBg, theme::kText, 88, 0, true);
+                draw_btn({gh_rc.right - 140, gh_rc.top + 13, gh_rc.right - 14, gh_rc.top + 45},
                          L"Scan Games", theme::kBtnPrimary, theme::kText, 79, 0, true);
             }
             content_y += 68.0f;
@@ -1686,7 +1692,7 @@ void MainWindow::render() {
             if (game_items.empty()) {
                 float ey = kTitleH + content_y - snapped_scroll_y;
                 if (ey + 30.0f >= kTitleH && ey <= sz.height - bottom_bar_h) {
-                    draw_text(L"No Steam, Epic, or Riot games scanned yet. Click 'Scan Games' to detect installed titles.",
+                    draw_text(L"No games scanned yet. Click 'Scan Games' or 'Add Custom .exe' to configure individual titles.",
                               font_small_.ptr, {card_l + 4, ey, card_r, ey + 28.0f}, theme::kMuted);
                 }
                 content_y += 34.0f;
@@ -1699,17 +1705,21 @@ void MainWindow::render() {
                         fill_rrect(cr, 8.0f, theme::kCard);
                         draw_rrect(cr, 8.0f, theme::kBorder);
                         draw_text(g.name + L"  [" + g.launcher + L"]", font_body_.ptr,
-                                  {cr.left + 14, cr.top + 8, cr.right - 310, cr.top + 30}, theme::kText);
+                                  {cr.left + 14, cr.top + 8, cr.right - 394, cr.top + 30}, theme::kText);
                         draw_text(g.exe_name, font_small_.ptr,
-                                  {cr.left + 14, cr.top + 30, cr.right - 310, cr.bottom - 6}, theme::kMuted);
-                        draw_btn({cr.right - 296, cr.top + 12, cr.right - 156, cr.bottom - 12},
+                                  {cr.left + 14, cr.top + 30, cr.right - 394, cr.bottom - 6}, theme::kMuted);
+                        draw_btn({cr.right - 384, cr.top + 12, cr.right - 254, cr.bottom - 12},
                                  g.high_perf_gpu ? L"High-Perf GPU: ON" : L"High-Perf GPU: OFF",
                                  g.high_perf_gpu ? theme::kGreenBg : theme::kBg,
                                  g.high_perf_gpu ? theme::kGreen : theme::kMuted, 80, static_cast<int>(gi), true);
-                        draw_btn({cr.right - 148, cr.top + 12, cr.right - 14, cr.bottom - 12},
+                        draw_btn({cr.right - 248, cr.top + 12, cr.right - 140, cr.bottom - 12},
                                  g.high_cpu_prio ? L"High CPU: ON" : L"High CPU: OFF",
                                  g.high_cpu_prio ? theme::kGreenBg : theme::kBg,
                                  g.high_cpu_prio ? theme::kGreen : theme::kMuted, 81, static_cast<int>(gi), true);
+                        draw_btn({cr.right - 134, cr.top + 12, cr.right - 14, cr.bottom - 12},
+                                 g.disable_fso ? L"Disable FSO: ON" : L"Disable FSO: OFF",
+                                 g.disable_fso ? theme::kGreenBg : theme::kBg,
+                                 g.disable_fso ? theme::kGreen : theme::kMuted, 89, static_cast<int>(gi), true);
                     }
                     content_y += 62.0f;
                 }
@@ -1793,6 +1803,17 @@ void MainWindow::render() {
             }
             if (drift_list.size() > 3) drift_sub += L" ...";
         }
+        draw_section_card(
+            L"Custom Tweak Profiles (Export & Import .json)",
+            L"Save your exact applied tweak selection to a JSON file for clean Windows installs or sharing with friends.",
+            theme::kSubtleText,
+            [&](D2D1_RECT_F cr) {
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 216, cr.bottom - 10},
+                         L"Export Profile (.json)", theme::kBtnPrimary, theme::kText, 90, 0, true);
+                draw_btn({cr.left + 226, cr.bottom - 40, cr.left + 424, cr.bottom - 10},
+                         L"Import Profile (.json)", theme::kBg, theme::kText, 91, 0, true);
+            }, 112.0f);
+
         draw_section_card(
             L"Tweak Drift Detector & Quick Repair Shortcuts",
             drift_sub.c_str(),

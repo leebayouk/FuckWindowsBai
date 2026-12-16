@@ -13,9 +13,10 @@ constexpr GUID kClassDisplay = {0x4d36e968, 0xe325, 0x11ce, {0xbf, 0xc1, 0x08, 0
 constexpr GUID kClassNet     = {0x4d36e972, 0xe325, 0x11ce, {0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18}};
 constexpr GUID kClassUsb     = {0x36fc9e60, 0xc465, 0x11cf, {0x80, 0x56, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
 
-std::vector<std::wstring> enumerate_pci_affinity_keys() {
+std::vector<std::wstring> enumerate_pci_affinity_keys(bool include_net = false) {
     std::vector<std::wstring> keys;
-    const GUID classes[] = {kClassDisplay, kClassNet, kClassUsb};
+    std::vector<GUID> classes = {kClassDisplay, kClassUsb};
+    if (include_net) classes.push_back(kClassNet);
 
     for (const auto& cls : classes) {
         UniqueDevInfo dev_info(SetupDiGetClassDevsW(&cls, L"PCI", nullptr, DIGCF_PRESENT));
@@ -92,6 +93,7 @@ TweakResult InterruptAffinityTweak::apply(SnapshotManager& snap) {
     for (size_t i = 0; i < keys.size(); ++i) {
         const auto& k = keys[i];
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, k.c_str(), L"DevicePolicy");
+        snap.record_reg_binary(HKEY_LOCAL_MACHINE, k.c_str(), L"AssignmentSetOverride");
         unsigned int core = logic::pick_irq_core(si.dwNumberOfProcessors, static_cast<unsigned int>(i));
         auto mask_bytes = logic::encode_affinity_mask(core);
         if (reg::write_dword(HKEY_LOCAL_MACHINE, k.c_str(), L"DevicePolicy", 4) == ERROR_SUCCESS &&
@@ -104,7 +106,7 @@ TweakResult InterruptAffinityTweak::apply(SnapshotManager& snap) {
 }
 
 TweakResult InterruptAffinityTweak::revert(SnapshotManager& snap) {
-    auto keys = enumerate_pci_affinity_keys();
+    auto keys = enumerate_pci_affinity_keys(true);
     size_t restored = 0;
     for (const auto& k : keys) {
         auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, k.c_str(), L"DevicePolicy");
@@ -113,7 +115,11 @@ TweakResult InterruptAffinityTweak::revert(SnapshotManager& snap) {
         } else {
             reg::delete_value(HKEY_LOCAL_MACHINE, k.c_str(), L"DevicePolicy");
         }
-        reg::delete_value(HKEY_LOCAL_MACHINE, k.c_str(), L"AssignmentSetOverride");
+        if (auto brec = snap.find_reg(HKEY_LOCAL_MACHINE, k.c_str(), L"AssignmentSetOverride"); brec && brec->existed && !brec->bin_val.empty()) {
+            reg::write_binary(HKEY_LOCAL_MACHINE, k.c_str(), L"AssignmentSetOverride", brec->bin_val);
+        } else {
+            reg::delete_value(HKEY_LOCAL_MACHINE, k.c_str(), L"AssignmentSetOverride");
+        }
         ++restored;
     }
     return {true, restored > 0, L"Restored default Windows IRQ affinity on " + std::to_wstring(restored) + L" device(s)"};

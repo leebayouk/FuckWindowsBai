@@ -397,6 +397,7 @@ TweakResult AmdGpuTweak::apply(SnapshotManager& snap) {
         }
 
         std::wstring umd = g.class_key + L"\\UMD";
+        snap.record_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"ShaderCache");
         write_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"ShaderCache", kCacheOn, 2);
         ++ok;
     }
@@ -426,7 +427,11 @@ TweakResult AmdGpuTweak::revert(SnapshotManager& snap) {
 
         std::wstring umd = g.class_key + L"\\UMD";
         reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), L"FlipQueueSize");
-        write_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"ShaderCache", kCacheOpt, 2);
+        if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, umd.c_str(), L"ShaderCache"); rec && rec->existed && !rec->bin_val.empty()) {
+            reg::write_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"ShaderCache", rec->bin_val);
+        } else {
+            write_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"ShaderCache", kCacheOpt, 2);
+        }
     }
 
     if (service_util::query_service_start_type(L"AMD Crash Defender Service").has_value()) {

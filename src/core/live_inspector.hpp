@@ -29,6 +29,13 @@ struct PingMonitorResult {
     std::wstring summary_line;
 };
 
+struct ShaderCachePreview {
+    size_t file_count = 0;
+    unsigned long long total_bytes = 0;
+    std::wstring summary;
+};
+
+ShaderCachePreview preview_gpu_shader_caches_and_dumps();
 ShaderCleanSummary clean_gpu_shader_caches_and_dumps();
 std::vector<ProcessInspectItem> scan_top_background_processes(size_t max_items = 15);
 bool lower_background_process_priority(DWORD pid, const std::wstring& exe_name, std::wstring& msg_out);

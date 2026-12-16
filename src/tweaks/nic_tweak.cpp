@@ -14,8 +14,6 @@ constexpr wchar_t kNicClassRoot[] = L"SYSTEM\\CurrentControlSet\\Control\\Class\
 constexpr const wchar_t* kNicDisableProps[] = {
     L"*EEE",
     L"EEELinkAdvertisement",
-    L"*InterruptModeration",
-    L"*FlowControl",
     L"PowerSavingMode",
     L"EnableGreenEthernet"
 };

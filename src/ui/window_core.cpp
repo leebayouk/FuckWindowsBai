@@ -5,6 +5,7 @@
 #include "core/changelog.hpp"
 #include "core/version.hpp"
 
+#include <commdlg.h>
 #include <dwmapi.h>
 #include <objbase.h>
 #include <shlobj.h>
@@ -484,6 +485,8 @@ void MainWindow::rebuild_palette_results() {
     push_if(0, 6, L"Open Restore & Selective Undo", L"Undo individual tweaks or restore stock Windows", L"Action");
     push_if(0, 7, L"Open Settings", L"Interface mode, Mica backdrop, Reduced Motion, Accent colors", L"Action");
     push_if(0, 8, advanced_mode_ ? L"Switch to Simple Mode" : L"Switch to Advanced Mode", L"Toggle clean 4-tab view vs all 69 modules", L"Action");
+    push_if(0, 9, L"Export Tweak Profile (.json)", L"Save your active tweaks to a portable JSON preset file", L"Action");
+    push_if(0, 10, L"Import Tweak Profile (.json)", L"Load and apply tweaks from a saved JSON profile", L"Action");
 
     // Tweaks
     auto views = engine_.snapshot_views();
@@ -557,6 +560,40 @@ void MainWindow::execute_palette_entry(int result_pos) {
                 switch_main_nav(kNavProfiles); break;
             case 7:
                 switch_main_nav(kNavSettings); break;
+            case 9: {
+                wchar_t buf[MAX_PATH] = L"FuckWindowsBai-Profile.json";
+                OPENFILENAMEW ofn{};
+                ofn.lStructSize = sizeof(ofn);
+                ofn.hwndOwner = hwnd_;
+                ofn.lpstrFilter = L"JSON Profile (*.json)\0*.json\0All Files (*.*)\0*.*\0";
+                ofn.lpstrFile = buf;
+                ofn.nMaxFile = MAX_PATH;
+                ofn.lpstrDefExt = L"json";
+                ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+                if (GetSaveFileNameW(&ofn) && !busy_.load()) {
+                    std::wstring path(buf);
+                    run_async(L"Exporting tweak profile...", [this, path] { engine_.export_profile_to_file(path); });
+                }
+                break;
+            }
+            case 10: {
+                wchar_t buf[MAX_PATH]{};
+                OPENFILENAMEW ofn{};
+                ofn.lStructSize = sizeof(ofn);
+                ofn.hwndOwner = hwnd_;
+                ofn.lpstrFilter = L"JSON Profile (*.json)\0*.json\0All Files (*.*)\0*.*\0";
+                ofn.lpstrFile = buf;
+                ofn.nMaxFile = MAX_PATH;
+                ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+                if (GetOpenFileNameW(&ofn) && !busy_.load()) {
+                    std::wstring path(buf);
+                    run_async(L"Importing tweak profile...", [this, path] {
+                        auto r = engine_.import_profile_from_file(path);
+                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                    }, true);
+                }
+                break;
+            }
             case 8:
                 advanced_mode_ = !advanced_mode_;
                 if (!advanced_mode_ && (selected_nav_ == kNavPerf || selected_nav_ == kNavDebloat)) selected_nav_ = kNavHome;
@@ -1930,6 +1967,62 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         run_async(L"Updating IFEO CPU priority...", [this, idx, next_en] {
                             engine_.toggle_game_high_cpu_prio(static_cast<size_t>(idx), next_en);
                         });
+                    }
+                } else if (h.kind == 88) {
+                    wchar_t buf[MAX_PATH]{};
+                    OPENFILENAMEW ofn{};
+                    ofn.lStructSize = sizeof(ofn);
+                    ofn.hwndOwner = hwnd_;
+                    ofn.lpstrFilter = L"Game Executables (*.exe)\0*.exe\0All Files (*.*)\0*.*\0";
+                    ofn.lpstrFile = buf;
+                    ofn.nMaxFile = MAX_PATH;
+                    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+                    if (GetOpenFileNameW(&ofn)) {
+                        std::wstring path(buf);
+                        run_async(L"Adding custom game executable...", [this, path] {
+                            engine_.add_custom_game(path);
+                        });
+                    }
+                } else if (h.kind == 89) {
+                    int idx = h.param;
+                    auto gs = engine_.snapshot_games();
+                    if (idx >= 0 && static_cast<size_t>(idx) < gs.size()) {
+                        bool next_en = !gs[static_cast<size_t>(idx)].disable_fso;
+                        run_async(L"Updating Fullscreen Optimizations flag...", [this, idx, next_en] {
+                            engine_.toggle_game_disable_fso(static_cast<size_t>(idx), next_en);
+                        });
+                    }
+                } else if (h.kind == 90) {
+                    wchar_t buf[MAX_PATH] = L"FuckWindowsBai-Profile.json";
+                    OPENFILENAMEW ofn{};
+                    ofn.lStructSize = sizeof(ofn);
+                    ofn.hwndOwner = hwnd_;
+                    ofn.lpstrFilter = L"JSON Profile (*.json)\0*.json\0All Files (*.*)\0*.*\0";
+                    ofn.lpstrFile = buf;
+                    ofn.nMaxFile = MAX_PATH;
+                    ofn.lpstrDefExt = L"json";
+                    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+                    if (GetSaveFileNameW(&ofn)) {
+                        std::wstring path(buf);
+                        run_async(L"Exporting tweak profile...", [this, path] {
+                            engine_.export_profile_to_file(path);
+                        });
+                    }
+                } else if (h.kind == 91) {
+                    wchar_t buf[MAX_PATH]{};
+                    OPENFILENAMEW ofn{};
+                    ofn.lStructSize = sizeof(ofn);
+                    ofn.hwndOwner = hwnd_;
+                    ofn.lpstrFilter = L"JSON Profile (*.json)\0*.json\0All Files (*.*)\0*.*\0";
+                    ofn.lpstrFile = buf;
+                    ofn.nMaxFile = MAX_PATH;
+                    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+                    if (GetOpenFileNameW(&ofn)) {
+                        std::wstring path(buf);
+                        run_async(L"Importing tweak profile...", [this, path] {
+                            auto r = engine_.import_profile_from_file(path);
+                            if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                        }, true);
                     }
                 }
                 return 0;

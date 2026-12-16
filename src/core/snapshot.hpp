@@ -16,6 +16,7 @@ struct RegBackupEntry {
     std::wstring type;
     DWORD dword_val = 0;
     std::wstring str_val;
+    std::vector<BYTE> bin_val;
 };
 
 struct ServiceBackupEntry {
@@ -30,6 +31,7 @@ public:
     bool create_restore_point(const std::wstring& description, std::wstring& status_out);
     void record_reg_dword(HKEY root, const wchar_t* subkey, const wchar_t* value);
     void record_reg_string(HKEY root, const wchar_t* subkey, const wchar_t* value);
+    void record_reg_binary(HKEY root, const wchar_t* subkey, const wchar_t* value);
     void record_service(const std::wstring& service_name, DWORD original_start_type);
     void record_power_scheme(const std::wstring& guid_str);
 

@@ -75,17 +75,12 @@ TweakResult GpuLatencyTweak::revert(SnapshotManager& snap) {
 
 TweakState InputLatencyTweak::inspect(std::wstring& detail_out) {
     size_t hits = 0;
-    constexpr size_t total = (sizeof(kInputStrRules) / sizeof(kInputStrRules[0])) +
-                             (sizeof(kInputDwordRules) / sizeof(kInputDwordRules[0]));
+    constexpr size_t total = sizeof(kInputStrRules) / sizeof(kInputStrRules[0]);
     for (const auto& r : kInputStrRules) {
         auto v = reg::read_string(r.root, r.subkey, r.value);
         if (v && *v == r.target) ++hits;
     }
-    for (const auto& r : kInputDwordRules) {
-        auto v = reg::read_dword(r.root, r.subkey, r.value);
-        if (v && *v == r.target) ++hits;
-    }
-    detail_out = std::to_wstring(hits) + L"/" + std::to_wstring(total) + L" raw input & HID queue settings tuned";
+    detail_out = std::to_wstring(hits) + L"/" + std::to_wstring(total) + L" keyboard repeat settings tuned (HID queues & mouse precision untouched)";
     if (hits == total) return TweakState::Applied;
     if (hits > 0) return TweakState::Partial;
     return TweakState::Default;
@@ -97,11 +92,7 @@ TweakResult InputLatencyTweak::apply(SnapshotManager& snap) {
         snap.record_reg_string(r.root, r.subkey, r.value);
         if (reg::write_string(r.root, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
     }
-    for (const auto& r : kInputDwordRules) {
-        snap.record_reg_dword(r.root, r.subkey, r.value);
-        if (reg::write_dword(r.root, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
-    }
-    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/4 keyboard & HID queue tweaks (Enhance Pointer Precision untouched; reboot for HID queue)"};
+    return {ok > 0, false, L"Applied " + std::to_wstring(ok) + L"/2 keyboard repeat tweaks (HID ring buffers & Enhance Pointer Precision untouched)"};
 }
 
 TweakResult InputLatencyTweak::revert(SnapshotManager& snap) {

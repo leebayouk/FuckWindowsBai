@@ -448,8 +448,8 @@ inline bool parse_bcd_disabledynamictick_yes(std::string_view out) {
 }
 
 inline bool is_ram_safe_for_no_compression(unsigned long long total_ram_mb) {
-    // Only disable Memory Compression on systems with >= 12 GB RAM (16 GB+ recommended)
-    return total_ram_mb >= 12000ULL;
+    // Only disable Memory Compression on 24 GB+ / 32 GB-class systems so 16 GB rigs do not page-thrash in DX12 games
+    return total_ram_mb >= 24000ULL;
 }
 
 inline float compute_progress_ratio(int done, int total) {
@@ -923,7 +923,7 @@ inline float compute_scroll_from_thumb_y(float pointer_y, float drag_offset_y, f
 }
 
 // 7. Hardware-Aware Smart Preset: skips tweaks that hurt battery laptops or 8 GB RAM systems
-inline bool should_skip_tweak_for_hardware(std::wstring_view tweak_id, bool on_battery, bool low_ram) {
+inline bool should_skip_tweak_for_hardware(std::wstring_view tweak_id, bool on_battery, bool low_ram, bool has_ssd = true) {
     if (on_battery) {
         if (iequals_wide(tweak_id, L"power_plan") || iequals_wide(tweak_id, L"cpu_deep_idle") ||
             iequals_wide(tweak_id, L"cpu_power_deep")) {
@@ -931,7 +931,13 @@ inline bool should_skip_tweak_for_hardware(std::wstring_view tweak_id, bool on_b
         }
     }
     if (low_ram) {
-        if (iequals_wide(tweak_id, L"mem_compression") || iequals_wide(tweak_id, L"mem_compression_off")) {
+        if (iequals_wide(tweak_id, L"mem_compression") || iequals_wide(tweak_id, L"mem_compression_off") ||
+            iequals_wide(tweak_id, L"kernel_io")) {
+            return true;
+        }
+    }
+    if (!has_ssd) {
+        if (iequals_wide(tweak_id, L"svc_sysmain") || iequals_wide(tweak_id, L"storage_nvme_io")) {
             return true;
         }
     }
@@ -1208,7 +1214,8 @@ inline bool should_skip_tweak_for_balanced_preset(std::wstring_view tweak_id) {
     static constexpr std::wstring_view kCompetitiveOnly[] = {
         L"nic_latency", L"net_rsc_lso", L"net_rss_multicore", L"net_ndu_afd_udp",
         L"mem_compression_off", L"mem_compression", L"kernel_io",
-        L"amd_gpu", L"amd_driver_latency", L"gpu_latency", L"bcd_dynamic_tick"
+        L"amd_gpu", L"amd_driver_latency", L"gpu_latency", L"bcd_dynamic_tick",
+        L"custom_os_proc_strip", L"svchost_split", L"svc_wsearch", L"irq_cpu_affinity"
     };
     for (auto id : kCompetitiveOnly) {
         if (iequals_wide(tweak_id, id)) return true;
@@ -1673,6 +1680,90 @@ inline std::wstring format_batch_progress_label(size_t current, size_t total, st
         } else {
             out.append(step_name);
         }
+    }
+    return out;
+}
+
+// 35. Binary hex serialization for REG_BINARY snapshots
+inline std::string bytes_to_hex(const std::vector<uint8_t>& bytes) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(bytes.size() * 2);
+    for (uint8_t b : bytes) {
+        out.push_back(kHex[(b >> 4) & 0x0F]);
+        out.push_back(kHex[b & 0x0F]);
+    }
+    return out;
+}
+
+inline std::vector<uint8_t> hex_to_bytes(std::string_view hex) {
+    auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+        if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+        return -1;
+    };
+    std::vector<uint8_t> out;
+    if (hex.size() < 2 || (hex.size() % 2) != 0) return out;
+    out.reserve(hex.size() / 2);
+    for (size_t i = 0; i < hex.size(); i += 2) {
+        int hi = nibble(hex[i]);
+        int lo = nibble(hex[i + 1]);
+        if (hi < 0 || lo < 0) {
+            out.clear();
+            return out;
+        }
+        out.push_back(static_cast<uint8_t>((hi << 4) | lo));
+    }
+    return out;
+}
+
+// 36. RAM tier badge aligned with 24 GB+ Memory Compression guard
+inline std::wstring format_ram_tier_badge(unsigned long long total_ram_mb) {
+    if (total_ram_mb < 10000ULL) return L"8 GB Class";
+    if (total_ram_mb < 24000ULL) return L"16 GB Class";
+    return L"32 GB+ RAM";
+}
+
+// 37. Per-game Fullscreen Optimizations (AppCompatFlags\Layers) token helpers
+inline bool has_disable_fso_flag(std::wstring_view layer_val) {
+    size_t i = 0;
+    while (i < layer_val.size()) {
+        while (i < layer_val.size() && (layer_val[i] == L' ' || layer_val[i] == L'\t')) ++i;
+        size_t start = i;
+        while (i < layer_val.size() && layer_val[i] != L' ' && layer_val[i] != L'\t') ++i;
+        if (i > start && iequals_wide(layer_val.substr(start, i - start), L"DISABLEDXMAXIMIZEDWINDOWEDMODE")) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline std::wstring build_appcompat_fso_value(std::wstring_view existing, bool disable_fso) {
+    std::vector<std::wstring> tokens;
+    bool had_tilde = false;
+    size_t i = 0;
+    while (i < existing.size()) {
+        while (i < existing.size() && (existing[i] == L' ' || existing[i] == L'\t')) ++i;
+        size_t start = i;
+        while (i < existing.size() && existing[i] != L' ' && existing[i] != L'\t') ++i;
+        if (i > start) {
+            std::wstring_view tok = existing.substr(start, i - start);
+            if (tok == L"~") {
+                had_tilde = true;
+            } else if (!iequals_wide(tok, L"DISABLEDXMAXIMIZEDWINDOWEDMODE")) {
+                tokens.emplace_back(tok);
+            }
+        }
+    }
+    if (disable_fso) {
+        tokens.emplace_back(L"DISABLEDXMAXIMIZEDWINDOWEDMODE");
+    }
+    if (tokens.empty()) return {};
+    std::wstring out = (had_tilde || disable_fso) ? L"~" : L"";
+    for (const auto& t : tokens) {
+        if (!out.empty()) out.push_back(L' ');
+        out += t;
     }
     return out;
 }

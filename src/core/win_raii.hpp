@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace maxopt {
 
@@ -153,6 +154,27 @@ inline LONG write_string(HKEY root, const wchar_t* subkey, const wchar_t* value,
     UniqueHKey key(raw);
     const DWORD bytes = static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t));
     return RegSetValueExW(key.k, value, 0, REG_SZ, reinterpret_cast<const BYTE*>(data.c_str()), bytes);
+}
+
+inline std::optional<std::vector<BYTE>> read_binary(HKEY root, const wchar_t* subkey, const wchar_t* value) {
+    DWORD size = 0;
+    if (RegGetValueW(root, subkey, value, RRF_RT_REG_BINARY, nullptr, nullptr, &size) != ERROR_SUCCESS || size == 0) {
+        return std::nullopt;
+    }
+    std::vector<BYTE> out(size);
+    if (RegGetValueW(root, subkey, value, RRF_RT_REG_BINARY, nullptr, out.data(), &size) != ERROR_SUCCESS) {
+        return std::nullopt;
+    }
+    out.resize(size);
+    return out;
+}
+
+inline LONG write_binary(HKEY root, const wchar_t* subkey, const wchar_t* value, const std::vector<BYTE>& data) {
+    HKEY raw = nullptr;
+    LONG rc = RegCreateKeyExW(root, subkey, 0, nullptr, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, nullptr, &raw, nullptr);
+    if (rc != ERROR_SUCCESS) return rc;
+    UniqueHKey key(raw);
+    return RegSetValueExW(key.k, value, 0, REG_BINARY, data.empty() ? nullptr : data.data(), static_cast<DWORD>(data.size()));
 }
 
 inline LONG delete_value(HKEY root, const wchar_t* subkey, const wchar_t* value) {

@@ -14,8 +14,7 @@ struct KernelRule {
 const KernelRule kKernelRules[] = {
     {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management", L"DisablePagingExecutive", 1},
     {L"SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling", L"PowerThrottlingOff", 1},
-    {L"SYSTEM\\CurrentControlSet\\Control\\FileSystem", L"NtfsDisableLastAccessUpdate", 1},
-    {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", L"HiberbootEnabled", 0}
+    {L"SYSTEM\\CurrentControlSet\\Control\\FileSystem", L"NtfsDisableLastAccessUpdate", 1}
 };
 } // namespace
 
@@ -38,7 +37,7 @@ TweakResult KernelIoTweak::apply(SnapshotManager& snap) {
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, r.subkey, r.value);
         if (reg::write_dword(HKEY_LOCAL_MACHINE, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
     }
-    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/4 kernel memory, power throttling & NTFS I/O tweaks (reboot required)"};
+    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/3 kernel memory, power throttling & NTFS I/O tweaks (reboot required)"};
 }
 
 TweakResult KernelIoTweak::revert(SnapshotManager& snap) {

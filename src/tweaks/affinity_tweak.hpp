@@ -8,13 +8,13 @@ public:
     std::wstring id() const override { return L"irq_cpu_affinity"; }
     std::wstring name() const override { return L"Per-Device Interrupt CPU Core Affinity (Off Core 0)"; }
     std::wstring description() const override {
-        return L"Pins PCIe GPU, NIC, and USB xHCI controller interrupts off Core 0 onto dedicated cores to stop DPC collisions with game main threads.";
+        return L"Pins PCIe GPU and USB xHCI controller interrupts off Core 0 onto dedicated cores to stop DPC collisions with game main threads.";
     }
     std::wstring what_it_does() const override {
-        return L"Enumerates present PCIe Display (GPU), Network (NIC), and USB xHCI controllers via SetupAPI and sets Interrupt Management\\Affinity Policy DevicePolicy=4 (IrqPolicySpecifiedProcessors) with non-overlapping AssignmentSetOverride masks starting at Core 1.";
+        return L"Enumerates present PCIe Display (GPU) and USB xHCI controllers (leaving Network adapters free for Multi-Core RSS) via SetupAPI and sets Interrupt Management\\Affinity Policy DevicePolicy=4 (IrqPolicySpecifiedProcessors) with non-overlapping AssignmentSetOverride masks starting at Core 1.";
     }
     std::wstring on_enable_info() const override {
-        return L"Takes effect after reboot (requires 4+ logical CPUs). Assigns each PCIe GPU, NIC, and USB controller to its own non-overlapping core starting at Core 1, keeping hardware interrupts off Core 0 where Windows and many DX11 game main threads run.";
+        return L"Takes effect after reboot (requires 4+ logical CPUs). Assigns each PCIe GPU and USB controller (without breaking Multi-Core NIC RSS) to its own non-overlapping core starting at Core 1, keeping hardware interrupts off Core 0 where Windows and many DX11 game main threads run.";
     }
     std::wstring on_disable_info() const override {
         return L"Deletes AssignmentSetOverride and restores DevicePolicy on all touched PCIe devices so Windows resumes automatic multi-core interrupt balancing after reboot.";

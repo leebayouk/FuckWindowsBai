@@ -165,7 +165,8 @@ int main() {
 
     // Memory compression RAM safety guard & dashboard progress ratio
     CHECK(!is_ram_safe_for_no_compression(8192));
-    CHECK(is_ram_safe_for_no_compression(16384));
+    CHECK(!is_ram_safe_for_no_compression(16384));
+    CHECK(is_ram_safe_for_no_compression(32768));
     CHECK(std::fabs(compute_progress_ratio(0, 0) - 0.0f) < 0.001f);
     CHECK(std::fabs(compute_progress_ratio(15, 30) - 0.5f) < 0.001f);
     CHECK(std::fabs(compute_progress_ratio(40, 30) - 1.0f) < 0.001f);
@@ -202,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.8.2");
-    CHECK(notes[2].version == L"v3.7.0");
+    CHECK(notes[0].version == L"v3.8.5");
+    CHECK(notes[2].version == L"v3.8.3");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -629,8 +630,55 @@ int main() {
     CHECK(matches_repair_filter(L"fix_dx12_framegen_amd", L"Fix Spider-Man / DX12 Frame Generation", L"FSR 3 RX 580", L"Anti-Lag", 1, L"spider-man"));
     CHECK(is_newer_version(L"3.8.1", L"v3.8.2"));
 
+    // v3.8.3: Services, Process Strip, Memory & HDD safety guards
+    CHECK(should_skip_tweak_for_balanced_preset(L"custom_os_proc_strip"));
+    CHECK(should_skip_tweak_for_balanced_preset(L"svchost_split"));
+    CHECK(should_skip_tweak_for_balanced_preset(L"svc_wsearch"));
+    CHECK(should_skip_tweak_for_hardware(L"kernel_io", false, true, true));
+    CHECK(should_skip_tweak_for_hardware(L"svc_sysmain", false, false, false));
+    CHECK(should_skip_tweak_for_hardware(L"storage_nvme_io", false, false, false));
+    CHECK(!should_skip_tweak_for_hardware(L"svc_sysmain", false, false, true));
+    CHECK(is_newer_version(L"3.8.2", L"v3.8.3"));
+
+    // v3.8.4: IRQ affinity excluded from Balanced Preset & version bump
+    CHECK(should_skip_tweak_for_balanced_preset(L"irq_cpu_affinity"));
+    CHECK(is_newer_version(L"3.8.3", L"v3.8.4"));
+
+    // v3.8.5: REG_BINARY hex round-trip, RAM tier badge, FSO AppCompat layers, Profile JSON & --revert-all
+    {
+        std::vector<uint8_t> raw = {0x32, 0x00, 0xFF, 0x0A};
+        std::string hx = bytes_to_hex(raw);
+        CHECK(hx == "3200FF0A");
+        CHECK(hex_to_bytes(hx) == raw);
+        CHECK(hex_to_bytes("ZZ").empty());
+        CHECK(hex_to_bytes("123").empty());
+
+        CHECK(format_ram_tier_badge(8192) == L"8 GB Class");
+        CHECK(format_ram_tier_badge(16384) == L"16 GB Class");
+        CHECK(format_ram_tier_badge(32768) == L"32 GB+ RAM");
+
+        CHECK(!has_disable_fso_flag(L"~ RUNASADMIN"));
+        CHECK(has_disable_fso_flag(L"~ RUNASADMIN DISABLEDXMAXIMIZEDWINDOWEDMODE"));
+        std::wstring added = build_appcompat_fso_value(L"~ RUNASADMIN", true);
+        CHECK(has_disable_fso_flag(added));
+        CHECK(added.find(L"RUNASADMIN") != std::wstring::npos);
+        std::wstring removed = build_appcompat_fso_value(added, false);
+        CHECK(!has_disable_fso_flag(removed));
+        CHECK(removed.find(L"RUNASADMIN") != std::wstring::npos);
+        CHECK(build_appcompat_fso_value(L"~ DISABLEDXMAXIMIZEDWINDOWEDMODE", false).empty());
+
+        std::vector<std::string> prof_in = {"power_plan", "mmcss", "net_tcp_bbr_cubic"};
+        std::string prof_json = serialize_profile_json(prof_in);
+        auto prof_out = parse_profile_json(prof_json);
+        CHECK(prof_out == prof_in);
+        CHECK(parse_profile_json("{}").empty());
+
+        CHECK(has_cli_flag(L"FuckWindowsBai.exe --revert-all", L"--revert-all"));
+        CHECK(is_newer_version(L"3.8.4", L"v3.8.5"));
+    }
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 365 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 394 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

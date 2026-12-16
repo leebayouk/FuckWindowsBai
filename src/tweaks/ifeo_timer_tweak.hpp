@@ -35,13 +35,13 @@ public:
     std::wstring id() const override { return L"game_ifeo_priority"; }
     std::wstring name() const override { return L"High CPU Priority Preset for Competitive Games (IFEO)"; }
     std::wstring description() const override {
-        return L"Sets Windows IFEO PerfOptions CpuPriorityClass=High for VALORANT, CS2, Geometry Dash, Fortnite, Apex, and Overwatch.";
+        return L"Sets Windows IFEO PerfOptions CpuPriorityClass=High for VALORANT, CS2, Geometry Dash, Fortnite, Apex, Overwatch, and Dota 2.";
     }
     std::wstring what_it_does() const override {
-        return L"Writes standard Image File Execution Options PerfOptions\\CpuPriorityClass=3 (High) for VALORANT-Win64-Shipping.exe, cs2.exe, GeometryDash.exe, FortniteClient-Win64-Shipping.exe, r5apex.exe, and Overwatch.exe so Windows automatically launches them at High CPU priority.";
+        return L"Writes standard Image File Execution Options PerfOptions\\CpuPriorityClass=3 (High) for VALORANT-Win64-Shipping.exe, cs2.exe, GeometryDash.exe, FortniteClient-Win64-Shipping.exe, r5apex.exe, Overwatch.exe, and dota2.exe so Windows automatically launches them at High CPU priority.";
     }
     std::wstring on_enable_info() const override {
-        return L"Takes effect immediately on your next game launch (no reboot needed). Whenever VALORANT, CS2, Geometry Dash, Fortnite, Apex Legends, or Overwatch starts, Windows automatically assigns High CPU priority at process creation so background apps cannot steal CPU time during gunfights.";
+        return L"Takes effect immediately on your next game launch (no reboot needed). Whenever VALORANT, CS2, Geometry Dash, Fortnite, Apex Legends, Overwatch, or Dota 2 starts, Windows automatically assigns High CPU priority at process creation so background apps cannot steal CPU time during gunfights.";
     }
     std::wstring on_disable_info() const override {
         return L"Removes the PerfOptions\\CpuPriorityClass overrides from Image File Execution Options so those games launch at Normal Windows priority again.";

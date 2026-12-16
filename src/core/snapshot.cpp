@@ -102,6 +102,21 @@ void SnapshotManager::record_reg_string(HKEY root, const wchar_t* subkey, const 
     reg_entries_.push_back(std::move(e));
 }
 
+void SnapshotManager::record_reg_binary(HKEY root, const wchar_t* subkey, const wchar_t* value) {
+    if (find_reg(root, subkey, value).has_value()) return;
+    RegBackupEntry e;
+    e.hive = hive_name(root);
+    e.subkey = subkey;
+    e.value_name = value;
+    e.type = L"BIN";
+    auto cur = reg::read_binary(root, subkey, value);
+    if (cur.has_value()) {
+        e.existed = true;
+        e.bin_val = std::move(*cur);
+    }
+    reg_entries_.push_back(std::move(e));
+}
+
 void SnapshotManager::record_service(const std::wstring& service_name, DWORD original_start_type) {
     if (find_service_start(service_name).has_value()) return;
     svc_entries_.push_back({service_name, original_start_type});
@@ -173,7 +188,7 @@ bool SnapshotManager::save_to_disk(std::wstring& path_out) {
            << "\",\"existed\":" << (r.existed ? "true" : "false")
            << ",\"type\":\"" << json_escape(wide_to_utf8(r.type))
            << "\",\"dword\":" << r.dword_val
-           << ",\"str\":\"" << json_escape(wide_to_utf8(r.str_val)) << "\"}"
+           << ",\"str\":\"" << json_escape(r.type == L"BIN" ? logic::bytes_to_hex(r.bin_val) : wide_to_utf8(r.str_val)) << "\"}"
            << (i + 1 < reg_entries_.size() ? "," : "") << "\n";
     }
     jf << "  ],\n  \"services\": [\n";
@@ -197,7 +212,7 @@ bool SnapshotManager::save_to_disk(std::wstring& path_out) {
                    << "\t" << (r.existed ? 1 : 0)
                    << "\t" << logic::tsv_escape(wide_to_utf8(r.type))
                    << "\t" << r.dword_val
-                   << "\t" << logic::tsv_escape(wide_to_utf8(r.str_val)) << "\n";
+                   << "\t" << logic::tsv_escape(r.type == L"BIN" ? logic::bytes_to_hex(r.bin_val) : wide_to_utf8(r.str_val)) << "\n";
             }
             for (const auto& s : svc_entries_) {
                 lf << "S\t" << logic::tsv_escape(wide_to_utf8(s.service_name)) << "\t" << s.start_type << "\n";
@@ -238,7 +253,11 @@ bool SnapshotManager::load_latest() {
                 e.existed = (parts[4] == "1");
                 e.type = utf8_to_wide(parts[5]);
                 e.dword_val = static_cast<DWORD>(std::stoul(parts[6]));
-                e.str_val = utf8_to_wide(parts[7]);
+                if (e.type == L"BIN") {
+                    e.bin_val = logic::hex_to_bytes(parts[7]);
+                } else {
+                    e.str_val = utf8_to_wide(parts[7]);
+                }
                 reg_entries_.push_back(std::move(e));
             } else if (parts[0] == "S" && parts.size() >= 3) {
                 svc_entries_.push_back({utf8_to_wide(parts[1]), static_cast<DWORD>(std::stoul(parts[2]))});

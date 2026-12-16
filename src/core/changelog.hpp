@@ -16,30 +16,30 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
-            L"v3.8.2",
-            L"Spider-Man / AMD FSR 3 Frame Generation Fix & Safe Radeon Defaults",
+            L"v3.8.5",
+            L"REG_BINARY Snapshots, Custom Profiles, Expanded Per-Game Optimizer & CLI Recovery",
             {
-                L"Added dedicated Troubleshooter Fix #32 (Fix Spider-Man / DX12 Frame Generation Low FPS) that clears driver-forced AMD Anti-Lag (KMD_DeLagEnabled), FlipQueueSize=1, StutterMode=0, AMD Large-Page VRAM overrides, restores MPO/DXGI swapchain & Memory Compression, and wipes stale AMD DXCache.",
-                L"Updated AMD Radeon tweak (amd_gpu) so it no longer forces Anti-Lag (KMD_DeLagEnabled=1) or FlipQueueSize=1, and excluded amd_gpu from 1-Click Balanced Optimization so FSR 3 Frame Generation keeps working out of the box.",
-                L"Running GPU, Memory, or FSR 3 Frame Gen troubleshooter fixes now removes conflicting GPU/memory tweaks from the Auto-Reapply baseline so rebooting never re-breaks them."
+                L"Added REG_BINARY backup and restore to SnapshotManager (wired into AMD ShaderCache, Audio idle power, and IRQ affinity masks), single-instance window focus on duplicate launch, and the --revert-all CLI recovery flag.",
+                L"Expanded Per-Game Optimizer with Source 2 (game\\bin\\win64) and bin\\x64 scanning, GOG & Xbox library support, persistent Custom .exe picker, and per-game Disable Fullscreen Optimizations toggles.",
+                L"Added portable JSON tweak profile Export/Import, pre-clean GPU shader cache size previews in Monitor, and aligned the header RAM tier badge (8 GB / 16 GB / 32 GB+)."
             }
         },
         {
-            L"v3.8.0",
-            L"Toggle Switches, Ctrl+K Palette, Sparklines, Scroll Fades & Window Memory",
+            L"v3.8.4",
+            L"CPU Boost Headroom, RSS-Safe IRQ Affinity, Safe HID Queues & Timeouts",
             {
-                L"Replaced separate Apply/Revert tweak buttons with smooth spring-animated toggle switches, added expandable inline card drawers (What it does + Safety), mouse-tracking border spotlights, and 24px scroll edge fades.",
-                L"Added the Quick Command Palette (Ctrl+K) to jump to any tweak, repair, game, or action, plus in-button live module progress on Home and real-time ICMP ping & RAM vector sparklines in Monitor.",
-                L"Added persistent window size/position/maximized memory, optional Windows 11 22H2+ Mica backdrop toggle, elevated dark-mode hairlines, and Reduced Motion toggle."
+                L"Updated FuckWindowsBai Power Plan to keep AC minimum processor state at 5% (with core parking still off) for better single-core boost headroom, and removed NICs from Interrupt Affinity pinning so Multi-Core RSS stays intact (excluded irq_cpu_affinity from Balanced Preset).",
+                L"Stopped InputLatencyTweak from shrinking mouse/keyboard HID ring buffers to 20 (preventing dropped packets on 1000Hz+ mice) and raised WinResponsivenessTweak timeouts safely (removed AutoEndTasks=1, HungAppTimeout=2500, WaitToKill=5000).",
+                L"Removed duplicate DisableAIDataAnalysis ownership from ShellDebloatTweak and added dota2.exe to the default GamePriorityIfeoTweak preset."
             }
         },
         {
-            L"v3.7.0",
-            L"Diagnostics, Per-Game Optimizer, Selective Undo, CLI & Code Cleanup (69 Modules)",
+            L"v3.8.3",
+            L"Services, Memory & Network Safety Fixes for Balanced & Daily Use",
             {
-                L"Added Monitor Refresh Rate Detector (1-click max Hz fix), Before vs After optimization summary, Game Drive SSD/free-space health check, and live Anti-Cheat conflict warnings.",
-                L"Added Per-Game Optimizer (Steam/Epic/Riot scan for High-Perf GPU preserving AutoHDR + IFEO High CPU Priority), Selective Undo list in Restore, separated HAGS into its own optional toggle, Weekly Cache Cleanup task, and --balanced/--clean/--reapply CLI flags.",
-                L"Cleaned up dead UI code, fixed Simple Mode Monitor shortcut, and fixed sub-tab underline sync on window resize."
+                L"Excluded Custom-OS Process Strip, Svchost Consolidation, and Windows Search from 1-Click Balanced Optimization, and added hardware HDD detection to auto-skip SysMain and Storage I/O on mechanical drives.",
+                L"Raised the Memory Compression safety threshold to 24 GB+ (32 GB-class rigs), skipped Kernel I/O on low-RAM systems, and removed the duplicate HiberbootEnabled key from Kernel I/O.",
+                L"Defaulted TCP Congestion Control to stable CUBIC instead of BBR2 for VPN and download consistency, and preserved NIC Interrupt Moderation and Flow Control in Active NIC Tuning."
             }
         }
     }};

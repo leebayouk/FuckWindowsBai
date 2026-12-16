@@ -54,11 +54,10 @@ bool resolve_ipv4(const std::wstring& host, IN_ADDR& out_addr) {
 }
 } // namespace
 
-ShaderCleanSummary clean_gpu_shader_caches_and_dumps() {
-    ShaderCleanSummary out;
-    wchar_t* local_app = nullptr;
+namespace {
+std::vector<std::filesystem::path> collect_shader_cache_dirs() {
     std::vector<std::filesystem::path> targets;
-
+    wchar_t* local_app = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local_app)) && local_app) {
         std::filesystem::path la(local_app);
         CoTaskMemFree(local_app);
@@ -70,13 +69,47 @@ ShaderCleanSummary clean_gpu_shader_caches_and_dumps() {
         targets.push_back(la / L"D3DSCache");
         targets.push_back(la / L"CrashDumps");
     }
-
     wchar_t win_dir[MAX_PATH]{};
     if (GetWindowsDirectoryW(win_dir, MAX_PATH) > 0) {
         targets.push_back(std::filesystem::path(win_dir) / L"Minidump");
     }
+    return targets;
+}
+} // namespace
 
-    for (const auto& dir : targets) {
+ShaderCachePreview preview_gpu_shader_caches_and_dumps() {
+    ShaderCachePreview out;
+    for (const auto& dir : collect_shader_cache_dirs()) {
+        std::error_code ec;
+        if (!std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec)) continue;
+        for (auto it = std::filesystem::recursive_directory_iterator(
+                 dir, std::filesystem::directory_options::skip_permission_denied, ec);
+             !ec && it != std::filesystem::recursive_directory_iterator();
+             it.increment(ec)) {
+            std::error_code fec;
+            if (!it->is_regular_file(fec)) continue;
+            unsigned long long sz = it->file_size(fec);
+            if (!fec) {
+                ++out.file_count;
+                out.total_bytes += sz;
+            }
+        }
+    }
+    if (out.file_count == 0) {
+        out.summary = L"Shader caches & crash dumps are currently clean (0 MB)";
+    } else {
+        double mb = static_cast<double>(out.total_bytes) / (1024.0 * 1024.0);
+        std::wostringstream ss;
+        ss << L"Detected " << out.file_count << L" cache/dump file(s) ("
+           << std::fixed << std::setprecision(1) << mb << L" MB ready to clean)";
+        out.summary = ss.str();
+    }
+    return out;
+}
+
+ShaderCleanSummary clean_gpu_shader_caches_and_dumps() {
+    ShaderCleanSummary out;
+    for (const auto& dir : collect_shader_cache_dirs()) {
         delete_dir_contents_best_effort(dir, out.files_deleted, out.bytes_freed);
     }
 

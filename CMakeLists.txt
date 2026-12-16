@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindowsBai VERSION 3.8.2 LANGUAGES CXX)
+project(FuckWindowsBai VERSION 3.8.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -100,6 +100,7 @@ target_link_libraries(FuckWindowsBai PRIVATE
     iphlpapi
     ws2_32
     shell32
+    comdlg32
     user32
     gdi32
 )

@@ -60,12 +60,12 @@ public:
 class TcpModernCongestionTweak : public ITweak {
 public:
     std::wstring id() const override { return L"net_tcp_bbr_cubic"; }
-    std::wstring name() const override { return L"Modern TCP Congestion Control (BBR2 / CUBIC & Full Download Speed)"; }
+    std::wstring name() const override { return L"Modern TCP Congestion Control (CUBIC, Auto-Tuning Normal & Fast Open)"; }
     std::wstring description() const override {
-        return L"Sets TCP Auto-Tuning to Normal, enables TCP Fast Open, and selects BBR2 (with CUBIC fallback) for low bufferbloat AND fast IDM downloads.";
+        return L"Sets TCP Auto-Tuning to Normal, enables TCP Fast Open, and uses stable CUBIC congestion control for consistent VPNs and full download speeds.";
     }
     std::wstring what_it_does() const override {
-        return L"Configures netsh int tcp global autotuninglevel=normal and fastopen=enabled, then sets Internet/InternetCustom congestion control to BBR2 (falling back to CUBIC on Windows 10).";
+        return L"Configures netsh int tcp global autotuninglevel=normal and fastopen=enabled, and sets Internet/InternetCustom congestion control to CUBIC to avoid Windows BBR2 VPN and localhost issues.";
     }
     std::wstring on_enable_info() const override {
         return L"Improves TCP ramp-up and reduces queue-induced latency spikes without sacrificing high-speed multi-connection downloads in IDM, Steam, or browsers. Takes effect immediately.";

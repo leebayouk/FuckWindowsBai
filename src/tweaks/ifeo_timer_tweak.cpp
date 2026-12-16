@@ -23,7 +23,8 @@ constexpr const wchar_t* kGameExes[] = {
     L"GeometryDash.exe",
     L"FortniteClient-Win64-Shipping.exe",
     L"r5apex.exe",
-    L"Overwatch.exe"
+    L"Overwatch.exe",
+    L"dota2.exe"
 };
 
 std::wstring ifeo_perf_subkey(const wchar_t* exe) {

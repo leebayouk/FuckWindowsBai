@@ -94,7 +94,7 @@ TweakResult PowerPlanTweak::apply(SnapshotManager& snap) {
 
     PowerWriteACValueIndex(nullptr, &target, &kSubProc, &kCoreParkMin, 100);
     PowerWriteDCValueIndex(nullptr, &target, &kSubProc, &kCoreParkMin, 100);
-    PowerWriteACValueIndex(nullptr, &target, &kSubProc, &kProcMinState, 100);
+    PowerWriteACValueIndex(nullptr, &target, &kSubProc, &kProcMinState, 5);
     PowerWriteACValueIndex(nullptr, &target, &kSubProc, &kProcMaxState, 100);
     PowerWriteACValueIndex(nullptr, &target, &kSubPcie, &kPcieAspm, 0);
     PowerWriteDCValueIndex(nullptr, &target, &kSubPcie, &kPcieAspm, 0);
