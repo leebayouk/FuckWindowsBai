@@ -213,6 +213,7 @@ private:
     int expanded_tweak_idx_ = -1;
     std::unordered_map<int, float> card_expand_alphas_;
     std::unordered_map<int, float> tweak_toggle_anims_;
+    std::vector<uint8_t> cached_tweak_on_;
     std::vector<ClickPulse> click_pulses_;
 
     std::atomic<int> active_tweak_idx_{-1};

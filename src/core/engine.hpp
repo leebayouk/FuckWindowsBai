@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,8 @@ public:
 
     void inspect_all();
     std::vector<TweakView> snapshot_views() const;
+    std::vector<uint8_t> snapshot_tweak_applied_flags() const;
+    size_t troubleshooter_count() const;
     std::wstring last_log() const;
     void set_log(const std::wstring& msg);
     int live_process_count() const;

@@ -313,6 +313,21 @@ std::vector<TweakView> OptimizerEngine::snapshot_views() const {
     return views_;
 }
 
+std::vector<uint8_t> OptimizerEngine::snapshot_tweak_applied_flags() const {
+    std::lock_guard lock(mtx_);
+    std::vector<uint8_t> flags;
+    flags.reserve(views_.size());
+    for (const auto& tv : views_) {
+        flags.push_back((tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) ? 1u : 0u);
+    }
+    return flags;
+}
+
+size_t OptimizerEngine::troubleshooter_count() const {
+    std::lock_guard lock(mtx_);
+    return troubleshooter_.items().size();
+}
+
 std::wstring OptimizerEngine::last_log() const {
     std::lock_guard lock(mtx_);
     return last_log_;
@@ -898,6 +913,8 @@ void OptimizerEngine::refresh_health() {
         std::lock_guard lock(mtx_);
         proc_count_ = pc;
         sys_info_ = std::move(scanned);
+        ram_history_.push_back(static_cast<float>(sys_info_.ram_load_pct));
+        if (ram_history_.size() > 32) ram_history_.erase(ram_history_.begin());
     }
     set_log(L"Live system health refreshed");
 }

@@ -752,7 +752,7 @@ bool MainWindow::step_animations(float dt_sec) {
 
     // Smooth sub-tab underline slide
     if (target_sub_l_ >= 0.0f && target_sub_r_ > target_sub_l_) {
-        if (sub_underline_l_ < 0.0f) {
+        if (sub_underline_l_ < 0.0f || reduced_motion_) {
             sub_underline_l_ = target_sub_l_;
             sub_underline_r_ = target_sub_r_;
         } else {
@@ -775,7 +775,7 @@ bool MainWindow::step_animations(float dt_sec) {
     }
 
     // Smooth Safe Gaming Optimization progress bar interpolation
-    if (smooth_safe_ratio_ < 0.0f) {
+    if (smooth_safe_ratio_ < 0.0f || reduced_motion_) {
         smooth_safe_ratio_ = target_safe_ratio_;
     } else {
         smooth_safe_ratio_ = logic::exp_smooth(smooth_safe_ratio_, target_safe_ratio_, 12.0f, dt_sec, 0.001f);
@@ -827,7 +827,7 @@ bool MainWindow::step_animations(float dt_sec) {
     }
     for (auto it = hover_alphas_.begin(); it != hover_alphas_.end(); ) {
         float target = (it->first == hovered_hit_key_) ? 1.0f : 0.0f;
-        it->second = logic::exp_smooth(it->second, target, 16.0f, dt_sec, 0.005f);
+        it->second = reduced_motion_ ? target : logic::exp_smooth(it->second, target, 16.0f, dt_sec, 0.005f);
         if (std::fabs(it->second - target) > 0.005f) {
             active = true;
             ++it;
@@ -843,7 +843,7 @@ bool MainWindow::step_animations(float dt_sec) {
     }
     for (auto it = card_hover_alphas_.begin(); it != card_hover_alphas_.end(); ) {
         float target = (it->first == hovered_card_idx_) ? 1.0f : 0.0f;
-        it->second = logic::exp_smooth(it->second, target, 15.0f, dt_sec, 0.005f);
+        it->second = reduced_motion_ ? target : logic::exp_smooth(it->second, target, 15.0f, dt_sec, 0.005f);
         if (std::fabs(it->second - target) > 0.005f) {
             active = true;
             ++it;
@@ -871,20 +871,20 @@ bool MainWindow::step_animations(float dt_sec) {
         }
     }
 
-    // Smooth animated toggle switch thumb glide on tweak cards
-    {
-        auto live_views = engine_.snapshot_views();
-        for (const auto& tv : live_views) {
-            int idx = static_cast<int>(tv.index);
-            float target = (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) ? 1.0f : 0.0f;
-            auto it = tweak_toggle_anims_.find(idx);
-            if (it == tweak_toggle_anims_.end()) {
-                tweak_toggle_anims_[idx] = target;
-            } else {
-                float next = reduced_motion_ ? target : logic::exp_smooth(it->second, target, 18.0f, eff_dt, 0.004f);
-                it->second = next;
-                if (std::fabs(next - target) > 0.004f) active = true;
-            }
+    // Smooth animated toggle switch thumb glide on tweak cards (zero per-frame string allocations)
+    if (cached_tweak_on_.empty()) {
+        cached_tweak_on_ = engine_.snapshot_tweak_applied_flags();
+    }
+    for (size_t i = 0; i < cached_tweak_on_.size(); ++i) {
+        int idx = static_cast<int>(i);
+        float target = cached_tweak_on_[i] ? 1.0f : 0.0f;
+        auto it = tweak_toggle_anims_.find(idx);
+        if (it == tweak_toggle_anims_.end()) {
+            tweak_toggle_anims_[idx] = target;
+        } else {
+            float next = reduced_motion_ ? target : logic::exp_smooth(it->second, target, 18.0f, eff_dt, 0.004f);
+            it->second = next;
+            if (std::fabs(next - target) > 0.004f) active = true;
         }
     }
 
@@ -1105,26 +1105,39 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
             mmi->ptMinTrackSize.x = to_px(kMinWinW);
             mmi->ptMinTrackSize.y = to_px(kMinWinH);
+            if (hwnd_) {
+                HMONITOR mon = MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
+                MONITORINFO mi{};
+                mi.cbSize = sizeof(mi);
+                if (mon && GetMonitorInfoW(mon, &mi)) {
+                    mmi->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
+                    mmi->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
+                    mmi->ptMaxSize.x     = mi.rcWork.right - mi.rcWork.left;
+                    mmi->ptMaxSize.y     = mi.rcWork.bottom - mi.rcWork.top;
+                }
+            }
             return 0;
         }
 
         case WM_NCHITTEST: {
             POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
-            RECT wr{};
-            GetWindowRect(hwnd_, &wr);
-            const int b = 6;
-            bool left = pt.x < wr.left + b;
-            bool right = pt.x >= wr.right - b;
-            bool top = pt.y < wr.top + b;
-            bool bottom = pt.y >= wr.bottom - b;
-            if (top && left) return HTTOPLEFT;
-            if (top && right) return HTTOPRIGHT;
-            if (bottom && left) return HTBOTTOMLEFT;
-            if (bottom && right) return HTBOTTOMRIGHT;
-            if (left) return HTLEFT;
-            if (right) return HTRIGHT;
-            if (top) return HTTOP;
-            if (bottom) return HTBOTTOM;
+            if (!IsZoomed(hwnd_)) {
+                RECT wr{};
+                GetWindowRect(hwnd_, &wr);
+                const int b = 6;
+                bool left = pt.x < wr.left + b;
+                bool right = pt.x >= wr.right - b;
+                bool top = pt.y < wr.top + b;
+                bool bottom = pt.y >= wr.bottom - b;
+                if (top && left) return HTTOPLEFT;
+                if (top && right) return HTTOPRIGHT;
+                if (bottom && left) return HTBOTTOMLEFT;
+                if (bottom && right) return HTBOTTOMRIGHT;
+                if (left) return HTLEFT;
+                if (right) return HTRIGHT;
+                if (top) return HTTOP;
+                if (bottom) return HTBOTTOM;
+            }
 
             POINT cli = pt;
             ScreenToClient(hwnd_, &cli);
@@ -1258,20 +1271,35 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
+                if (wp == VK_SPACE && focused_tweak_idx_ >= 0) {
+                    expanded_tweak_idx_ = (expanded_tweak_idx_ == focused_tweak_idx_) ? -1 : focused_tweak_idx_;
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
                 if (wp == VK_RETURN && focused_tweak_idx_ >= 0 && !busy_.load()) {
                     int idx = focused_tweak_idx_;
                     auto views = engine_.snapshot_views();
-                    if (static_cast<size_t>(idx) < views.size() && views[static_cast<size_t>(idx)].is_optional) {
-                        confirm_modal_idx_ = idx;
-                        modal_anim_ = 0.0f;
-                        request_anim_frame();
-                        InvalidateRect(hwnd_, nullptr, FALSE);
-                        return 0;
+                    if (static_cast<size_t>(idx) < views.size()) {
+                        const auto& tv = views[static_cast<size_t>(idx)];
+                        bool is_on = (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded);
+                        if (is_on) {
+                            run_async(L"Reverting tweak...", [this, idx] {
+                                auto r = engine_.revert_one(static_cast<size_t>(idx));
+                                if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                            }, true, idx);
+                        } else if (tv.is_optional) {
+                            confirm_modal_idx_ = idx;
+                            modal_anim_ = reduced_motion_ ? 1.0f : 0.0f;
+                            request_anim_frame();
+                            InvalidateRect(hwnd_, nullptr, FALSE);
+                        } else {
+                            run_async(L"Applying tweak...", [this, idx] {
+                                auto r = engine_.apply_one(static_cast<size_t>(idx));
+                                if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                            }, true, idx);
+                        }
                     }
-                    run_async(L"Applying tweak...", [this, idx] {
-                        auto r = engine_.apply_one(static_cast<size_t>(idx));
-                        if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
-                    }, true, idx);
                     return 0;
                 }
                 if (wp == VK_SPACE && !search_focused_ && focused_tweak_idx_ >= 0) {
@@ -1365,7 +1393,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
-            } else if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_ &&
+            } else if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_ && !cmd_palette_open_ &&
                        max_scroll_ > 1.0f && main_sb_track_h_ > 0.0f) {
                 D2D1_RECT_F grab{main_sb_thumb_rc_.left - 10.0f, main_sb_track_top_, main_sb_thumb_rc_.right + 8.0f, main_sb_track_top_ + main_sb_track_h_};
                 if (pt_in_rect(p, grab)) {
@@ -1444,6 +1472,14 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 modal_target_scroll_y_ = logic::clamp_modal_scroll(modal_target_scroll_y_, static_cast<float>(delta) / 120.0f, 58.0f, modal_max_scroll_, 0.0f);
                 modal_sb_active_ms_ = qpc_now_ms();
                 request_anim_frame();
+                return 0;
+            }
+            if (cmd_palette_open_) {
+                if (!cmd_palette_results_.empty()) {
+                    int n = static_cast<int>(cmd_palette_results_.size());
+                    cmd_palette_sel_ = (cmd_palette_sel_ + (delta < 0 ? 1 : -1) + n) % n;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
                 return 0;
             }
             if (confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) return 0;
@@ -1913,6 +1949,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case WM_APP_REFRESH:
+            cached_tweak_on_ = engine_.snapshot_tweak_applied_flags();
             if (wp == 1) {
                 if (pending_flash_idx_ >= 0) {
                     flash_tweak_idx_ = pending_flash_idx_;

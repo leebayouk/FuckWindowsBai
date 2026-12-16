@@ -400,12 +400,9 @@ void MainWindow::render() {
 
     int procs = engine_.live_process_count();
 
-    // Gather live counts for navigation items & categories
+    // Gather live counts; defer System Tools snapshots unless viewing System Tools
     auto items = engine_.snapshot_views();
-    auto startup_items = engine_.snapshot_startup();
-    auto appx_items = engine_.snapshot_appx();
-    auto task_items = engine_.snapshot_tasks();
-    auto repair_items = engine_.snapshot_troubleshooter();
+    const size_t repair_cnt = engine_.troubleshooter_count();
 
     int cat_total[8]{};
     int cat_applied[8]{};
@@ -507,7 +504,7 @@ void MainWindow::render() {
                 cnt = std::to_wstring(deb_app) + L"/" + std::to_wstring(deb_tot);
                 all_done = (deb_tot > 0 && deb_app == deb_tot);
             } else if (i == kNavTools) {
-                cnt = std::to_wstring(repair_items.size());
+                cnt = std::to_wstring(repair_cnt);
             } else if (i == kNavHome && sel) {
                 brush_->SetColor(theme::kGreen);
                 rt_->FillEllipse(D2D1::Ellipse({nr.right - 14.0f, (nr.top + nr.bottom) * 0.5f}, 3.2f, 3.2f), brush_.ptr);
@@ -824,8 +821,9 @@ void MainWindow::render() {
         const float hero_l = kRailW + ((sz.width - kRailW) - hero_w) * 0.5f;
         const float hero_r = hero_l + hero_w;
         const float avail_h = sz.height - kTitleH - bottom_bar_h;
-        const float total_home_h = 430.0f;
-        const float top_pad = std::max(18.0f, (avail_h - total_home_h) * 0.42f);
+        auto home_comp = engine_.last_opt_comparison();
+        const float total_home_h = 430.0f + (sys_now.monitor.needs_fix() ? 54.0f : 0.0f) + (home_comp.valid ? 66.0f : 0.0f);
+        const float top_pad = std::max(18.0f, (avail_h - total_home_h) * 0.40f);
         content_y = top_pad + view_slide_y;
 
         // Centered Hero Heading & Subtitle
@@ -1010,7 +1008,7 @@ void MainWindow::render() {
             content_y += 54.0f;
         }
 
-        auto comp = engine_.last_opt_comparison();
+        const auto& comp = home_comp;
         if (comp.valid) {
             float by = kTitleH + content_y - snapped_scroll_y;
             D2D1_RECT_F brc{hero_l, by, hero_r, by + 56.0f};
@@ -1102,17 +1100,17 @@ void MainWindow::render() {
         if (hw_rc.bottom >= kTitleH && hw_rc.top <= sz.height - bottom_bar_h) {
             fill_rrect(hw_rc, 8.0f, theme::kCard);
             draw_rrect(hw_rc, 8.0f, theme::kBorder);
-            draw_text(engine_.system_summary().one_line(), font_small_.ptr,
+            draw_text(sys_now.one_line(), font_small_.ptr,
                       {hw_rc.left + 14.0f, hw_rc.top + 13.0f, hw_rc.right - 252.0f, hw_rc.bottom - 10.0f}, theme::kSubtleText);
             std::wstring plbl = L"Safe Gaming: " + std::to_wstring(rec_ok) + L" / " + std::to_wstring(rec_tot) +
                                 L" (" + std::to_wstring(static_cast<int>(safe_ratio * 100.0f)) + L"%)";
             draw_text(plbl, font_small_.ptr, {hw_rc.right - 242.0f, hw_rc.top + 6.0f, hw_rc.right - 14.0f, hw_rc.top + 24.0f}, theme::kText);
             D2D1_RECT_F pbg{hw_rc.right - 242.0f, hw_rc.top + 28.0f, hw_rc.right - 14.0f, hw_rc.top + 36.0f};
-            fill_rrect(pbg, 0.0f, theme::kBg);
-            draw_rrect(pbg, 0.0f, theme::kBorder);
+            fill_rrect(pbg, 4.0f, theme::kBg);
+            draw_rrect(pbg, 4.0f, theme::kBorder);
             float fw = (pbg.right - pbg.left) * disp_ratio;
             if (fw > 2.0f) {
-                fill_rrect({pbg.left, pbg.top, pbg.left + fw, pbg.bottom}, 0.0f, theme::kGreen);
+                fill_rrect({pbg.left, pbg.top, pbg.left + fw, pbg.bottom}, 4.0f, theme::kGreen);
                 bool prog_gliding = (std::fabs(smooth_safe_ratio_ - target_safe_ratio_) > 0.004f) ||
                                     (now_ms >= batch_flash_start_ms_ && (now_ms - batch_flash_start_ms_) < 1300.0);
                 if (prog_gliding) {
@@ -1158,14 +1156,18 @@ void MainWindow::render() {
                 draw_text(std::to_wstring(hidden_optional) + L" Caution/Optional tweak(s) hidden in Simple Mode.",
                           font_small_.ptr, {hrc.left + 14.0f, hrc.top + 11.0f, hrc.right - 200.0f, hrc.bottom - 8.0f}, theme::kMuted);
                 draw_btn({hrc.right - 190.0f, hrc.top + 6.0f, hrc.right - 10.0f, hrc.bottom - 6.0f},
-                         L"Show in Advanced Mode", theme::kAmberBg, theme::kAmber, 66, 0, true);
+                         L"Show in Advanced Mode", theme::kAmberBg, theme::kAmber, 66, 1, true);
             }
             content_y += 48.0f;
         }
     }
     // ==================== 2. SYSTEM TOOLS (Troubleshooter in Simple Mode; full 5-tab suite in Advanced Mode) ====================
     else if (selected_nav_ == kNavTools) {
-        auto game_items = engine_.snapshot_games();
+        auto startup_items = engine_.snapshot_startup();
+        auto appx_items    = engine_.snapshot_appx();
+        auto task_items    = engine_.snapshot_tasks();
+        auto repair_items  = engine_.snapshot_troubleshooter();
+        auto game_items    = engine_.snapshot_games();
         if (!advanced_mode_) {
             if (tools_sub_ != 3 && tools_sub_ != 4) tools_sub_ = 3;
             if (tools_sub_ == 4) {
@@ -1716,7 +1718,7 @@ void MainWindow::render() {
     }
     // ==================== 3. RESTORE & PRESETS ====================
     else if (selected_nav_ == kNavProfiles) {
-        auto sys = engine_.system_summary();
+        const auto& sys = sys_now;
         int rec_total = 0, rec_done = 0;
         for (const auto& tv : items) {
             if (tv.is_optional) continue;
@@ -1778,7 +1780,7 @@ void MainWindow::render() {
                 draw_btn({cr.left + 384, cr.bottom - 40, cr.left + 530, cr.bottom - 10}, L"Audit Changed (" + std::to_wstring(applied_all) + L")", theme::kBg, theme::kText, 22, 1, true);
             }, 136.0f);
 
-        size_t drift_cnt = engine_.drifted_count();
+        size_t drift_cnt = top_drift;
         auto drift_list = engine_.drifted_names();
         std::wstring drift_sub;
         if (drift_cnt == 0) {

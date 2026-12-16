@@ -173,7 +173,7 @@ Troubleshooter::Troubleshooter() {
             9, L"fix_gpu_display",
             L"Fix Game Crashes, Black Screen or Alt-Tab Flicker (GPU / MPO / HAGS)",
             L"Use this if games crash on launch, black-screen on Alt-Tab, or flicker after GPU/display tweaks.",
-            L"Restores Windows MPO (deletes OverlayTestMode), sets HAGS back to default, and resets GPU P-State/ULPS overrides.",
+            L"Restores Windows MPO, resets HAGS to off/default (1), clears AMD Large-Page VRAM/UMD & NVIDIA P-State overrides, and resets DXGI FSE flags.",
             true
         },
         {
@@ -451,10 +451,15 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
                     std::wstring(L"System file repair finished (DISM: ") + (dism_ok ? L"OK" : L"Check CBS.log") +
                     L", SFC: " + (sfc_ok ? L"OK" : L"Check CBS.log") + L"; reboot recommended)"};
         }
-        case 9: { // GPU / MPO / HAGS / Display reset
+        case 9: { // GPU / MPO / HAGS / AMD & NVIDIA VRAM & Display reset
             reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\Dwm", L"OverlayTestMode");
-            reg::write_dword(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"HwSchMode", 2);
+            reg::write_dword(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"HwSchMode", 1);
             reg::delete_value(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"TdrDelay");
+            constexpr wchar_t kGcs[] = L"System\\GameConfigStore";
+            for (const wchar_t* gv : {L"GameDVR_FSEBehaviorMode", L"GameDVR_HonorUserFSEBehaviorMode",
+                                      L"GameDVR_DXGIHonorFSEWindowsCompatible", L"GameDVR_EFSEFeatureFlags"}) {
+                reg::delete_value(HKEY_CURRENT_USER, kGcs, gv);
+            }
             constexpr wchar_t kDispClass[] = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
             for (int idx = 0; idx < 8; ++idx) {
                 wchar_t sub[16]{};
@@ -463,13 +468,23 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
                 HKEY h = nullptr;
                 if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &h) != ERROR_SUCCESS) continue;
                 RegCloseKey(h);
-                reg::delete_value(HKEY_LOCAL_MACHINE, key.c_str(), L"DisableDynamicPstate");
-                reg::delete_value(HKEY_LOCAL_MACHINE, key.c_str(), L"RmGpsPsEnablePerCpuCoreDpc");
+                for (const wchar_t* v : {
+                        L"DisableDynamicPstate", L"RmGpsPsEnablePerCpuCoreDpc", L"RMHdcpKeyglobZero",
+                        L"PP_SclkDeepSleepDisable", L"EnableAspmL0s", L"EnableAspmL1",
+                        L"KMD_EnableInternalLargePage", L"DalAllowDirectMemoryAccessTrig",
+                        L"PP_GfxOffControl", L"EnableVceSwClockGating", L"EnableUvdClockGating"}) {
+                    reg::delete_value(HKEY_LOCAL_MACHINE, key.c_str(), v);
+                }
                 if (reg::read_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps").has_value()) {
                     reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps", 1);
                 }
+                std::wstring umd = key + L"\\UMD";
+                for (const wchar_t* uv : {L"TFQ", L"SurfaceFormatReplacements", L"Tessellation_OPTION",
+                                          L"Main3D", L"FlipQueueSize"}) {
+                    reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), uv);
+                }
             }
-            return {true, true, L"Restored MPO, HAGS, and GPU driver P-State/ULPS defaults (reboot required)"};
+            return {true, true, L"Restored MPO, HAGS (default/off), DXGI FSE, and AMD/NVIDIA VRAM & driver defaults (reboot required)"};
         }
         case 10: { // USB & Input power reset
             reg::delete_value(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\USB", L"DisableSelectiveSuspend");
@@ -643,6 +658,7 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
             constexpr wchar_t kMemMgr[] = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
             reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"DisablePagingExecutive");
             reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"LargeSystemCache");
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\FuckWindowsBai", L"MemCompDisabled");
             run_hidden_ps(
                 L"$cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; "
                 L"if($cs){ Set-CimInstance -InputObject $cs -Property @{AutomaticManagedPagefile=$true} -ErrorAction SilentlyContinue }; "

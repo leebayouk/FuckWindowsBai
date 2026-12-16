@@ -61,11 +61,19 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
             draw_text(L"No matching tweaks, fixes, games, or actions.", font_small_.ptr,
                       {m.left + 20.0f, ry + 10.0f, m.right - 20.0f, ry + 34.0f}, theme::kMuted);
         } else {
+            int hovered_pal_idx = -1;
+            for (size_t hi = 0; hi < cmd_palette_results_.size(); ++hi) {
+                float h_ry = m.top + 70.0f + static_cast<float>(hi) * 46.0f;
+                if (pt_in_rect(mouse_dip_, {m.left + 12.0f, h_ry, m.right - 12.0f, h_ry + 42.0f})) {
+                    hovered_pal_idx = static_cast<int>(hi);
+                    break;
+                }
+            }
+            const int active_pal_idx = (hovered_pal_idx >= 0) ? hovered_pal_idx : cmd_palette_sel_;
             for (size_t i = 0; i < cmd_palette_results_.size(); ++i) {
                 const auto& e = cmd_palette_results_[i];
                 D2D1_RECT_F rr{m.left + 12.0f, ry, m.right - 12.0f, ry + 42.0f};
-                bool hot = pt_in_rect(mouse_dip_, rr);
-                bool sel = (static_cast<int>(i) == cmd_palette_sel_) || hot;
+                bool sel = (static_cast<int>(i) == active_pal_idx);
                 if (sel) {
                     fill_rrect(rr, 8.0f, theme::kElevatedHover);
                     draw_rrect(rr, 8.0f, theme::kHairline);

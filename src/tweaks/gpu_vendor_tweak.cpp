@@ -511,6 +511,7 @@ TweakResult AmdDriverLatencyTweak::revert(SnapshotManager& snap) {
         }
         std::wstring umd = g.class_key + L"\\UMD";
         reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), L"TFQ");
+        reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), L"SurfaceFormatReplacements");
         reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), L"Tessellation_OPTION");
     }
     return {true, true, L"Restored AMD Deep Sleep, ASPM, Large Pages & UMD defaults (reboot required)"};
