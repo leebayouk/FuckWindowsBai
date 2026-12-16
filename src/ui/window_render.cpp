@@ -1802,7 +1802,7 @@ void MainWindow::render() {
                          drift_cnt > 0 ? (L"Re-Apply Drifted (" + std::to_wstring(drift_cnt) + L")") : L"No Drift Detected",
                          drift_cnt > 0 ? theme::kAmberBg : theme::kGreenBg,
                          drift_cnt > 0 ? theme::kAmber : theme::kGreen, 46, 0, true);
-                draw_btn({cr.left + 206, cr.bottom - 40, cr.left + 394, cr.bottom - 10}, L"Open 31-Fix Troubleshooter", theme::kBg, theme::kSubtleText, 68, 0, true);
+                draw_btn({cr.left + 206, cr.bottom - 40, cr.left + 394, cr.bottom - 10}, L"Open 32-Fix Troubleshooter", theme::kBg, theme::kSubtleText, 68, 0, true);
                 draw_btn({cr.left + 404, cr.bottom - 40, cr.left + 592, cr.bottom - 10}, L"Shader Cleaner & Monitor", theme::kBg, theme::kSubtleText, 69, 0, true);
             }, 112.0f);
 

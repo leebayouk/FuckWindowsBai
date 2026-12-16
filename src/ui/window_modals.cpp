@@ -390,7 +390,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         auto sys = engine_.system_summary();
         std::wstring about_txt =
             L"Built in native C++20 (Win32 + D3D11 DXGI Flip-Model Direct2D) by leebayouk.\n"
-            L"Zero background residency: 69 optimization modules, 31 one-click repairs, and headless --reapply-drifted recovery.\n\n"
+            L"Zero background residency: 69 optimization modules, 32 one-click repairs, and headless --reapply-drifted recovery.\n\n"
             L"Vanguard & EAC Safe Defaults: Apply Safe Preset protects TPM, Secure Boot, HVCI/VBS, "
             L"vgc/vgk, EventLog, BFE, Defender, Windows Update, and Microsoft Store.\n\n"
             L"Hardware: " + sys.hardware_profile_tag() + L" - " + sys.one_line() + L"\n"

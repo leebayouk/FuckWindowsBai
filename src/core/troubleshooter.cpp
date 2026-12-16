@@ -3,6 +3,7 @@
 #include "core/service_util.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
+#include "core/live_inspector.hpp"
 
 #include <shellapi.h>
 #include <shlobj.h>
@@ -322,6 +323,13 @@ Troubleshooter::Troubleshooter() {
             L"Use this if opening Devices or Bluetooth & devices in Windows Settings pops up and immediately closes.",
             L"Restores & starts DevicesFlowUserSvc, CDPUserSvc, ConsentUxUserSvc, BluetoothUserService, CDPSvc, DeviceAssociationService, DsmSvc & bthserv, and re-registers Settings.",
             true
+        },
+        {
+            31, L"fix_dx12_framegen_amd",
+            L"Fix Spider-Man / DX12 Frame Generation Low FPS (AMD FSR 3 / Anti-Lag / VRAM)",
+            L"Use this if Marvel's Spider-Man: Miles Morales or DX12 games drop to ~29 FPS, max out VRAM/RAM, or fail to run AMD FSR 3 Frame Generation on RX 580 / Radeon.",
+            L"Removes driver-forced Anti-Lag (KMD_DeLagEnabled), FlipQueueSize=1, StutterMode=0, AMD Large-Page VRAM/UMD overrides, restores MPO/DXGI swapchain, AMD services, Memory Compression, and cleans stale AMD shader cache.",
+            true
         }
     };
 }
@@ -474,6 +482,10 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
                         L"KMD_EnableInternalLargePage", L"DalAllowDirectMemoryAccessTrig",
                         L"PP_GfxOffControl", L"EnableVceSwClockGating", L"EnableUvdClockGating"}) {
                     reg::delete_value(HKEY_LOCAL_MACHINE, key.c_str(), v);
+                }
+                reg::delete_value(HKEY_LOCAL_MACHINE, key.c_str(), L"KMD_DeLagEnabled");
+                if (reg::read_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"StutterMode").has_value()) {
+                    reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"StutterMode", 2);
                 }
                 if (reg::read_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps").has_value()) {
                     reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps", 1);
@@ -831,6 +843,81 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
                 25000);
             return {true, true, L"Restored Settings -> Devices services (" + std::to_wstring(ok) +
                                 L"/6 core + per-user hosts) and re-registered Settings (reboot if Devices still needs a session refresh)"};
+        }
+        case 31: { // Dedicated Spider-Man: Miles Morales / AMD RX 580 DX12 FSR 3 Frame Generation Recovery
+            // 1. Restore Windows MPO, DX12 Independent Flip & GameConfigStore swapchain defaults
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\Dwm", L"OverlayTestMode");
+            reg::write_dword(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"HwSchMode", 1);
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"TdrDelay");
+            constexpr wchar_t kGcs[] = L"System\\GameConfigStore";
+            for (const wchar_t* gv : {L"GameDVR_FSEBehaviorMode", L"GameDVR_HonorUserFSEBehaviorMode",
+                                      L"GameDVR_DXGIHonorFSEWindowsCompatible", L"GameDVR_EFSEFeatureFlags"}) {
+                reg::delete_value(HKEY_CURRENT_USER, kGcs, gv);
+            }
+
+            // 2. Remove AMD Anti-Lag (KMD_DeLagEnabled), FlipQueueSize=1, StutterMode=0, Large-Page VRAM & UMD overrides
+            constexpr wchar_t kDispClass[] = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+            const BYTE kCacheOpt[2] = {0x31, 0x00};
+            for (int idx = 0; idx < 8; ++idx) {
+                wchar_t sub[16]{};
+                swprintf_s(sub, L"%04d", idx);
+                std::wstring key = std::wstring(kDispClass) + L"\\" + sub;
+                HKEY h = nullptr;
+                if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &h) != ERROR_SUCCESS) continue;
+                RegCloseKey(h);
+
+                for (const wchar_t* v : {
+                        L"KMD_DeLagEnabled", L"KMD_EnableInternalLargePage",
+                        L"PP_SclkDeepSleepDisable", L"EnableAspmL0s", L"EnableAspmL1",
+                        L"DalAllowDirectMemoryAccessTrig", L"PP_GfxOffControl",
+                        L"EnableVceSwClockGating", L"EnableUvdClockGating",
+                        L"DisableDMACopy", L"DisableBlockWrite"}) {
+                    reg::delete_value(HKEY_LOCAL_MACHINE, key.c_str(), v);
+                }
+                if (reg::read_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"StutterMode").has_value()) {
+                    reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"StutterMode", 2);
+                }
+                if (reg::read_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps").has_value()) {
+                    reg::write_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps", 1);
+                }
+                if (reg::read_string(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps_NA").has_value()) {
+                    reg::write_string(HKEY_LOCAL_MACHINE, key.c_str(), L"EnableUlps_NA", L"1");
+                }
+                std::wstring umd = key + L"\\UMD";
+                for (const wchar_t* uv : {L"FlipQueueSize", L"TFQ", L"SurfaceFormatReplacements",
+                                          L"Tessellation_OPTION", L"Main3D"}) {
+                    reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), uv);
+                }
+                HKEY uh = nullptr;
+                if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, umd.c_str(), 0, KEY_SET_VALUE, &uh) == ERROR_SUCCESS) {
+                    RegSetValueExW(uh, L"ShaderCache", 0, REG_BINARY, kCacheOpt, 2);
+                    RegCloseKey(uh);
+                }
+            }
+
+            // 3. Ensure AMD External Events Utility & Crash Defender are enabled (required for AMD frame pacing)
+            for (const wchar_t* svc : {L"AMD External Events Utility", L"AMD Crash Defender Service"}) {
+                if (service_util::query_service_start_type(svc).has_value()) {
+                    service_util::set_service_start_type(svc, SERVICE_AUTO_START, false);
+                    start_service_best_effort(svc);
+                }
+            }
+
+            // 4. Restore Windows Memory Compression & Automatic Pagefile so high DX12 RAM usage doesn't stall VRAM
+            constexpr wchar_t kMemMgr[] = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
+            reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"DisablePagingExecutive");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kMemMgr, L"LargeSystemCache");
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\FuckWindowsBai", L"MemCompDisabled");
+            run_hidden_ps(
+                L"$cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; "
+                L"if($cs){ Set-CimInstance -InputObject $cs -Property @{AutomaticManagedPagefile=$true} -ErrorAction SilentlyContinue }; "
+                L"Enable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue",
+                25000);
+
+            // 5. Clear stale AMD & DirectX shader caches so Spider-Man rebuilds fresh FSR 3 pipelines
+            auto cleaned = clean_gpu_shader_caches_and_dumps();
+            return {true, true, L"Fixed AMD FSR 3 Frame Gen & DX12 VRAM defaults (Anti-Lag/FlipQueue/LargePage cleared, Memory Compression ON, " +
+                                cleaned.message + L") - Reboot required"};
         }
         default:
             return {false, false, L"Unknown troubleshooter action"};

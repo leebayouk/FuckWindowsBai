@@ -652,7 +652,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
             switch (param) {
                 case 0: return L"Performance: CPU, GPU, Network, and Memory/Storage latency optimizations (Ctrl+1).";
                 case 1: return L"Debloat: MS Apps, Services, Defender/Updates, and Daily Apps (Ctrl+2).";
-                case 2: return L"System Tools: Startup Manager, AppX Browser, Scheduled Tasks, 31-Fix Troubleshooter & Monitor (Ctrl+3).";
+                case 2: return L"System Tools: Startup Manager, AppX Browser, Scheduled Tasks, 32-Fix Troubleshooter & Monitor (Ctrl+3).";
                 case 3: return L"Restore & Presets: System Restore points, rollback snapshots, Drift Detector, and stock Windows reset.";
                 case 4: return L"Home: 1-Click Safe Optimization, Game Boost, Lag Reduction, and Cache Clean (Ctrl+1).";
                 case 5: return L"Settings: Interface Mode, Accent Color Presets, Auto-Reapply, Updates, and Session Log.";
@@ -691,7 +691,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 0: return L"Toggle Registry Run apps and Auto-Start services (synced with Windows Task Manager).";
                     case 1: return L"Browse and selectively uninstall individual Microsoft Store / inbox AppX packages.";
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
-                    case 3: return L"31 one-click repairs for Settings->Devices crash, VAN-81, EAC/BattlEye, Wi-Fi, VPN, Clock, Game Bar, Webcam/Mic, GPU/MPO, Audio & SFC.";
+                    case 3: return L"32 one-click repairs for Settings->Devices crash, VAN-81, EAC/BattlEye, Wi-Fi, VPN, Clock, Game Bar, Webcam/Mic, GPU/MPO, Audio & SFC.";
                     case 4: return L"GPU shader cache & crash-dump cleaner, live ping & jitter monitor, and top background RAM inspector.";
                     case 5: return L"Per-Game Optimizer: Scan Steam, Epic & Riot games for High-Perf GPU and High CPU Priority.";
                     default: return {};
@@ -718,9 +718,9 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 65: return L"Automatically re-applies any tweaks Windows reset whenever you open FuckWindowsBai.";
         case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 69 modules.";
         case 67: return L"Balanced Gaming (Safest): Optimizes Windows while keeping Memory Compression, full IDM download speeds, and stock GPU/DX12 defaults.";
-        case 68: return L"Jump straight to the 31-Fix Troubleshooter to repair Settings, anti-cheat, audio, network, or video playback.";
+        case 68: return L"Jump straight to the 32-Fix Troubleshooter to repair Settings, anti-cheat, audio, network, or video playback.";
         case 69: return L"Jump straight to System Monitor for GPU shader cache cleaning, live ping/jitter tests, and background RAM inspection.";
-        case 70: return L"Filter the 31 one-click repairs by symptom category.";
+        case 70: return L"Filter the 32 one-click repairs by symptom category.";
         case 71: return L"Type a symptom (for example: slow download, settings, audio, van-81) to filter repairs.";
         case 72: return L"Clear the Troubleshooter search text and show all repairs.";
         case 73: return L"Maximize or restore the window.";
@@ -1208,7 +1208,7 @@ inline bool should_skip_tweak_for_balanced_preset(std::wstring_view tweak_id) {
     static constexpr std::wstring_view kCompetitiveOnly[] = {
         L"nic_latency", L"net_rsc_lso", L"net_rss_multicore", L"net_ndu_afd_udp",
         L"mem_compression_off", L"mem_compression", L"kernel_io",
-        L"amd_driver_latency", L"gpu_latency", L"bcd_dynamic_tick"
+        L"amd_gpu", L"amd_driver_latency", L"gpu_latency", L"bcd_dynamic_tick"
     };
     for (auto id : kCompetitiveOnly) {
         if (iequals_wide(tweak_id, id)) return true;
@@ -1269,7 +1269,7 @@ inline int repair_category_for_id(std::wstring_view id) {
     if (iequals_wide(id, L"fix_vanguard_anticheat") || iequals_wide(id, L"fix_eac_battleye_anticheat") ||
         iequals_wide(id, L"fix_steam_riot_epic_launchers") || iequals_wide(id, L"fix_store_xbox") ||
         iequals_wide(id, L"fix_xbox_gamebar_capture") || iequals_wide(id, L"fix_discord_spotify_video") ||
-        iequals_wide(id, L"fix_memory_pagefile_crash")) {
+        iequals_wide(id, L"fix_memory_pagefile_crash") || iequals_wide(id, L"fix_dx12_framegen_amd")) {
         return 1; // Games & Anti-Cheat
     }
     if (iequals_wide(id, L"fix_network") || iequals_wide(id, L"fix_wifi_hotspot") ||

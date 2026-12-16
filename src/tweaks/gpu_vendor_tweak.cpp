@@ -365,19 +365,16 @@ TweakState AmdGpuTweak::inspect(std::wstring& detail_out) {
         return TweakState::Default;
     }
 
-    const BYTE kFlip1[2] = {0x31, 0x00};
     const BYTE kCacheOn[2] = {0x32, 0x00};
 
     size_t tuned = 0;
     for (const auto& g : gpus) {
         auto ulps = reg::read_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"EnableUlps");
-        auto stut = reg::read_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"StutterMode");
         std::wstring umd = g.class_key + L"\\UMD";
-        bool fq = read_reg_binary_eq(HKEY_LOCAL_MACHINE, umd.c_str(), L"FlipQueueSize", kFlip1, 2);
         bool sc = read_reg_binary_eq(HKEY_LOCAL_MACHINE, umd.c_str(), L"ShaderCache", kCacheOn, 2);
-        if (ulps && *ulps == 0 && stut && *stut == 0 && fq && sc) ++tuned;
+        if (ulps && *ulps == 0 && sc) ++tuned;
     }
-    detail_out = gpus[0].desc + L" (" + std::to_wstring(tuned) + L"/" + std::to_wstring(gpus.size()) + L" tuned)";
+    detail_out = gpus[0].desc + L" (" + std::to_wstring(tuned) + L"/" + std::to_wstring(gpus.size()) + L" ULPS-Off & ShaderCache-On)";
     if (tuned == gpus.size()) return TweakState::Applied;
     if (tuned > 0) return TweakState::Partial;
     return TweakState::Default;
@@ -387,18 +384,12 @@ TweakResult AmdGpuTweak::apply(SnapshotManager& snap) {
     auto gpus = find_vendor_adapters(false);
     if (gpus.empty()) return {true, false, L"No AMD Radeon GPU detected; skipped safely"};
 
-    const BYTE kFlip1[2]   = {0x31, 0x00};
     const BYTE kCacheOn[2] = {0x32, 0x00};
 
     size_t ok = 0;
     for (const auto& g : gpus) {
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"EnableUlps");
-        snap.record_reg_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"StutterMode");
-        snap.record_reg_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"KMD_DeLagEnabled");
-
         reg::write_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"EnableUlps", 0);
-        reg::write_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"StutterMode", 0);
-        reg::write_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"KMD_DeLagEnabled", 1);
 
         if (reg::read_string(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"EnableUlps_NA").has_value()) {
             snap.record_reg_string(HKEY_LOCAL_MACHINE, g.class_key.c_str(), L"EnableUlps_NA");
@@ -406,16 +397,10 @@ TweakResult AmdGpuTweak::apply(SnapshotManager& snap) {
         }
 
         std::wstring umd = g.class_key + L"\\UMD";
-        write_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"FlipQueueSize", kFlip1, 2);
         write_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"ShaderCache", kCacheOn, 2);
         ++ok;
     }
-
-    if (auto orig = service_util::query_service_start_type(L"AMD Crash Defender Service")) {
-        snap.record_service(L"AMD Crash Defender Service", *orig);
-        service_util::set_service_start_type(L"AMD Crash Defender Service", SERVICE_DISABLED, true);
-    }
-    return {ok > 0, true, L"Tuned " + gpus[0].desc + L" (ULPS Off, FlipQueue=1, ShaderCache=On, Anti-Lag; reboot required)"};
+    return {ok > 0, true, L"Tuned " + gpus[0].desc + L" (ULPS Off, ShaderCache=On; FSR 3 Frame Gen safe; reboot required)"};
 }
 
 TweakResult AmdGpuTweak::revert(SnapshotManager& snap) {

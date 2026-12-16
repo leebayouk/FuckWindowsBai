@@ -843,6 +843,21 @@ std::vector<TroubleshootItem> OptimizerEngine::snapshot_troubleshooter() const {
 
 TweakResult OptimizerEngine::run_troubleshooter(size_t index) {
     TweakResult res = troubleshooter_.run_fix(index, snap_);
+    if (res.ok && (index == 9 || index == 22 || index == 31)) {
+        std::lock_guard lock(mtx_);
+        if (index == 9 || index == 31) {
+            for (const char* id : {"amd_gpu", "amd_driver_latency", "amd_deep_driver", "gpu_latency", "gpu_hags"}) {
+                record_baseline_reverted(id, false);
+            }
+        }
+        if (index == 22 || index == 31) {
+            for (const char* id : {"mem_compression_off", "mem_compression", "kernel_io"}) {
+                record_baseline_reverted(id, false);
+            }
+        }
+        save_baseline_ids();
+        recompute_drift_locked();
+    }
     set_log(res.message);
     inspect_all();
     return res;

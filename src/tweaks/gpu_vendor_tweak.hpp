@@ -90,25 +90,24 @@ public:
 
 class AmdGpuTweak : public ITweak {
 public:
-    std::wstring id() const override { return L"amd_gpu_tune"; }
-    std::wstring name() const override { return L"AMD Radeon Polaris / RX 580 Latency & ULPS Off"; }
+    std::wstring id() const override { return L"amd_gpu"; }
+    std::wstring name() const override { return L"AMD Radeon ULPS Off & Shader Cache Always On"; }
     std::wstring description() const override {
-        return L"Disables ULPS power-state stutter, sets Flip Queue Size=1, forces Shader Cache ON, disables StutterMode, and enables KMD Anti-Lag.";
+        return L"Disables AMD ULPS deep-sleep and keeps Shader Cache Always On while leaving Anti-Lag & FlipQueue untouched so FSR 3 Frame Generation works cleanly.";
     }
     std::wstring what_it_does() const override {
-        return L"Targets present AMD GPUs (VEN_1002), sets EnableUlps=0 (eliminates RX 580 / Polaris downclock and wake-up stutter), StutterMode=0, KMD_DeLagEnabled=1, UMD\\FlipQueueSize=1 (lowest DX11 render-ahead latency), and UMD\\ShaderCache=Always On. Disables AMD Crash Defender telemetry while keeping FreeSync intact.";
+        return L"Sets EnableUlps=0 (and EnableUlps_NA=0 if present) and UMD\\ShaderCache=Always On (0x32 0x00) on detected AMD Radeon adapters. Does not force KMD_DeLagEnabled (Anti-Lag), StutterMode=0, or FlipQueueSize=1, which break AMD FSR 3 Frame Generation in DX12 games like Spider-Man: Miles Morales.";
     }
     std::wstring on_enable_info() const override {
-        return L"Takes effect after reboot (shown only when an AMD Radeon GPU is detected). Disables Ultra Low Power State (ULPS) wake-up stutter common on RX 580 / Polaris cards, sets DX11 Flip Queue Size to 1 for lowest render-ahead lag, forces Shader Cache ON, enables KMD Anti-Lag, and disables AMD Crash Defender telemetry. FreeSync stays intact.";
+        return L"Takes effect after reboot. Prevents AMD ULPS clock-sleep stutters and keeps compiled shaders cached on disk without interfering with FSR 3 Frame Generation or DX12 swapchains.";
     }
     std::wstring on_disable_info() const override {
-        return L"Restores EnableUlps, StutterMode, KMD_DeLagEnabled, default FlipQueueSize, AMD-Optimized ShaderCache, and AMD Crash Defender service. Reboot to apply.";
+        return L"Restores ULPS, ShaderCache (AMD Optimized), and also cleans any legacy KMD_DeLagEnabled/FlipQueueSize/StutterMode keys from older builds (reboot required).";
     }
     std::wstring safety_note() const override {
-        return L"100% Vanguard-Safe. Never touches voltages, overclocking, or thermal limits. Reboot required; fully reversible.";
+        return L"100% Vanguard-Safe and FSR 3 Frame Generation Safe. Auto-detects AMD Radeon PCI adapters (skips on NVIDIA/Intel). Reboot required; fully reversible.";
     }
     Category category() const override { return Category::GpuInput; }
-    GpuVendor gpu_vendor() const override { return GpuVendor::Amd; }
     bool requires_reboot() const override { return true; }
 
     TweakState inspect(std::wstring& detail_out) override;

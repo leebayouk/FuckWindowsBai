@@ -478,7 +478,7 @@ void MainWindow::rebuild_palette_results() {
     push_if(0, 0, L"Start 1-Click Safe Optimization", L"Apply Balanced Gaming safe preset with live progress", L"Action");
     push_if(0, 1, L"Clean GPU Shader Cache & Crash Dumps", L"Wipe stale NVIDIA/AMD/DirectX shader caches", L"Action");
     push_if(0, 2, L"Switch Monitor to Max Refresh Rate", L"Fix 60Hz monitor reset with 1 click", L"Action");
-    push_if(0, 3, L"Open 31-Fix Troubleshooter", L"Fix VALORANT VAN-81, slow IDM, Settings crash, audio & USB", L"Action");
+    push_if(0, 3, L"Open 32-Fix Troubleshooter", L"Fix VALORANT VAN-81, slow IDM, Settings crash, audio & USB", L"Action");
     push_if(0, 4, L"Open Monitor & Live Sparklines", L"Refresh rate, game drives, ICMP ping & RAM sparklines", L"Action");
     push_if(0, 5, L"Open Per-Game Optimizer", L"Scan Steam, Epic & Riot games for GPU/CPU priority", L"Action");
     push_if(0, 6, L"Open Restore & Selective Undo", L"Undo individual tweaks or restore stock Windows", L"Action");

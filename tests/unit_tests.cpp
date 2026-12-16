@@ -202,8 +202,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.8.0");
-    CHECK(notes[2].version == L"v3.6.0");
+    CHECK(notes[0].version == L"v3.8.2");
+    CHECK(notes[2].version == L"v3.7.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -623,8 +623,14 @@ int main() {
           !tooltip_for_hit(86, 0, 4).empty() && !tooltip_for_hit(87, 0, 4).empty());
     CHECK(is_newer_version(L"3.7.0", L"v3.8.0"));
 
+    // v3.8.2: AMD FSR 3 Frame Generation protection & dedicated Spider-Man/DX12 repair category
+    CHECK(should_skip_tweak_for_balanced_preset(L"amd_gpu"));
+    CHECK(repair_category_for_id(L"fix_dx12_framegen_amd") == 1);
+    CHECK(matches_repair_filter(L"fix_dx12_framegen_amd", L"Fix Spider-Man / DX12 Frame Generation", L"FSR 3 RX 580", L"Anti-Lag", 1, L"spider-man"));
+    CHECK(is_newer_version(L"3.8.1", L"v3.8.2"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 361 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 365 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";
