@@ -119,7 +119,7 @@ void MainWindow::draw_nav_icon(int icon_id, D2D1_POINT_2F c, D2D1_COLOR_F col) {
 
 void MainWindow::draw_text(const std::wstring& txt, IDWriteTextFormat* fmt, D2D1_RECT_F r, D2D1_COLOR_F col) {
     brush_->SetColor(col);
-    rt_->DrawTextW(txt.c_str(), static_cast<UINT32>(txt.size()), fmt, r, brush_.ptr);
+    rt_->DrawTextW(txt.c_str(), static_cast<UINT32>(txt.size()), fmt, r, brush_.ptr, D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 
 void MainWindow::draw_btn(D2D1_RECT_F r, const std::wstring& label, D2D1_COLOR_F bg, D2D1_COLOR_F fg,
@@ -275,19 +275,19 @@ void MainWindow::render() {
     };
 
     // Header Left: Clean Shield Logo + FuckWindowsBai + Version + Subtitle
-    D2D1_RECT_F brand_hit{14.0f, 10.0f, 224.0f, kTitleH - 8.0f};
+    D2D1_RECT_F brand_hit{14.0f, 10.0f, 184.0f, kTitleH - 8.0f};
     if (logo_bmp_) {
         draw_app_logo({16.0f, 15.0f, 44.0f, 43.0f});
     } else {
         draw_nav_icon(5, {30.0f, 29.0f}, theme::kSubtleText);
     }
-    draw_text(L"FuckWindowsBai", font_brand_left_.ptr, {52.0f, 11.0f, 186.0f, 32.0f}, theme::kText);
+    draw_text(L"FuckWindowsBai", font_brand_left_.ptr, {52.0f, 11.0f, 184.0f, 32.0f}, theme::kText);
     draw_text(L"One-Click PC Optimizer", font_group_.ptr, {52.0f, 32.0f, 210.0f, 48.0f}, theme::kMuted);
     hits_.push_back({brand_hit, 11, 0});
 
-    D2D1_RECT_F ver_rc{186.0f, 14.0f, 240.0f, 32.0f};
+    D2D1_RECT_F ver_rc{186.0f, 11.0f, 244.0f, 32.0f};
     bool ver_hot = !modal_open && pt_in_rect(mouse_dip_, ver_rc);
-    draw_text(std::wstring(L"v") + kAppVersion, font_small_.ptr, ver_rc, ver_hot ? theme::kText : theme::kMuted);
+    draw_text(std::wstring(L"v") + kAppVersion, font_badge_.ptr, ver_rc, ver_hot ? theme::kText : theme::kMuted);
     hits_.push_back({ver_rc, 36, 0});
 
     UpdateInfo uinfo;
@@ -420,14 +420,14 @@ void MainWindow::render() {
         ++total_all;
         if (done) ++applied_all;
         if (tv.state == TweakState::RebootNeeded) ++reboot_cnt;
-        if (!tv.is_optional &&
-            !logic::should_skip_tweak_for_hardware(tv.id, sys_now.on_battery, sys_now.low_ram) &&
+        const bool hw_skip = logic::should_skip_tweak_for_hardware(
+            tv.id, sys_now.on_battery, sys_now.low_ram, sys_now.has_ssd);
+        if (!tv.is_optional && !hw_skip &&
             !logic::should_skip_tweak_for_balanced_preset(tv.id)) {
             ++bal_total;
             if (done) ++bal_done;
         }
-        if (logic::is_safe_game_boost_tweak(tv.id) &&
-            !logic::should_skip_tweak_for_hardware(tv.id, sys_now.on_battery, sys_now.low_ram)) {
+        if (logic::is_safe_game_boost_tweak(tv.id) && !hw_skip) {
             ++gb_total;
             if (done) ++gb_done;
         }
@@ -438,7 +438,7 @@ void MainWindow::render() {
         if (c >= 0 && c < 8) {
             cat_total[c]++;
             if (done) cat_applied[c]++;
-            if (!tv.is_optional) {
+            if (!tv.is_optional && !hw_skip) {
                 cat_rec_total[c]++;
                 if (done) cat_rec_applied[c]++;
             }
@@ -649,7 +649,8 @@ void MainWindow::render() {
 
             // Clickable left card body expands/collapses inline details drawer
             {
-                auto clipped_body = logic::clip_rect_vertical({cr.left, cr.top, cr.right - 122.0f, cr.top + card_h},
+                const float body_r = (tv.id == L"bloatware_av_remove") ? (cr.right - 224.0f) : (cr.right - 122.0f);
+                auto clipped_body = logic::clip_rect_vertical({cr.left, cr.top, body_r, cr.top + card_h},
                                                               kTitleH + 1.0f, sz.height - bottom_bar_h - 1.0f);
                 if (clipped_body) {
                     hits_.push_back({{clipped_body->left, clipped_body->top, clipped_body->right, clipped_body->bottom}, 82, tidx});
@@ -1878,7 +1879,7 @@ void MainWindow::render() {
 
         draw_set_card(
             L"Interface Mode",
-            L"Simple Mode keeps the clean 1-click beginner view. Advanced Mode unlocks all 69 modules, Startup, AppX, Tasks, and Monitor.",
+            L"Simple Mode keeps the clean 1-click beginner view. Advanced Mode unlocks all 70 modules, Startup, AppX, Tasks, and Monitor.",
             theme::kGreen,
             [&](D2D1_RECT_F cr) {
                 draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 168, cr.bottom - 10}, L"Simple Mode",
@@ -1948,14 +1949,14 @@ void MainWindow::render() {
             L"Check GitHub for the latest release, view recent changes, or inspect the persistent session action log.",
             theme::kAmber,
             [&](D2D1_RECT_F cr) {
-                std::wstring u_lbl = uinfo.available ? (L"Install Update " + uinfo.latest_version) : L"Check for Updates";
-                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 180, cr.bottom - 10}, u_lbl,
+                std::wstring u_lbl = uinfo.available ? (L"Update " + uinfo.latest_version) : L"Check Updates";
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 156, cr.bottom - 10}, u_lbl,
                          uinfo.available ? theme::kGreenBg : theme::kBtnPrimary,
                          uinfo.available ? theme::kGreen : theme::kText, 10, 0, true);
-                draw_btn({cr.left + 190, cr.bottom - 40, cr.left + 324, cr.bottom - 10}, L"Open Session Log", theme::kBg, theme::kText, 35, 0, true);
-                draw_btn({cr.left + 334, cr.bottom - 40, cr.left + 448, cr.bottom - 10}, L"What's New", theme::kBg, theme::kSubtleText, 36, 0, true);
-                draw_btn({cr.left + 458, cr.bottom - 40, cr.left + 560, cr.bottom - 10}, L"About", theme::kBg, theme::kSubtleText, 11, 0, true);
-                draw_btn({cr.left + 570, cr.bottom - 40, cr.left + 716, cr.bottom - 10}, L"Edit Custom AV List", theme::kBg, theme::kText, 92, 0, true);
+                draw_btn({cr.left + 164, cr.bottom - 40, cr.left + 292, cr.bottom - 10}, L"Session Log", theme::kBg, theme::kText, 35, 0, true);
+                draw_btn({cr.left + 300, cr.bottom - 40, cr.left + 408, cr.bottom - 10}, L"What's New", theme::kBg, theme::kSubtleText, 36, 0, true);
+                draw_btn({cr.left + 416, cr.bottom - 40, cr.left + 504, cr.bottom - 10}, L"About", theme::kBg, theme::kSubtleText, 11, 0, true);
+                draw_btn({cr.left + 512, cr.bottom - 40, cr.left + 662, cr.bottom - 10}, L"Edit Custom AV List", theme::kBg, theme::kText, 92, 0, true);
             }, 112.0f);
     }
 

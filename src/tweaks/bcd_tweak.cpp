@@ -32,7 +32,7 @@ bool run_bcdedit(const wchar_t* args, std::string& out, DWORD& code) {
     while (ReadFile(hread.h, buf, sizeof(buf), &read, nullptr) && read > 0) {
         out.append(buf, read);
     }
-    WaitForSingleObject(hp.h, 15000);
+    if (WaitForSingleObject(hp.h, 15000) != WAIT_OBJECT_0) return false;
     GetExitCodeProcess(hp.h, &code);
     return true;
 }

@@ -23,7 +23,7 @@ bool run_hidden_netsh(const std::wstring& args) {
         return false;
     }
     UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    WaitForSingleObject(hp.h, 15000);
+    if (WaitForSingleObject(hp.h, 15000) != WAIT_OBJECT_0) return false;
     DWORD code = 1;
     GetExitCodeProcess(hp.h, &code);
     return code == 0;

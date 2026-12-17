@@ -313,13 +313,16 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
     } else if (whats_new_modal_open_) {
         begin_modal_frame(0.70f);
 
-        D2D1_RECT_F m{sz.width * 0.5f - 375, sz.height * 0.5f - 278, sz.width * 0.5f + 375, sz.height * 0.5f + 278};
+        float mw = std::min(780.0f, sz.width - 48.0f);
+        float mh = std::min(580.0f, sz.height - 36.0f);
+        D2D1_RECT_F m{sz.width * 0.5f - mw * 0.5f, sz.height * 0.5f - mh * 0.5f,
+                      sz.width * 0.5f + mw * 0.5f, sz.height * 0.5f + mh * 0.5f};
         modal_rect_ = m;
         fill_rrect(m, 12.0f, theme::kElevated);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
 
         draw_text(L"What's New in FuckWindowsBai", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 42}, theme::kText);
-        draw_text(L"Showing the 3 most recent releases", font_small_.ptr, {m.left + 22, m.top + 42, m.right - 64, m.top + 60}, theme::kMuted);
+        draw_text(L"Showing the 3 most recent releases (scroll to view full notes)", font_small_.ptr, {m.left + 22, m.top + 42, m.right - 64, m.top + 60}, theme::kMuted);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -327,41 +330,90 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         draw_text(L"X", font_badge_.ptr, close_r, theme::kText);
         hits_.push_back({close_r, 12, 0});
 
+        D2D1_RECT_F sv{m.left + 18.0f, m.top + 64.0f, m.right - 18.0f, m.bottom - 52.0f};
+        float sv_h = std::max(40.0f, sv.bottom - sv.top);
+        rt_->PushAxisAlignedClip(sv, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
         auto notes = logic::recent_changelog(3);
-        float cy = m.top + 66.0f;
-        const float ch = 136.0f;
+        float sec_y = 2.0f;
+        const float box_l = sv.left + 2.0f;
+        const float box_r = sv.right - 12.0f;
+        const float text_w = std::max(120.0f, (box_r - box_l) - 30.0f);
         for (size_t i = 0; i < notes.size(); ++i) {
             const auto& n = notes[i];
-            D2D1_RECT_F cr{m.left + 20, cy, m.right - 20, cy + ch};
-            D2D1_COLOR_F acc = (i == 0) ? theme::kGreen : (i == 1 ? theme::kSubtleText : theme::kMuted);
-            fill_rrect(cr, 8.0f, theme::kBg);
-            draw_rrect(cr, 8.0f, i == 0 ? theme::kGreen : theme::kBorder);
-            fill_rrect({cr.left + 1.5f, cr.top + 8, cr.left + 5.0f, cr.bottom - 8}, 2.0f, acc);
-
-            D2D1_RECT_F vp{cr.left + 14, cr.top + 10, cr.left + 76, cr.top + 32};
-            fill_rrect(vp, 5.0f, i == 0 ? theme::kGreenBg : theme::kCard);
-            draw_rrect(vp, 5.0f, acc);
-            draw_text(std::wstring(n.version), font_badge_.ptr, vp, acc);
-
-            float head_x = cr.left + 84;
-            if (i == 0) {
-                D2D1_RECT_F lp{cr.left + 82, cr.top + 10, cr.left + 140, cr.top + 32};
-                fill_rrect(lp, 5.0f, theme::kGreenBg);
-                draw_rrect(lp, 5.0f, theme::kGreen);
-                draw_text(L"LATEST", font_badge_.ptr, lp, theme::kGreen);
-                head_x = cr.left + 148;
-            }
-            draw_text(std::wstring(n.headline), font_title_.ptr, {head_x, cr.top + 8, cr.right - 12, cr.top + 34}, theme::kText);
-
             std::wstring bullets;
-            for (const auto& h : n.highlights) {
+            for (size_t bi = 0; bi < n.highlights.size(); ++bi) {
+                if (bi > 0) bullets += L"\n";
                 bullets += L"- ";
-                bullets += h;
-                bullets += L"\n";
+                bullets += n.highlights[bi];
             }
-            draw_text(bullets, font_small_.ptr, {cr.left + 16, cr.top + 38, cr.right - 14, cr.bottom - 6}, theme::kMuted);
-            cy += ch + 10.0f;
+            ComPtr<IDWriteTextLayout> layout;
+            float body_h = 92.0f;
+            if (SUCCEEDED(dw_factory_->CreateTextLayout(
+                    bullets.c_str(), static_cast<UINT32>(bullets.size()),
+                    font_small_.ptr, text_w, 800.0f, layout.put())) && layout) {
+                DWRITE_TEXT_METRICS tm{};
+                if (SUCCEEDED(layout->GetMetrics(&tm))) {
+                    body_h = std::max(54.0f, tm.height + 6.0f);
+                }
+            }
+            const float ch = 46.0f + body_h;
+            float cy = sv.top + sec_y - modal_scroll_y_;
+            D2D1_RECT_F cr{box_l, cy, box_r, cy + ch};
+            if (cr.bottom >= sv.top && cr.top <= sv.bottom) {
+                D2D1_COLOR_F acc = (i == 0) ? theme::kGreen : (i == 1 ? theme::kSubtleText : theme::kMuted);
+                fill_rrect(cr, 8.0f, theme::kBg);
+                draw_rrect(cr, 8.0f, i == 0 ? theme::kGreen : theme::kBorder);
+                fill_rrect({cr.left + 1.5f, cr.top + 8, cr.left + 5.0f, cr.bottom - 8}, 2.0f, acc);
+
+                D2D1_RECT_F vp{cr.left + 14, cr.top + 10, cr.left + 76, cr.top + 32};
+                fill_rrect(vp, 5.0f, i == 0 ? theme::kGreenBg : theme::kCard);
+                draw_rrect(vp, 5.0f, acc);
+                draw_text(std::wstring(n.version), font_badge_.ptr, vp, acc);
+
+                float head_x = cr.left + 84;
+                if (i == 0) {
+                    D2D1_RECT_F lp{cr.left + 82, cr.top + 10, cr.left + 140, cr.top + 32};
+                    fill_rrect(lp, 5.0f, theme::kGreenBg);
+                    draw_rrect(lp, 5.0f, theme::kGreen);
+                    draw_text(L"LATEST", font_badge_.ptr, lp, theme::kGreen);
+                    head_x = cr.left + 148;
+                }
+                draw_text(std::wstring(n.headline), font_title_.ptr, {head_x, cr.top + 8, cr.right - 12, cr.top + 34}, theme::kText);
+
+                if (layout) {
+                    brush_->SetColor(theme::kMuted);
+                    rt_->DrawTextLayout({cr.left + 16.0f, cr.top + 38.0f}, layout.ptr, brush_.ptr);
+                } else {
+                    draw_text(bullets, font_small_.ptr, {cr.left + 16, cr.top + 38, cr.right - 14, cr.bottom - 6}, theme::kMuted);
+                }
+            }
+            sec_y += ch + 10.0f;
         }
+
+        modal_max_scroll_ = std::max(0.0f, sec_y + 4.0f - sv_h);
+        if (modal_scroll_y_ > modal_max_scroll_) modal_scroll_y_ = modal_max_scroll_;
+        if (modal_target_scroll_y_ > modal_max_scroll_) modal_target_scroll_y_ = modal_max_scroll_;
+
+        modal_sb_track_top_ = sv.top + 4.0f;
+        modal_sb_track_h_ = std::max(0.0f, sv_h - 8.0f);
+        modal_sb_thumb_h_ = 0.0f;
+        modal_sb_thumb_rc_ = {};
+        if (modal_max_scroll_ > 1.0f && sv_h > 40.0f) {
+            float thumb_h = std::max(30.0f, modal_sb_track_h_ * (sv_h / (sec_y + 4.0f)));
+            float thumb_y = modal_sb_track_top_ + (modal_sb_track_h_ - thumb_h) * (modal_scroll_y_ / modal_max_scroll_);
+            bool sb_hot = modal_sb_dragging_ || (mouse_dip_.x >= sv.right - 16.0f && mouse_dip_.x <= sv.right + 4.0f &&
+                                                 mouse_dip_.y >= modal_sb_track_top_ && mouse_dip_.y <= modal_sb_track_top_ + modal_sb_track_h_);
+            float sb_w = sb_hot ? 6.5f : 4.5f;
+            modal_sb_thumb_h_ = thumb_h;
+            modal_sb_thumb_rc_ = {sv.right - sb_w - 2.0f, thumb_y, sv.right - 2.0f, thumb_y + thumb_h};
+            if (modal_sb_alpha_ > 0.01f) {
+                D2D1_COLOR_F sb_col = sb_hot ? theme::kMuted : theme::kBorderStrong;
+                sb_col.a = modal_sb_alpha_ * (sb_hot ? 0.92f : 0.72f);
+                fill_rrect(modal_sb_thumb_rc_, sb_w * 0.5f, sb_col);
+            }
+        }
+        rt_->PopAxisAlignedClip();
 
         D2D1_RECT_F ok_r{m.right - 116, m.bottom - 42, m.right - 20, m.bottom - 12};
         bool ok_hot = pt_in_rect(mouse_dip_, ok_r);
@@ -390,7 +442,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         auto sys = engine_.system_summary();
         std::wstring about_txt =
             L"Built in native C++20 (Win32 + D3D11 DXGI Flip-Model Direct2D) by leebayouk.\n"
-            L"Zero background residency: 69 optimization modules, 32 one-click repairs, and headless --reapply-drifted recovery.\n\n"
+            L"Zero background residency: 70 optimization modules, 32 one-click repairs, and headless --reapply-drifted recovery.\n\n"
             L"Vanguard & EAC Safe Defaults: Apply Safe Preset protects TPM, Secure Boot, HVCI/VBS, "
             L"vgc/vgk, EventLog, BFE, Defender, Windows Update, and Microsoft Store.\n\n"
             L"Hardware: " + sys.hardware_profile_tag() + L" - " + sys.one_line() + L"\n"

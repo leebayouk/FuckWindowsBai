@@ -54,7 +54,7 @@ bool run_hidden_ps(const std::wstring& cmd) {
         return false;
     }
     UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    WaitForSingleObject(hp.h, 30000);
+    if (WaitForSingleObject(hp.h, 30000) != WAIT_OBJECT_0) return false;
     DWORD code = 1;
     GetExitCodeProcess(hp.h, &code);
     return code == 0;

@@ -36,7 +36,7 @@ bool run_ps_out(const std::wstring& ps_cmd, std::string& stdout_out, DWORD& exit
         stdout_out.append(buf, read);
     }
 
-    WaitForSingleObject(hproc.h, 60000);
+    if (WaitForSingleObject(hproc.h, 60000) != WAIT_OBJECT_0) return false;
     GetExitCodeProcess(hproc.h, &exit_code);
     return true;
 }

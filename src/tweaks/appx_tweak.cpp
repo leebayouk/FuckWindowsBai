@@ -36,7 +36,7 @@ bool run_powershell_capture(const std::wstring& ps_cmd, std::string& stdout_out,
         stdout_out.append(buf, read);
     }
 
-    WaitForSingleObject(hproc.h, 90000);
+    if (WaitForSingleObject(hproc.h, 90000) != WAIT_OBJECT_0) return false;
     GetExitCodeProcess(hproc.h, &exit_code);
     return true;
 }

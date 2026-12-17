@@ -667,9 +667,22 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 9:  return L"Open detailed guide: exact changes, what happens when enabled/disabled, and safety notes.";
         case 10: return L"Checks GitHub Releases for a newer version of FuckWindowsBai (or installs if available).";
         case 11: return L"About FuckWindowsBai, detected hardware summary, and snapshot/log folder paths.";
+        case 12: return L"Close this dialog (Esc).";
+        case 15: return L"Disable this startup app or background service (reversible).";
+        case 16: return L"Re-enable this startup app or background service.";
         case 17: return L"Disables all non-essential startup apps & services while keeping System / AC items intact.";
         case 18: return L"Re-enables all listed startup apps and services.";
+        case 19: return L"Rescan Windows Startup Run keys and background services.";
+        case 22: return L"Filter visible tweaks by status (All, Changed, Default, Reboot, or Optional).";
         case 23: return L"Search across all tweaks in every category (shortcut: Ctrl+F, press Esc to clear).";
+        case 24: return L"Clear the search box and show all tweaks.";
+        case 25: return L"Uninstall this selected Microsoft Store / AppX package.";
+        case 26: return L"Rescan installed Microsoft Store / AppX packages.";
+        case 27: return L"Disable this scheduled task in Windows Task Scheduler.";
+        case 28: return L"Re-enable this scheduled task in Windows Task Scheduler.";
+        case 29: return L"Rescan Windows scheduled tasks for updaters and telemetry.";
+        case 33: return L"Restart your PC now so pending kernel, GPU, MSI, or service tweaks take effect.";
+        case 34: return L"Dismiss the reboot reminder banner (you can reboot manually later).";
         case 35: return L"Open the persistent timestamped session log (%ProgramData%\\FuckWindowsBai\\logs\\session.log).";
         case 36: return L"View the 3 most recent FuckWindowsBai updates and changelog highlights.";
         case 39: // Sub-tabs
@@ -719,7 +732,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 63: return L"Terminate this non-system background process immediately.";
         case 64: return L"Registers a one-shot Windows logon task (30s delay, Highest privileges) that silently re-applies drifted tweaks and exits immediately.";
         case 65: return L"Automatically re-applies any tweaks Windows reset whenever you open FuckWindowsBai.";
-        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 69 modules.";
+        case 66: return L"Simple Mode hides optional/caution tweaks and shows plain impact tags. Switch to Advanced Mode to see all 70 modules.";
         case 67: return L"Balanced Gaming (Safest): Optimizes Windows while keeping Memory Compression, full IDM download speeds, and stock GPU/DX12 defaults.";
         case 68: return L"Jump straight to the 32-Fix Troubleshooter to repair Settings, anti-cheat, audio, network, or video playback.";
         case 69: return L"Jump straight to System Monitor for GPU shader cache cleaning, live ping/jitter tests, and background RAM inspection.";

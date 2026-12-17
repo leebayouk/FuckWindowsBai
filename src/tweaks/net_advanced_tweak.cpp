@@ -17,7 +17,7 @@ bool run_cmd(const std::wstring& cmdline) {
         return false;
     }
     UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    WaitForSingleObject(hp.h, 25000);
+    if (WaitForSingleObject(hp.h, 25000) != WAIT_OBJECT_0) return false;
     DWORD code = 1;
     GetExitCodeProcess(hp.h, &code);
     return code == 0;

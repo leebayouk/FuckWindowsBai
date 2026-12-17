@@ -2,7 +2,7 @@
 
 # FuckWindowsBai
 
-**Native C++20 Windows 10/11 Gaming Optimizer, Debloater & 31-Fix Troubleshooter**
+**Native C++20 Windows 10/11 Gaming Optimizer, Debloater & 32-Fix Troubleshooter**
 
 *One-time run. Zero background residency. Zero Electron overhead. Vanguard & EAC Safe. 100% reversible.*
 
@@ -55,7 +55,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 
 ## Quick Start
 
-1. Download **`FuckWindowsBai-v3.9.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
+1. Download **`FuckWindowsBai-v3.9.1-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
 2. Extract `FuckWindowsBai.exe` to any folder and run it (Administrator elevation is requested automatically).
 3. *(Recommended)* Open **Profiles & Backups (`Ctrl+4`)** and click **Create Restore Point**.
 4. Click **Apply Safe Preset** or tune individual categories under **Performance** and **Debloat**. Click **`?`** on any card for a full 4-section guide (What It Does, When Enabled, When Disabled, Safety & Requirements).

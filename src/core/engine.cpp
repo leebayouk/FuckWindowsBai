@@ -522,6 +522,9 @@ TweakResult OptimizerEngine::apply_balanced_preset(BatchProgressFn on_progress) 
 }
 
 TweakResult OptimizerEngine::apply_safe_game_boost() {
+    if (!backup_created_) {
+        create_snapshot();
+    }
     bool on_bat = false;
     bool low_ram = false;
     bool has_ssd = true;
@@ -563,6 +566,9 @@ TweakResult OptimizerEngine::apply_safe_game_boost() {
 }
 
 TweakResult OptimizerEngine::apply_safe_lag_reduction() {
+    if (!backup_created_) {
+        create_snapshot();
+    }
     size_t ok = 0;
     size_t total = 0;
     bool reboot = false;
@@ -749,15 +755,23 @@ TweakResult OptimizerEngine::revert_category(Category cat) {
     bool reboot = false;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->category() != cat) continue;
+        std::wstring cur_detail;
+        if (tweaks_[i]->inspect(cur_detail) == TweakState::Default) continue;
         auto r = tweaks_[i]->revert(snap_);
-        if (r.ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id()), false); }
+        if (r.ok) {
+            ++ok;
+            std::lock_guard lock(mtx_);
+            record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id()), false);
+        }
         if (r.reboot_needed) reboot = true;
     }
     { std::lock_guard lock(mtx_); save_baseline_ids(); }
     inspect_all();
-    std::wstring msg = std::wstring(category_label(cat)) + L": reverted " + std::to_wstring(ok) + L" tweak(s)";
+    std::wstring msg = (ok == 0)
+        ? (std::wstring(category_label(cat)) + L": all tweaks already at stock defaults")
+        : (std::wstring(category_label(cat)) + L": reverted " + std::to_wstring(ok) + L" active tweak(s)");
     set_log(msg);
-    return {ok > 0, reboot, msg};
+    return {true, reboot, msg};
 }
 
 void OptimizerEngine::scan_startup() {

@@ -169,6 +169,22 @@ bool MainWindow::init_d2d() {
     font_badge_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_section_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     font_group_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+
+    auto apply_single_line_trim = [&](IDWriteTextFormat* fmt) {
+        if (!fmt) return;
+        fmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        ComPtr<IDWriteInlineObject> ellipsis;
+        if (SUCCEEDED(dw_factory_->CreateEllipsisTrimmingSign(fmt, ellipsis.put())) && ellipsis) {
+            DWRITE_TRIMMING trim{};
+            trim.granularity = DWRITE_TRIMMING_GRANULARITY_CHARACTER;
+            fmt->SetTrimming(&trim, ellipsis.ptr);
+        }
+    };
+    apply_single_line_trim(font_title_.ptr);
+    apply_single_line_trim(font_badge_.ptr);
+    apply_single_line_trim(font_brand_left_.ptr);
+    apply_single_line_trim(font_section_.ptr);
+    apply_single_line_trim(font_group_.ptr);
     return true;
 }
 
@@ -512,7 +528,7 @@ void MainWindow::rebuild_palette_results() {
     push_if(0, 5, L"Open Per-Game Optimizer", L"Scan Steam, Epic & Riot games for GPU/CPU priority", L"Action");
     push_if(0, 6, L"Open Restore & Selective Undo", L"Undo individual tweaks or restore stock Windows", L"Action");
     push_if(0, 7, L"Open Settings", L"Interface mode, Mica backdrop, Reduced Motion, Accent colors", L"Action");
-    push_if(0, 8, advanced_mode_ ? L"Switch to Simple Mode" : L"Switch to Advanced Mode", L"Toggle clean 4-tab view vs all 69 modules", L"Action");
+    push_if(0, 8, advanced_mode_ ? L"Switch to Simple Mode" : L"Switch to Advanced Mode", L"Toggle clean 4-tab view vs all 70 modules", L"Action");
     push_if(0, 9, L"Export Tweak Profile (.json)", L"Save your active tweaks to a portable JSON preset file", L"Action");
     push_if(0, 10, L"Import Tweak Profile (.json)", L"Load and apply tweaks from a saved JSON profile", L"Action");
     push_if(0, 11, L"Edit Custom AV List (custom_av_names.txt)", L"Open custom_av_names.txt in Notepad to add custom bloatware AV names", L"Action");
@@ -666,7 +682,7 @@ void MainWindow::check_first_run_whats_new() {
     constexpr wchar_t kPrefVal[] = L"LastSeenWhatsNewVersion";
     auto seen = reg::read_string(HKEY_CURRENT_USER, kPrefKey, kPrefVal);
     if (!seen.has_value() || *seen != kAppVersion) {
-        whats_new_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame();
+        whats_new_modal_open_ = true; modal_anim_ = 0.0f; modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; request_anim_frame();
         reg::write_string(HKEY_CURRENT_USER, kPrefKey, kPrefVal, kAppVersion);
     }
 }
@@ -1444,7 +1460,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN: {
             if (update_progress_.load() >= 0.0f) return 0;
             D2D1_POINT_2F p{to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
-            if (info_modal_idx_ >= 0 && modal_max_scroll_ > 1.0f && modal_sb_track_h_ > 0.0f) {
+            if ((info_modal_idx_ >= 0 || whats_new_modal_open_) && modal_max_scroll_ > 1.0f && modal_sb_track_h_ > 0.0f) {
                 D2D1_RECT_F grab{modal_sb_thumb_rc_.left - 8.0f, modal_sb_track_top_, modal_sb_thumb_rc_.right + 6.0f, modal_sb_track_top_ + modal_sb_track_h_};
                 if (pt_in_rect(p, grab)) {
                     modal_sb_dragging_ = true;
@@ -1537,7 +1553,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEWHEEL: {
             if (update_progress_.load() >= 0.0f) return 0;
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
-            if (info_modal_idx_ >= 0) {
+            if (info_modal_idx_ >= 0 || whats_new_modal_open_) {
                 modal_target_scroll_y_ = logic::clamp_modal_scroll(modal_target_scroll_y_, static_cast<float>(delta) / 120.0f, 58.0f, modal_max_scroll_, 0.0f);
                 modal_sb_active_ms_ = qpc_now_ms();
                 request_anim_frame();
@@ -1551,7 +1567,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
-            if (confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) return 0;
+            if (confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_) return 0;
             target_scroll_y_ = logic::clamp_scroll(target_scroll_y_, static_cast<float>(delta) / 120.0f, 80.0f, max_scroll_);
             main_sb_active_ms_ = qpc_now_ms();
             request_anim_frame();
@@ -1670,7 +1686,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 8)  { DestroyWindow(hwnd_); return 0; }
                 if (h.kind == 11) { about_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 35) { log_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 36) { whats_new_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 36) { whats_new_modal_open_ = true; modal_anim_ = 0.0f; modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 92) { open_custom_av_list_in_notepad(); show_toast(L"Opened custom_av_names.txt in Notepad", 1); return 0; }
                 if (h.kind == 9)  { info_modal_idx_ = h.param; modal_anim_ = 0.0f; request_anim_frame(); modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 34) { reboot_banner_visible_.store(false); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
@@ -1752,7 +1768,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     save_ui_settings();
                     spawn_click_pulse(h.rect, advanced_mode_ ? theme::kAmber : theme::kGreen);
                     show_toast(advanced_mode_
-                                   ? L"Advanced Mode: full sidebar & all 69 modules unlocked"
+                                   ? L"Advanced Mode: full sidebar & all 70 modules unlocked"
                                    : L"Simple Mode: clean 1-click dashboard active",
                                advanced_mode_ ? 2 : 1);
                     request_anim_frame();
