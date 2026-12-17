@@ -216,8 +216,11 @@ inline bool is_protected_service_name(std::wstring_view svc) {
         L"vgc", L"vgk", L"EventLog", L"BFE", L"mpssvc", L"CryptSvc",
         L"Dhcp", L"Dnscache", L"NlaSvc", L"WinDefend", L"SecurityHealthService",
         L"AppXSvc", L"InstallService", L"GamingServices", L"GamingServicesNet",
-        L"TrustedInstaller", L"RpcSs", L"DcomLaunch", L"PlugPlay", L"AudioSrv",
-        L"W32Time", L"Winmgmt", L"CDPSvc", L"DeviceAssociationService", L"DsmSvc"
+        L"TrustedInstaller", L"RpcSs", L"RpcEptMapper", L"DcomLaunch", L"PlugPlay",
+        L"AudioSrv", L"W32Time", L"Winmgmt", L"CDPSvc", L"DeviceAssociationService",
+        L"DsmSvc", L"LSM", L"SamSs", L"ProfSvc", L"UserManager", L"Power",
+        L"BrokerInfrastructure", L"SystemEventsBroker", L"StateRepository",
+        L"CoreMessagingRegistrar", L"Schedule", L"gpsvc", L"nsi", L"Netman", L"Appinfo"
     };
     for (auto p : kProtected) {
         if (iequals_wide(svc, p)) return true;
@@ -926,7 +929,7 @@ inline float compute_scroll_from_thumb_y(float pointer_y, float drag_offset_y, f
 inline bool should_skip_tweak_for_hardware(std::wstring_view tweak_id, bool on_battery, bool low_ram, bool has_ssd = true) {
     if (on_battery) {
         if (iequals_wide(tweak_id, L"power_plan") || iequals_wide(tweak_id, L"cpu_deep_idle") ||
-            iequals_wide(tweak_id, L"cpu_power_deep")) {
+            iequals_wide(tweak_id, L"cpu_power_deep") || iequals_wide(tweak_id, L"bcd_dynamic_tick")) {
             return true;
         }
     }
@@ -1214,7 +1217,8 @@ inline bool should_skip_tweak_for_balanced_preset(std::wstring_view tweak_id) {
     static constexpr std::wstring_view kCompetitiveOnly[] = {
         L"nic_latency", L"net_rsc_lso", L"net_rss_multicore", L"net_ndu_afd_udp",
         L"mem_compression_off", L"mem_compression", L"kernel_io",
-        L"amd_gpu", L"amd_driver_latency", L"gpu_latency", L"bcd_dynamic_tick",
+        L"amd_gpu", L"amd_driver_latency", L"nvidia_gpu_tune", L"nvidia_driver_latency",
+        L"gpu_latency", L"bcd_dynamic_tick", L"msi_mode",
         L"custom_os_proc_strip", L"svchost_split", L"svc_wsearch", L"irq_cpu_affinity"
     };
     for (auto id : kCompetitiveOnly) {
@@ -1766,6 +1770,24 @@ inline std::wstring build_appcompat_fso_value(std::wstring_view existing, bool d
         out += t;
     }
     return out;
+}
+
+// 38. Boot-safe PCIe MSI filter (blocks legacy USB EHCI/OHCI/UHCI & Microsoft Basic Display)
+inline bool is_safe_msi_pci_device(std::wstring_view device_desc, std::wstring_view service_name) {
+    static constexpr std::wstring_view kUnsafeServices[] = {
+        L"usbehci", L"usbohci", L"usbuhci", L"BasicDisplay", L"VgaSave"
+    };
+    for (auto s : kUnsafeServices) {
+        if (iequals_wide(service_name, s)) return false;
+    }
+    static constexpr std::wstring_view kUnsafeTokens[] = {
+        L"EHCI", L"OHCI", L"UHCI", L"Enhanced Host Controller",
+        L"OpenHCD", L"Universal Host Controller", L"Microsoft Basic Display"
+    };
+    for (auto tok : kUnsafeTokens) {
+        if (contains_ci_wide(device_desc, tok)) return false;
+    }
+    return true;
 }
 
 } // namespace maxopt::logic

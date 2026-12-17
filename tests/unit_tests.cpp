@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.8.5");
-    CHECK(notes[2].version == L"v3.8.3");
+    CHECK(notes[0].version == L"v3.8.6");
+    CHECK(notes[2].version == L"v3.8.4");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -677,8 +677,24 @@ int main() {
         CHECK(is_newer_version(L"3.8.4", L"v3.8.5"));
     }
 
+    // v3.8.6: Boot-loop & Windows logo freeze prevention guards
+    CHECK(should_skip_tweak_for_balanced_preset(L"msi_mode"));
+    CHECK(should_skip_tweak_for_balanced_preset(L"nvidia_gpu_tune"));
+    CHECK(should_skip_tweak_for_balanced_preset(L"nvidia_driver_latency"));
+    CHECK(should_skip_tweak_for_hardware(L"bcd_dynamic_tick", true, false, true));
+    CHECK(!is_safe_msi_pci_device(L"Standard Enhanced PCI to USB Host Controller", L"usbehci"));
+    CHECK(!is_safe_msi_pci_device(L"Standard OpenHCD USB Host Controller", L"usbohci"));
+    CHECK(!is_safe_msi_pci_device(L"Microsoft Basic Display Adapter", L"BasicDisplay"));
+    CHECK(is_safe_msi_pci_device(L"USB xHCI Compliant Host Controller", L"USBXHCI"));
+    CHECK(is_safe_msi_pci_device(L"Radeon RX 580 Series", L"amdkmdag"));
+    CHECK(is_protected_service_name(L"LSM"));
+    CHECK(is_protected_service_name(L"ProfSvc"));
+    CHECK(is_protected_service_name(L"Power"));
+    CHECK(is_protected_service_name(L"StateRepository"));
+    CHECK(is_newer_version(L"3.8.5", L"v3.8.6"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 394 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 408 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

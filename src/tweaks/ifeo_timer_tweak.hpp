@@ -11,13 +11,13 @@ public:
         return L"Sets GlobalTimerResolutionRequests=1 so Windows 11 respects 0.5ms/1ms game timers, and disables timer coalescing delays.";
     }
     std::wstring what_it_does() const override {
-        return L"Writes GlobalTimerResolutionRequests=1 and SerializeTimerExpiration=0 under HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel, plus CoalescingTimerInterval=0 under Power. Fixes Windows 11 22H2+ timer resolution clamping without touching bcdedit integrity flags.";
+        return L"Writes GlobalTimerResolutionRequests=1 under HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel, plus CoalescingTimerInterval=0 under Power. Fixes Windows 11 22H2+ timer resolution clamping without touching bcdedit integrity flags.";
     }
     std::wstring on_enable_info() const override {
         return L"Takes effect after reboot. Forces Windows 11 22H2+ to honor 0.5 ms / 1 ms high-precision timer requests system-wide instead of clamping background or borderless windows back to 15.6 ms, and turns off timer coalescing delays. Improves frame pacing and mouse/audio timing consistency.";
     }
     std::wstring on_disable_info() const override {
-        return L"Removes or restores GlobalTimerResolutionRequests, SerializeTimerExpiration, and CoalescingTimerInterval from your snapshot. Reboot to return to default Windows timer coalescing.";
+        return L"Removes or restores GlobalTimerResolutionRequests and CoalescingTimerInterval (and cleans any legacy SerializeTimerExpiration) from your snapshot. Reboot to return to default Windows timer coalescing.";
     }
     std::wstring safety_note() const override {
         return L"100% Vanguard-Safe. Pure Windows kernel timer policy (never touches bcdedit hypervisor/testsigning/integrity flags). Reboot required; fully reversible.";

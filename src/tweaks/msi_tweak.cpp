@@ -1,4 +1,5 @@
 #include "tweaks/msi_tweak.hpp"
+#include "core/pure_logic.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
 
@@ -12,7 +13,18 @@ constexpr GUID kClassDisplay = {0x4d36e968, 0xe325, 0x11ce, {0xbf, 0xc1, 0x08, 0
 constexpr GUID kClassNet     = {0x4d36e972, 0xe325, 0x11ce, {0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18}};
 constexpr GUID kClassUsb     = {0x36fc9e60, 0xc465, 0x11cf, {0x80, 0x56, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
 
-std::vector<std::wstring> enumerate_pci_msi_keys() {
+std::wstring read_msi_dev_prop(HDEVINFO info, SP_DEVINFO_DATA* data, DWORD prop) {
+    DWORD needed = 0;
+    SetupDiGetDeviceRegistryPropertyW(info, data, prop, nullptr, nullptr, 0, &needed);
+    if (needed == 0) return {};
+    std::vector<BYTE> buf(needed);
+    if (!SetupDiGetDeviceRegistryPropertyW(info, data, prop, nullptr, buf.data(), needed, nullptr)) return {};
+    std::wstring out(reinterpret_cast<const wchar_t*>(buf.data()), needed / sizeof(wchar_t));
+    while (!out.empty() && out.back() == L'\0') out.pop_back();
+    return out;
+}
+
+std::vector<std::wstring> enumerate_pci_msi_keys(bool safe_only = true) {
     std::vector<std::wstring> keys;
     const GUID classes[] = {kClassDisplay, kClassNet, kClassUsb};
 
@@ -23,6 +35,12 @@ std::vector<std::wstring> enumerate_pci_msi_keys() {
         SP_DEVINFO_DATA data{};
         data.cbSize = sizeof(data);
         for (DWORD idx = 0; SetupDiEnumDeviceInfo(dev_info.h, idx, &data); ++idx) {
+            if (safe_only) {
+                std::wstring desc = read_msi_dev_prop(dev_info.h, &data, SPDRP_DEVICEDESC);
+                std::wstring svc  = read_msi_dev_prop(dev_info.h, &data, SPDRP_SERVICE);
+                if (!logic::is_safe_msi_pci_device(desc, svc)) continue;
+            }
+
             wchar_t instance_id[512]{};
             if (!SetupDiGetDeviceInstanceIdW(dev_info.h, &data, instance_id, 512, nullptr)) continue;
 
@@ -81,7 +99,7 @@ TweakResult MsiInterruptTweak::apply(SnapshotManager& snap) {
 }
 
 TweakResult MsiInterruptTweak::revert(SnapshotManager& snap) {
-    auto keys = enumerate_pci_msi_keys();
+    auto keys = enumerate_pci_msi_keys(false);
     size_t restored = 0;
     for (const auto& k : keys) {
         auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, k.c_str(), L"MSISupported");

@@ -13,7 +13,6 @@ struct TimerRule {
 
 const TimerRule kTimerRules[] = {
     {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", L"GlobalTimerResolutionRequests", 1},
-    {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", L"SerializeTimerExpiration", 0},
     {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", L"CoalescingTimerInterval", 0}
 };
 
@@ -52,7 +51,7 @@ TweakResult TimerLatencyTweak::apply(SnapshotManager& snap) {
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, r.subkey, r.value);
         if (reg::write_dword(HKEY_LOCAL_MACHINE, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
     }
-    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/3 kernel timer resolution tweaks (reboot required)"};
+    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/2 kernel timer resolution tweaks (reboot required)"};
 }
 
 TweakResult TimerLatencyTweak::revert(SnapshotManager& snap) {
@@ -60,6 +59,13 @@ TweakResult TimerLatencyTweak::revert(SnapshotManager& snap) {
         auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, r.subkey, r.value);
         if (rec && rec->existed) reg::write_dword(HKEY_LOCAL_MACHINE, r.subkey, r.value, rec->dword_val);
         else reg::delete_value(HKEY_LOCAL_MACHINE, r.subkey, r.value);
+    }
+    // Clean up legacy SerializeTimerExpiration if set by an older build
+    constexpr wchar_t kKernelKey[] = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel";
+    if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, kKernelKey, L"SerializeTimerExpiration"); rec && rec->existed) {
+        reg::write_dword(HKEY_LOCAL_MACHINE, kKernelKey, L"SerializeTimerExpiration", rec->dword_val);
+    } else {
+        reg::delete_value(HKEY_LOCAL_MACHINE, kKernelKey, L"SerializeTimerExpiration");
     }
     return {true, true, L"Reverted kernel timer resolution settings"};
 }

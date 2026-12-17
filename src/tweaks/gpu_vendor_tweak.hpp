@@ -62,15 +62,15 @@ public:
 class NvidiaDeepDriverTweak : public ITweak {
 public:
     std::wstring id() const override { return L"nvidia_deep_reg"; }
-    std::wstring name() const override { return L"NVIDIA Deep Driver Latency (Preemption, HDCP & Async P-States Off)"; }
+    std::wstring name() const override { return L"NVIDIA Deep Driver Latency (HDCP & Async P-States Off, WDDM-Safe)"; }
     std::wstring description() const override {
-        return L"Disables kernel GPU scheduler preemption, HDCP handshake overhead, Tiled Display, and Async P-States, and enables Aggressive VBlank. Skipped by Apply All.";
+        return L"Disables HDCP handshake overhead, Tiled Display, and Async P-States (preserves WDDM EnablePreemption to prevent boot black screens), and enables Aggressive VBlank. Skipped by Apply All.";
     }
     std::wstring what_it_does() const override {
-        return L"Sets GraphicsDrivers\\Scheduler\\EnablePreemption=0 and writes RMHdcpKeyglobZero=1, EnableTiledDisplay=0, DisableAsyncPStates=1, and RmEnableAggressiveVblank=1 on the active NVIDIA display adapter.";
+        return L"Writes RMHdcpKeyglobZero=1, EnableTiledDisplay=0, DisableAsyncPStates=1, and RmEnableAggressiveVblank=1 on the active NVIDIA display adapter.";
     }
     std::wstring on_enable_info() const override {
-        return L"Takes effect after reboot (Optional/Advanced). Disables kernel GPU scheduler preemption, HDCP display handshake overhead, Tiled Display, and Async P-States while enabling Aggressive VBlank. Note: turning off HDCP can block DRM-protected 4K Netflix or Blu-ray playback on some monitors.";
+        return L"Takes effect after reboot (Optional/Advanced). Disables HDCP display handshake overhead, Tiled Display, and Async P-States while enabling Aggressive VBlank. Note: turning off HDCP can block DRM-protected 4K Netflix or Blu-ray playback on some monitors.";
     }
     std::wstring on_disable_info() const override {
         return L"Deletes or restores EnablePreemption, RMHdcpKeyglobZero (re-enables HDCP), EnableTiledDisplay, DisableAsyncPStates, and RmEnableAggressiveVblank. Reboot to restore DRM/HDCP playback and stock scheduling.";

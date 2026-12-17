@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.8.6",
+            L"Boot-Loop & Windows Logo Freeze Prevention Audit",
+            {
+                L"Filtered PCIe MSI Mode to skip legacy USB EHCI/OHCI/UHCI controllers and Microsoft Basic Display adapters, and excluded msi_mode, nvidia_gpu_tune, and nvidia_driver_latency from 1-Click Balanced Optimization.",
+                L"Removed undocumented SerializeTimerExpiration=0 from TimerLatencyTweak and global WDDM EnablePreemption=0 from NvidiaDeepDriverTweak to eliminate boot-logo hangs and post-boot black screens (revert still cleans legacy keys).",
+                L"Skipped bcd_dynamic_tick on battery laptops and hardened is_protected_service_name() with 15 additional boot-critical Windows services (LSM, SamSs, ProfSvc, Power, BrokerInfrastructure, StateRepository, etc.)."
+            }
+        },
+        {
             L"v3.8.5",
             L"REG_BINARY Snapshots, Custom Profiles, Expanded Per-Game Optimizer & CLI Recovery",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Updated FuckWindowsBai Power Plan to keep AC minimum processor state at 5% (with core parking still off) for better single-core boost headroom, and removed NICs from Interrupt Affinity pinning so Multi-Core RSS stays intact (excluded irq_cpu_affinity from Balanced Preset).",
                 L"Stopped InputLatencyTweak from shrinking mouse/keyboard HID ring buffers to 20 (preventing dropped packets on 1000Hz+ mice) and raised WinResponsivenessTweak timeouts safely (removed AutoEndTasks=1, HungAppTimeout=2500, WaitToKill=5000).",
                 L"Removed duplicate DisableAIDataAnalysis ownership from ShellDebloatTweak and added dota2.exe to the default GamePriorityIfeoTweak preset."
-            }
-        },
-        {
-            L"v3.8.3",
-            L"Services, Memory & Network Safety Fixes for Balanced & Daily Use",
-            {
-                L"Excluded Custom-OS Process Strip, Svchost Consolidation, and Windows Search from 1-Click Balanced Optimization, and added hardware HDD detection to auto-skip SysMain and Storage I/O on mechanical drives.",
-                L"Raised the Memory Compression safety threshold to 24 GB+ (32 GB-class rigs), skipped Kernel I/O on low-RAM systems, and removed the duplicate HiberbootEnabled key from Kernel I/O.",
-                L"Defaulted TCP Congestion Control to stable CUBIC instead of BBR2 for VPN and download consistency, and preserved NIC Interrupt Moderation and Flow Control in Active NIC Tuning."
             }
         }
     }};

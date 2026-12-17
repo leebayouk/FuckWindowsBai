@@ -305,13 +305,12 @@ TweakState NvidiaDeepDriverTweak::inspect(std::wstring& detail_out) {
     }
 
     size_t hits = 0;
-    if (auto v = reg::read_dword(HKEY_LOCAL_MACHINE, kGfxSchedKey, L"EnablePreemption"); v && *v == 0) ++hits;
     if (auto v = reg::read_dword(HKEY_LOCAL_MACHINE, gpus[0].class_key.c_str(), L"RMHdcpKeyglobZero"); v && *v == 1) ++hits;
     if (auto v = reg::read_dword(HKEY_LOCAL_MACHINE, gpus[0].class_key.c_str(), L"DisableAsyncPStates"); v && *v == 1) ++hits;
     if (auto v = reg::read_dword(HKEY_LOCAL_MACHINE, gpus[0].class_key.c_str(), L"RmEnableAggressiveVblank"); v && *v == 1) ++hits;
 
-    detail_out = std::to_wstring(hits) + L"/4 NVIDIA deep latency flags set";
-    if (hits == 4) return TweakState::Applied;
+    detail_out = std::to_wstring(hits) + L"/3 NVIDIA deep latency flags set (WDDM preemption preserved)";
+    if (hits == 3) return TweakState::Applied;
     if (hits > 0) return TweakState::Partial;
     return TweakState::Default;
 }
@@ -320,10 +319,7 @@ TweakResult NvidiaDeepDriverTweak::apply(SnapshotManager& snap) {
     auto gpus = find_vendor_adapters(true);
     if (gpus.empty()) return {true, false, L"No NVIDIA GPU detected; skipped"};
 
-    snap.record_reg_dword(HKEY_LOCAL_MACHINE, kGfxSchedKey, L"EnablePreemption");
-    reg::write_dword(HKEY_LOCAL_MACHINE, kGfxSchedKey, L"EnablePreemption", 0);
-
-    size_t changed = 1;
+    size_t changed = 0;
     for (const auto& g : gpus) {
         struct Kv { const wchar_t* k; DWORD v; };
         const Kv kvs[] = {
