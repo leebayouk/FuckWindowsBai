@@ -93,7 +93,7 @@ public:
         return L"Stops Microsoft Store/UWP apps from waking up in the background and causing frame-time hitches while gaming.";
     }
     std::wstring what_it_does() const override {
-        return L"Sets GlobalUserDisabled=1, BackgroundAppGlobalToggle=0, and AppPrivacy policy LetAppsRunInBackground=2 (Force Deny) so UWP apps only run while open.";
+        return L"Sets per-user GlobalUserDisabled=1 and BackgroundAppGlobalToggle=0 (without forcing machine-wide LetAppsRunInBackground=2 policy) so UWP apps do not idle in background while Snip & Sketch and Security notifications keep working.";
     }
     std::wstring on_enable_info() const override {
         return L"Frees background RAM and stops Store/UWP apps from waking up mid-match. Win32 desktop apps like Discord, Steam, IDM, and games are unaffected.";

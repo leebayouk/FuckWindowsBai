@@ -183,7 +183,8 @@ ServiceOpResult set_service_start_type(const wchar_t* service_name, DWORD target
         return {true, false, true, false, ERROR_SUCCESS, L"Updated via service registry (reboot applies cleanly)"};
     }
 
-    if (logic::is_access_denied_code(static_cast<unsigned long>(reg_rc))) {
+    if (logic::is_access_denied_code(static_cast<unsigned long>(reg_rc)) &&
+        !logic::is_protected_service_name(service_name)) {
         LONG acl_rc = grant_admins_registry_key_access(HKEY_LOCAL_MACHINE, reg_key.c_str());
         if (acl_rc == ERROR_SUCCESS) {
             reg_rc = reg::write_dword(HKEY_LOCAL_MACHINE, reg_key.c_str(), L"Start", target_start);

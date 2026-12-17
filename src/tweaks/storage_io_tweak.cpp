@@ -20,7 +20,6 @@ struct IoRegRule {
 };
 
 const IoRegRule kIoRules[] = {
-    {L"SYSTEM\\CurrentControlSet\\Control\\FileSystem", L"NtfsMemoryUsage", 2, 1},
     {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management", L"ClearPageFileAtShutdown", 0, 0},
     {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters", L"EnablePrefetcher", 0, 3},
     {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters", L"EnableSuperfetch", 0, 3}
@@ -70,6 +69,13 @@ TweakResult StorageIoLatencyTweak::revert(SnapshotManager& snap) {
     for (const auto& r : kIoRules) {
         auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, r.subkey, r.value);
         reg::write_dword(HKEY_LOCAL_MACHINE, r.subkey, r.value, (rec && rec->existed) ? rec->dword_val : r.fallback);
+    }
+    // Restore legacy NtfsMemoryUsage if set by an older build
+    constexpr wchar_t kFsKey[] = L"SYSTEM\\CurrentControlSet\\Control\\FileSystem";
+    if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, kFsKey, L"NtfsMemoryUsage"); rec && rec->existed) {
+        reg::write_dword(HKEY_LOCAL_MACHINE, kFsKey, L"NtfsMemoryUsage", rec->dword_val);
+    } else if (auto cur = reg::read_dword(HKEY_LOCAL_MACHINE, kFsKey, L"NtfsMemoryUsage"); cur && *cur == 2) {
+        reg::write_dword(HKEY_LOCAL_MACHINE, kFsKey, L"NtfsMemoryUsage", 1);
     }
     return {true, true, L"Restored NVMe/SATA power defaults and NTFS/Prefetch settings (reboot required)"};
 }

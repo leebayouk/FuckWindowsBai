@@ -52,10 +52,13 @@ SafeAppxDebloatTweak::SafeAppxDebloatTweak(
 
 std::wstring SafeAppxDebloatTweak::build_array_literal() const {
     std::wstring arr = L"@(";
-    for (size_t i = 0; i < packages_.size(); ++i) {
-        if (i > 0) arr += L",";
+    bool first = true;
+    for (const auto& pkg : packages_) {
+        if (logic::is_protected_appx_package(pkg)) continue;
+        if (!first) arr += L",";
+        first = false;
         arr += L"'";
-        arr += packages_[i];
+        arr += pkg;
         arr += L"'";
     }
     arr += L")";

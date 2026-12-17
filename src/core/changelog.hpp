@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.8.7",
+            L"OS-Corruption Hardening Audit & Anti-Lag Desktop Optimizations",
+            {
+                L"Blocked TrustedInstaller ACL takeover on protected services, removed WinRT ActivatableClassId tampering from Process Strip, stopped StoreGamingRemoveTweak from deprovisioning Store from the OS image, and removed NtfsMemoryUsage=2 paged-pool risk.",
+                L"Protected active installers/Windows Updates by skipping Temp files modified within the last 60 minutes, enforced runtime is_protected_appx_package() filtering, and removed LetAppsRunInBackground=2 force-deny so Snip & Sketch notifications never break.",
+                L"Added anti-lag desktop optimizations: disables slow File Explorer Folder Type Auto-Discovery (FolderType=NotSpecified), sets MouseHoverTime=10ms & ExtendedUIHoverTime=100ms, disables BingSearchEnabled/CortanaConsent Start Menu lag, and turns off client-area UI animations."
+            }
+        },
+        {
             L"v3.8.6",
             L"Boot-Loop & Windows Logo Freeze Prevention Audit",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Added REG_BINARY backup and restore to SnapshotManager (wired into AMD ShaderCache, Audio idle power, and IRQ affinity masks), single-instance window focus on duplicate launch, and the --revert-all CLI recovery flag.",
                 L"Expanded Per-Game Optimizer with Source 2 (game\\bin\\win64) and bin\\x64 scanning, GOG & Xbox library support, persistent Custom .exe picker, and per-game Disable Fullscreen Optimizations toggles.",
                 L"Added portable JSON tweak profile Export/Import, pre-clean GPU shader cache size previews in Monitor, and aligned the header RAM tier badge (8 GB / 16 GB / 32 GB+)."
-            }
-        },
-        {
-            L"v3.8.4",
-            L"CPU Boost Headroom, RSS-Safe IRQ Affinity, Safe HID Queues & Timeouts",
-            {
-                L"Updated FuckWindowsBai Power Plan to keep AC minimum processor state at 5% (with core parking still off) for better single-core boost headroom, and removed NICs from Interrupt Affinity pinning so Multi-Core RSS stays intact (excluded irq_cpu_affinity from Balanced Preset).",
-                L"Stopped InputLatencyTweak from shrinking mouse/keyboard HID ring buffers to 20 (preventing dropped packets on 1000Hz+ mice) and raised WinResponsivenessTweak timeouts safely (removed AutoEndTasks=1, HungAppTimeout=2500, WaitToKill=5000).",
-                L"Removed duplicate DisableAIDataAnalysis ownership from ShellDebloatTweak and added dota2.exe to the default GamePriorityIfeoTweak preset."
             }
         }
     }};

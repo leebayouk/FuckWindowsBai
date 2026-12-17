@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <shlobj.h>
+#include <chrono>
 #include <filesystem>
 #include <vector>
 
@@ -66,7 +67,10 @@ TweakResult TempCacheCleanupTweak::apply(SnapshotManager&) {
     for (const auto& d : targets) before += measure_dir_bytes(d);
 
     size_t deleted = 0;
-    for (const auto& dir : targets) {
+    const auto now_ft = std::filesystem::file_time_type::clock::now();
+    for (size_t di = 0; di < targets.size(); ++di) {
+        const auto& dir = targets[di];
+        const bool is_temp_dir = (di < 2); // User %TEMP% and Windows\Temp
         std::error_code ec;
         if (!std::filesystem::exists(dir, ec)) continue;
         for (auto it = std::filesystem::directory_iterator(
@@ -75,6 +79,11 @@ TweakResult TempCacheCleanupTweak::apply(SnapshotManager&) {
             if (ec) { ec.clear(); continue; }
             std::error_code sym_ec;
             if (it->is_symlink(sym_ec)) continue;
+            if (is_temp_dir) {
+                std::error_code tm_ec;
+                auto lwt = it->last_write_time(tm_ec);
+                if (!tm_ec && (now_ft - lwt) < std::chrono::minutes(60)) continue;
+            }
             std::error_code rm_ec;
             auto count = std::filesystem::remove_all(it->path(), rm_ec);
             if (count > 0 && count != static_cast<std::uintmax_t>(-1)) {

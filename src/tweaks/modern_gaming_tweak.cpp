@@ -163,10 +163,9 @@ TweakState BackgroundAppsDisableTweak::inspect(std::wstring& detail_out) {
     int hits = 0;
     if (auto v = reg::read_dword(HKEY_CURRENT_USER,  kBgUserKey,   L"GlobalUserDisabled");        v && *v == 1) ++hits;
     if (auto v = reg::read_dword(HKEY_CURRENT_USER,  kBgSearchKey, L"BackgroundAppGlobalToggle"); v && *v == 0) ++hits;
-    if (auto v = reg::read_dword(HKEY_LOCAL_MACHINE, kBgPolKey,    L"LetAppsRunInBackground");    v && *v == 2) ++hits;
 
-    detail_out = std::to_wstring(hits) + L"/3 UWP background app blocks active";
-    if (hits == 3) return TweakState::Applied;
+    detail_out = std::to_wstring(hits) + L"/2 UWP background app toggles active (Snip & Sketch safe)";
+    if (hits == 2) return TweakState::Applied;
     if (hits > 0) return TweakState::Partial;
     return TweakState::Default;
 }
@@ -174,14 +173,12 @@ TweakState BackgroundAppsDisableTweak::inspect(std::wstring& detail_out) {
 TweakResult BackgroundAppsDisableTweak::apply(SnapshotManager& snap) {
     snap.record_reg_dword(HKEY_CURRENT_USER,  kBgUserKey,   L"GlobalUserDisabled");
     snap.record_reg_dword(HKEY_CURRENT_USER,  kBgSearchKey, L"BackgroundAppGlobalToggle");
-    snap.record_reg_dword(HKEY_LOCAL_MACHINE, kBgPolKey,    L"LetAppsRunInBackground");
 
     int ok = 0;
     if (reg::write_dword(HKEY_CURRENT_USER,  kBgUserKey,   L"GlobalUserDisabled",        1) == ERROR_SUCCESS) ++ok;
     if (reg::write_dword(HKEY_CURRENT_USER,  kBgSearchKey, L"BackgroundAppGlobalToggle", 0) == ERROR_SUCCESS) ++ok;
-    if (reg::write_dword(HKEY_LOCAL_MACHINE, kBgPolKey,    L"LetAppsRunInBackground",    2) == ERROR_SUCCESS) ++ok;
 
-    return {ok > 0, false, L"Disabled UWP/Store background apps globally (" + std::to_wstring(ok) + L"/3 keys set)"};
+    return {ok > 0, false, L"Disabled UWP/Store background wakeups (" + std::to_wstring(ok) + L"/2 user toggles; Snip & Sketch safe)"};
 }
 
 TweakResult BackgroundAppsDisableTweak::revert(SnapshotManager& snap) {

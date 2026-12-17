@@ -31,7 +31,6 @@ struct PrelaunchRule {
 };
 
 const PrelaunchRule kPrelaunchRules[] = {
-    {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\WindowsRuntime\\ActivatableClassId\\Windows.Gaming.GameBar.PresenceServer.Internal.PresenceWriter", L"ActivationType", 0},
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\MicrosoftEdge\\Main", L"AllowPrelaunch", 0},
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\MicrosoftEdge\\TabPreloader", L"AllowTabPreloading", 0},
     {HKEY_CURRENT_USER,  L"Software\\Microsoft\\TabletTip\\1.7", L"EnableDesktopModeAutoInvoke", 0}

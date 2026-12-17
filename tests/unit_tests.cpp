@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.8.6");
-    CHECK(notes[2].version == L"v3.8.4");
+    CHECK(notes[0].version == L"v3.8.7");
+    CHECK(notes[2].version == L"v3.8.5");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -693,8 +693,15 @@ int main() {
     CHECK(is_protected_service_name(L"StateRepository"));
     CHECK(is_newer_version(L"3.8.5", L"v3.8.6"));
 
+    // v3.8.7: OS-corruption protection checks & version bump
+    CHECK(is_protected_service_name(L"TrustedInstaller"));
+    CHECK(is_protected_service_name(L"InstallService"));
+    CHECK(is_protected_appx_package(L"Microsoft.WindowsStore"));
+    CHECK(is_protected_appx_package(L"Microsoft.ScreenSketch"));
+    CHECK(is_newer_version(L"3.8.6", L"v3.8.7"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 408 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 413 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

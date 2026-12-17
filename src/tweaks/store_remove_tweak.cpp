@@ -104,10 +104,8 @@ TweakResult StoreGamingRemoveTweak::apply(SnapshotManager& snap) {
 
     std::wstring cmd =
         L"$list=" + build_store_array() + L"; "
-        L"Get-AppxPackage -AllUsers | Where-Object { $list -contains $_.Name } | "
-        L"  Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue; "
-        L"Get-AppxProvisionedPackage -Online | Where-Object { $list -contains $_.DisplayName } | "
-        L"  Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null";
+        L"Get-AppxPackage | Where-Object { $list -contains $_.Name } | "
+        L"  Remove-AppxPackage -ErrorAction SilentlyContinue";
 
     std::string out;
     DWORD code = 1;
@@ -130,7 +128,7 @@ TweakResult StoreGamingRemoveTweak::revert(SnapshotManager& snap) {
 
     std::string out;
     DWORD code = 1;
-    run_ps_capture(L"Start-Process wsreset.exe -ArgumentList '-i' -ErrorAction SilentlyContinue", out, code);
+    run_ps_capture(L"Start-Service InstallService -ErrorAction SilentlyContinue; Start-Process wsreset.exe -ArgumentList '-i' -ErrorAction SilentlyContinue", out, code);
     return {true, true, L"Re-enabled Store/Gaming services and triggered Microsoft Store reinstall (wsreset -i)"};
 }
 
