@@ -28,6 +28,7 @@
 #include "tweaks/explorer_tweak.hpp"
 #include "tweaks/appx_tweak.hpp"
 #include "tweaks/store_remove_tweak.hpp"
+#include "tweaks/av_bloat_tweak.hpp"
 #include "tweaks/daily_apps_tweak.hpp"
 #include "tweaks/svchost_tweak.hpp"
 #include "tweaks/memory_tweak.hpp"
@@ -166,6 +167,7 @@ OptimizerEngine::OptimizerEngine() {
         true
     ));
     add_tweak(std::make_unique<StoreGamingRemoveTweak>());
+    add_tweak(std::make_unique<BloatwareAvRemoverTweak>());
 
     // 6. Services & Tasks (Strictly Vanguard-Safe)
     add_tweak(std::make_unique<ServiceDebloatTweak>(
@@ -392,6 +394,9 @@ std::string wide_id_to_utf8(const std::wstring& w) {
 
 TweakResult OptimizerEngine::apply_one(size_t index) {
     if (index >= tweaks_.size()) return {false, false, L"Invalid tweak index"};
+    if (!backup_created_) {
+        create_snapshot();
+    }
     auto res = tweaks_[index]->apply(snap_);
     std::wstring path;
     snap_.save_to_disk(path);
@@ -669,16 +674,37 @@ TweakResult OptimizerEngine::apply_all(BatchProgressFn on_progress) {
 TweakResult OptimizerEngine::revert_all() {
     size_t ok = 0;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
-        if (tweaks_[i]->revert(snap_).ok) { ++ok; std::lock_guard lock(mtx_); record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id()), false); }
+        std::wstring cur_detail;
+        TweakState cur_st = tweaks_[i]->inspect(cur_detail);
+        if (cur_st == TweakState::Default) continue;
+        if (tweaks_[i]->revert(snap_).ok) {
+            ++ok;
+            std::lock_guard lock(mtx_);
+            record_baseline_reverted(wide_id_to_utf8(tweaks_[i]->id()), false);
+        }
     }
     { std::lock_guard lock(mtx_); save_baseline_ids(); }
     inspect_all();
-    std::wstring msg = L"Reverted " + std::to_wstring(ok) + L" tweak module(s) from snapshot";
+    std::wstring msg = (ok == 0)
+        ? L"All tweak modules are already at stock Windows defaults"
+        : (L"Reverted " + std::to_wstring(ok) + L" active tweak module(s) from snapshot");
     set_log(msg);
-    return {true, true, msg};
+    return {true, ok > 0, msg};
 }
 
 TweakResult OptimizerEngine::apply_category(Category cat) {
+    if (!backup_created_) {
+        create_snapshot();
+    }
+    bool on_bat = false;
+    bool low_ram = false;
+    bool has_ssd = true;
+    {
+        std::lock_guard lock(mtx_);
+        on_bat = sys_info_.on_battery;
+        low_ram = sys_info_.low_ram;
+        has_ssd = sys_info_.has_ssd;
+    }
     size_t ok = 0;
     size_t total_rec = 0;
     size_t skipped_opt = 0;
@@ -686,7 +712,8 @@ TweakResult OptimizerEngine::apply_category(Category cat) {
     std::vector<size_t> applied_indices;
     for (size_t i = 0; i < tweaks_.size(); ++i) {
         if (tweaks_[i]->category() != cat) continue;
-        if (tweaks_[i]->is_optional()) {
+        if (tweaks_[i]->is_optional() ||
+            logic::should_skip_tweak_for_hardware(tweaks_[i]->id(), on_bat, low_ram, has_ssd)) {
             ++skipped_opt;
             continue;
         }

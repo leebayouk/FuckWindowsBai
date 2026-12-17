@@ -8,6 +8,7 @@
 #include <commdlg.h>
 #include <dwmapi.h>
 #include <objbase.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <wincodec.h>
 #include <windowsx.h>
@@ -21,6 +22,33 @@
 
 namespace maxopt {
 using namespace ui_detail;
+
+namespace {
+void open_custom_av_list_in_notepad() {
+    std::filesystem::path dir;
+    wchar_t* prog_data = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        dir = std::filesystem::path(prog_data) / L"FuckWindowsBai";
+        CoTaskMemFree(prog_data);
+    } else {
+        dir = std::filesystem::current_path();
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    auto file = dir / L"custom_av_names.txt";
+    if (!std::filesystem::exists(file, ec)) {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        if (out) {
+            out << "# FuckWindowsBai Custom Bloatware Antivirus List\r\n"
+                << "# Add one DisplayName keyword per line (case-insensitive). Lines starting with # are ignored.\r\n"
+                << "# Windows Defender, Riot Vanguard, EAC, and BattlEye are always protected.\r\n"
+                << "# Example:\r\n"
+                << "# MyBloatAntivirus\r\n";
+        }
+    }
+    ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + file.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+} // namespace
 
 MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {
     QueryPerformanceFrequency(&qpc_freq_);
@@ -487,6 +515,7 @@ void MainWindow::rebuild_palette_results() {
     push_if(0, 8, advanced_mode_ ? L"Switch to Simple Mode" : L"Switch to Advanced Mode", L"Toggle clean 4-tab view vs all 69 modules", L"Action");
     push_if(0, 9, L"Export Tweak Profile (.json)", L"Save your active tweaks to a portable JSON preset file", L"Action");
     push_if(0, 10, L"Import Tweak Profile (.json)", L"Load and apply tweaks from a saved JSON profile", L"Action");
+    push_if(0, 11, L"Edit Custom AV List (custom_av_names.txt)", L"Open custom_av_names.txt in Notepad to add custom bloatware AV names", L"Action");
 
     // Tweaks
     auto views = engine_.snapshot_views();
@@ -594,6 +623,9 @@ void MainWindow::execute_palette_entry(int result_pos) {
                 }
                 break;
             }
+            case 11:
+                open_custom_av_list_in_notepad();
+                break;
             case 8:
                 advanced_mode_ = !advanced_mode_;
                 if (!advanced_mode_ && (selected_nav_ == kNavPerf || selected_nav_ == kNavDebloat)) selected_nav_ = kNavHome;
@@ -1639,6 +1671,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 11) { about_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 35) { log_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 36) { whats_new_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 92) { open_custom_av_list_in_notepad(); show_toast(L"Opened custom_av_names.txt in Notepad", 1); return 0; }
                 if (h.kind == 9)  { info_modal_idx_ = h.param; modal_anim_ = 0.0f; request_anim_frame(); modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 34) { reboot_banner_visible_.store(false); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 33) { restart_pc_now(); return 0; }

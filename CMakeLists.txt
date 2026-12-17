@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindowsBai VERSION 3.8.7 LANGUAGES CXX)
+project(FuckWindowsBai VERSION 3.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,6 +54,7 @@ add_executable(FuckWindowsBai WIN32
     src/tweaks/privacy_ads_tweak.cpp
     src/tweaks/appx_tweak.cpp
     src/tweaks/store_remove_tweak.cpp
+    src/tweaks/av_bloat_tweak.cpp
     src/tweaks/daily_apps_tweak.cpp
     src/tweaks/svchost_tweak.cpp
     src/tweaks/memory_tweak.cpp
@@ -79,8 +80,14 @@ target_compile_definitions(FuckWindowsBai PRIVATE
 )
 
 if (MSVC)
-    target_compile_options(FuckWindowsBai PRIVATE /W4 /permissive- /Zc:__cplusplus /utf-8)
-    target_link_options(FuckWindowsBai PRIVATE /MANIFESTUAC:NO)
+    target_compile_options(FuckWindowsBai PRIVATE
+        /W4 /permissive- /Zc:__cplusplus /utf-8
+        $<$<CONFIG:Release>:/O2 /Oi /Ot /GL>
+    )
+    target_link_options(FuckWindowsBai PRIVATE
+        /MANIFESTUAC:NO
+        $<$<CONFIG:Release>:/LTCG /OPT:REF /OPT:ICF>
+    )
 endif()
 
 target_link_libraries(FuckWindowsBai PRIVATE

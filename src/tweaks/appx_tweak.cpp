@@ -66,6 +66,35 @@ std::wstring SafeAppxDebloatTweak::build_array_literal() const {
 }
 
 TweakState SafeAppxDebloatTweak::inspect(std::wstring& detail_out) {
+    // Fast native registry inspection (<1 ms) instead of spawning PowerShell on every refresh
+    constexpr wchar_t kPkgRepo[] =
+        L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages";
+    HKEY raw = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kPkgRepo, 0, KEY_ENUMERATE_SUB_KEYS, &raw) == ERROR_SUCCESS) {
+        UniqueHKey key(raw);
+        size_t hits = 0;
+        std::vector<bool> matched(packages_.size(), false);
+        wchar_t sub[256]{};
+        for (DWORD i = 0; ; ++i) {
+            DWORD len = 256;
+            if (RegEnumKeyExW(key.k, i, sub, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+            std::wstring_view full(sub, len);
+            for (size_t p = 0; p < packages_.size(); ++p) {
+                if (matched[p] || logic::is_protected_appx_package(packages_[p])) continue;
+                if (logic::appx_full_name_matches_package(full, packages_[p])) {
+                    matched[p] = true;
+                    ++hits;
+                }
+            }
+        }
+        if (hits == 0) {
+            detail_out = L"0 target bloat packages installed";
+            return TweakState::Applied;
+        }
+        detail_out = std::to_wstring(hits) + L" bloat AppX package(s) currently installed";
+        return TweakState::Default;
+    }
+
     std::wstring cmd = L"$list=" + build_array_literal() +
                        L"; @(Get-AppxPackage | Where-Object { $list -contains $_.Name }).Count";
     std::string out;

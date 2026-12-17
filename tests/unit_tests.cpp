@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.8.7");
-    CHECK(notes[2].version == L"v3.8.5");
+    CHECK(notes[0].version == L"v3.9.0");
+    CHECK(notes[2].version == L"v3.8.8");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -700,8 +700,50 @@ int main() {
     CHECK(is_protected_appx_package(L"Microsoft.ScreenSketch"));
     CHECK(is_newer_version(L"3.8.6", L"v3.8.7"));
 
+    // v3.8.8: Bloatware AV detector & MSI uninstall normalizer
+    CHECK(is_bloatware_av_name(L"360 Total Security"));
+    CHECK(is_bloatware_av_name(L"McAfee LiveSafe"));
+    CHECK(is_bloatware_av_name(L"Avast Free Antivirus"));
+    CHECK(is_bloatware_av_name(L"AVG AntiVirus Free"));
+    CHECK(is_bloatware_av_name(L"Norton 360"));
+    CHECK(is_bloatware_av_name(L"ByteFence Anti-Malware"));
+    CHECK(!is_bloatware_av_name(L"Windows Defender"));
+    CHECK(!is_bloatware_av_name(L"Microsoft Defender"));
+    CHECK(!is_bloatware_av_name(L"Riot Vanguard"));
+    CHECK(!is_bloatware_av_name(L"Steam"));
+    CHECK(normalize_av_uninstall_cmd(L"MsiExec.exe /I{12345678-1234-1234-1234-1234567890AB}") ==
+          L"MsiExec.exe /X{12345678-1234-1234-1234-1234567890AB} /qn /norestart");
+    CHECK(normalize_av_uninstall_cmd(L"\"C:\\Program Files (x86)\\360\\Total Security\\Uninstall.exe\"") ==
+          L"\"C:\\Program Files (x86)\\360\\Total Security\\Uninstall.exe\"");
+    CHECK(!is_drift_trackable_tweak("bloatware_av_remove"));
+    CHECK(is_newer_version(L"3.8.7", L"v3.8.8"));
+
+    // v3.8.9: Expanded AV names & custom_av_names.txt matcher
+    CHECK(is_bloatware_av_name(L"Avira Security"));
+    CHECK(is_bloatware_av_name(L"Kaspersky Total Security"));
+    CHECK(is_bloatware_av_name(L"IObit Malware Fighter"));
+    CHECK(is_bloatware_av_name(L"CCleaner"));
+    {
+        std::vector<std::wstring> custom = {L"MyBloatAV", L"Windows Defender"};
+        CHECK(matches_custom_av_name(L"MyBloatAV Pro 2026", custom));
+        CHECK(!matches_custom_av_name(L"Windows Defender", custom));
+        CHECK(!matches_custom_av_name(L"Riot Vanguard", custom));
+    }
+    CHECK(is_newer_version(L"3.8.8", L"v3.8.9"));
+
+    // v3.9.0: Native AppX PackageFullName matcher, tooltips 88..92 & version bump
+    CHECK(appx_full_name_matches_package(L"Microsoft.BingNews_4.55.62231.0_x64__8wekyb3d8bbwe", L"Microsoft.BingNews"));
+    CHECK(!appx_full_name_matches_package(L"Microsoft.BingNewsExtra_1.0_x64__8wekyb3d8bbwe", L"Microsoft.BingNews"));
+    CHECK(!appx_full_name_matches_package(L"Microsoft.BingNews", L"Microsoft.BingNews"));
+    CHECK(!tooltip_for_hit(88, 0, 2).empty());
+    CHECK(!tooltip_for_hit(89, 0, 2).empty());
+    CHECK(!tooltip_for_hit(90, 0, 3).empty());
+    CHECK(!tooltip_for_hit(91, 0, 3).empty());
+    CHECK(!tooltip_for_hit(92, 0, 5).empty());
+    CHECK(is_newer_version(L"3.8.9", L"v3.9.0"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 413 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 444 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

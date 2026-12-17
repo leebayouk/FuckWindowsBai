@@ -72,6 +72,35 @@ std::wstring build_store_array() {
 } // namespace
 
 TweakState StoreGamingRemoveTweak::inspect(std::wstring& detail_out) {
+    constexpr wchar_t kPkgRepo[] =
+        L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages";
+    HKEY raw = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kPkgRepo, 0, KEY_ENUMERATE_SUB_KEYS, &raw) == ERROR_SUCCESS) {
+        UniqueHKey key(raw);
+        constexpr size_t kTotal = sizeof(kStoreAppx) / sizeof(kStoreAppx[0]);
+        bool matched[kTotal]{};
+        size_t hits = 0;
+        wchar_t sub[256]{};
+        for (DWORD i = 0; ; ++i) {
+            DWORD len = 256;
+            if (RegEnumKeyExW(key.k, i, sub, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+            std::wstring_view full(sub, len);
+            for (size_t p = 0; p < kTotal; ++p) {
+                if (matched[p]) continue;
+                if (logic::appx_full_name_matches_package(full, kStoreAppx[p])) {
+                    matched[p] = true;
+                    ++hits;
+                }
+            }
+        }
+        if (hits == 0) {
+            detail_out = L"Microsoft Store & Gaming Services removed";
+            return TweakState::Applied;
+        }
+        detail_out = std::to_wstring(hits) + L" Store/Gaming package(s) installed";
+        return TweakState::Default;
+    }
+
     std::wstring cmd = L"$list=" + build_store_array() +
                        L"; @(Get-AppxPackage | Where-Object { $list -contains $_.Name }).Count";
     std::string out;

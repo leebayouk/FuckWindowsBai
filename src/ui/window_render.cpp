@@ -656,7 +656,7 @@ void MainWindow::render() {
                 }
             }
 
-            const float text_r = cr.right - 126.0f;
+            const float text_r = (tv.id == L"bloatware_av_remove") ? (cr.right - 228.0f) : (cr.right - 124.0f);
             draw_text(tv.name, font_title_.ptr, {cr.left + 18.0f, cr.top + 10.0f, text_r, cr.top + 34.0f}, theme::kText);
             draw_text(tv.description, font_small_.ptr, {cr.left + 18.0f, cr.top + 36.0f, text_r, cr.top + 74.0f}, theme::kMuted);
 
@@ -710,9 +710,13 @@ void MainWindow::render() {
                           {px + 2.0f, py + 3.0f, text_r, py + ph + 2.0f}, is_running ? theme::kText : theme::kMuted);
             }
 
-            // Clean right-aligned spring toggle switch + [?] info button
+            // Clean right-aligned spring toggle switch + [?] info button (+ inline Edit AV List button on bloatware_av_remove)
             const float btn_y1 = cr.top + (card_h - 32.0f) * 0.5f;
             const float btn_y2 = btn_y1 + 32.0f;
+            if (tv.id == L"bloatware_av_remove") {
+                draw_btn({cr.right - 216.0f, btn_y1, cr.right - 118.0f, btn_y2}, L"Edit AV List",
+                         theme::kBg, theme::kText, 92, 0, true);
+            }
             const bool card_on = (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded);
             const int tog_kind = card_on ? 3 : 2;
             D2D1_RECT_F tog_rc{cr.right - 108.0f, cr.top + (card_h - 26.0f) * 0.5f, cr.right - 56.0f, cr.top + (card_h + 26.0f) * 0.5f};
@@ -1951,6 +1955,7 @@ void MainWindow::render() {
                 draw_btn({cr.left + 190, cr.bottom - 40, cr.left + 324, cr.bottom - 10}, L"Open Session Log", theme::kBg, theme::kText, 35, 0, true);
                 draw_btn({cr.left + 334, cr.bottom - 40, cr.left + 448, cr.bottom - 10}, L"What's New", theme::kBg, theme::kSubtleText, 36, 0, true);
                 draw_btn({cr.left + 458, cr.bottom - 40, cr.left + 560, cr.bottom - 10}, L"About", theme::kBg, theme::kSubtleText, 11, 0, true);
+                draw_btn({cr.left + 570, cr.bottom - 40, cr.left + 716, cr.bottom - 10}, L"Edit Custom AV List", theme::kBg, theme::kText, 92, 0, true);
             }, 112.0f);
     }
 

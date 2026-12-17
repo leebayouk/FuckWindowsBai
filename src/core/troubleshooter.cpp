@@ -10,12 +10,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <sstream>
 
 namespace maxopt {
 
 namespace {
-bool run_hidden_cmd(const std::wstring& cmdline, DWORD timeout_ms = 60000) {
+bool run_hidden_cmd_ex(const std::wstring& cmdline, DWORD timeout_ms, bool& timed_out_out) {
+    timed_out_out = false;
     std::wstring cmd = cmdline;
     STARTUPINFOW si{sizeof(si)};
     si.dwFlags = STARTF_USESHOWWINDOW;
@@ -25,10 +27,76 @@ bool run_hidden_cmd(const std::wstring& cmdline, DWORD timeout_ms = 60000) {
         return false;
     }
     UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    WaitForSingleObject(hp.h, timeout_ms);
+    DWORD wait_rc = WaitForSingleObject(hp.h, timeout_ms);
+    if (wait_rc == WAIT_TIMEOUT) {
+        timed_out_out = true;
+        return false;
+    }
     DWORD code = 1;
     GetExitCodeProcess(hp.h, &code);
     return code == 0;
+}
+
+bool run_hidden_cmd(const std::wstring& cmdline, DWORD timeout_ms = 60000) {
+    bool timed_out = false;
+    return run_hidden_cmd_ex(cmdline, timeout_ms, timed_out);
+}
+
+UniqueHandle capture_shell_primary_token() {
+    HWND shell_wnd = GetShellWindow();
+    if (!shell_wnd) return {};
+    DWORD shell_pid = 0;
+    GetWindowThreadProcessId(shell_wnd, &shell_pid);
+    if (shell_pid == 0) return {};
+    UniqueHandle shell_proc(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, shell_pid));
+    if (!shell_proc) return {};
+    HANDLE raw_tok = nullptr;
+    if (!OpenProcessToken(shell_proc.h, TOKEN_DUPLICATE, &raw_tok)) return {};
+    UniqueHandle shell_tok(raw_tok);
+    HANDLE dup_tok = nullptr;
+    if (!DuplicateTokenEx(shell_tok.h, TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID,
+                          nullptr, SecurityImpersonation, TokenPrimary, &dup_tok)) {
+        return {};
+    }
+    return UniqueHandle(dup_tok);
+}
+
+bool launch_non_elevated_with_token(HANDLE user_token, const std::wstring& app_path, const std::wstring& args = L"") {
+    if (!user_token) return false;
+    std::wstring cmd = L"\"" + app_path + L"\"";
+    if (!args.empty()) {
+        cmd += L" ";
+        cmd += args;
+    }
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessWithTokenW(user_token, LOGON_WITH_PROFILE, nullptr, cmd.data(), 0, nullptr, nullptr, &si, &pi)) {
+        return false;
+    }
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    return true;
+}
+
+void restart_explorer_safely(const std::function<void()>& while_stopped = nullptr) {
+    UniqueHandle user_tok = capture_shell_primary_token();
+    run_hidden_cmd(L"taskkill.exe /F /IM explorer.exe", 10000);
+    Sleep(500);
+    if (while_stopped) while_stopped();
+
+    for (int i = 0; i < 6; ++i) {
+        if (GetShellWindow() != nullptr) return;
+        Sleep(250);
+    }
+
+    wchar_t win_dir[MAX_PATH]{};
+    std::wstring exp_path = L"explorer.exe";
+    if (GetWindowsDirectoryW(win_dir, MAX_PATH) > 0) {
+        exp_path = std::wstring(win_dir) + L"\\explorer.exe";
+    }
+    if (!launch_non_elevated_with_token(user_tok.h, exp_path)) {
+        ShellExecuteW(nullptr, L"open", exp_path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
 }
 
 bool run_hidden_ps(const std::wstring& ps_cmd, DWORD timeout_ms = 60000) {
@@ -396,9 +464,7 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
         case 3: { // Restart Explorer + WSearch
             service_util::set_service_start_type(L"WSearch", SERVICE_AUTO_START, false);
             start_service_best_effort(L"WSearch");
-            run_hidden_cmd(L"taskkill.exe /F /IM explorer.exe", 10000);
-            Sleep(400);
-            ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
+            restart_explorer_safely();
             return {true, false, L"Restarted Windows Explorer and re-enabled Windows Search"};
         }
         case 4: { // Audio fix
@@ -453,16 +519,26 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
             return {ok > 0, false, L"Re-enabled and started " + std::to_wstring(ok) + L"/3 services (Print Spooler, Bluetooth, Biometrics)"};
         }
         case 8: { // DISM + SFC
-            bool dism_ok = run_hidden_cmd(L"DISM.exe /Online /Cleanup-Image /RestoreHealth", 600000);
-            bool sfc_ok  = run_hidden_cmd(L"sfc.exe /scannow", 600000);
+            for (const wchar_t* s : {L"wuauserv", L"BITS"}) {
+                service_util::set_service_start_type(s, SERVICE_DEMAND_START, false);
+                start_service_best_effort(s);
+            }
+            bool dism_timeout = false;
+            bool dism_ok = run_hidden_cmd_ex(L"DISM.exe /Online /Cleanup-Image /RestoreHealth", 600000, dism_timeout);
+            if (dism_timeout) {
+                return {false, true, L"DISM RestoreHealth is still running past 10 min; skipped SFC to avoid CBS lock conflict. Reboot once DISM finishes."};
+            }
+            bool sfc_timeout = false;
+            bool sfc_ok = run_hidden_cmd_ex(L"sfc.exe /scannow", 600000, sfc_timeout);
             return {dism_ok || sfc_ok, true,
                     std::wstring(L"System file repair finished (DISM: ") + (dism_ok ? L"OK" : L"Check CBS.log") +
-                    L", SFC: " + (sfc_ok ? L"OK" : L"Check CBS.log") + L"; reboot recommended)"};
+                    L", SFC: " + (sfc_ok ? L"OK" : (sfc_timeout ? L"Timed out" : L"Check CBS.log")) + L"; reboot recommended)"};
         }
         case 9: { // GPU / MPO / HAGS / AMD & NVIDIA VRAM & Display reset
             reg::delete_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\Dwm", L"OverlayTestMode");
             reg::write_dword(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"HwSchMode", 1);
             reg::delete_value(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"TdrDelay");
+            reg::delete_value(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Scheduler", L"EnablePreemption");
             constexpr wchar_t kGcs[] = L"System\\GameConfigStore";
             for (const wchar_t* gv : {L"GameDVR_FSEBehaviorMode", L"GameDVR_HonorUserFSEBehaviorMode",
                                       L"GameDVR_DXGIHonorFSEWindowsCompatible", L"GameDVR_EFSEFeatureFlags"}) {
@@ -516,12 +592,22 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
         case 12: { // Windows Security / Defender reset
             constexpr wchar_t kDefPol[] = L"SOFTWARE\\Policies\\Microsoft\\Windows Defender";
             constexpr wchar_t kRtPol[]  = L"SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection";
+            constexpr wchar_t kMpEng[]  = L"SOFTWARE\\Policies\\Microsoft\\Windows Defender\\MpEngine";
             reg::delete_value(HKEY_LOCAL_MACHINE, kDefPol, L"DisableAntiSpyware");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kDefPol, L"DisableAntiVirus");
             reg::delete_value(HKEY_LOCAL_MACHINE, kDefPol, L"DisableRealtimeMonitoring");
             reg::delete_value(HKEY_LOCAL_MACHINE, kRtPol, L"DisableRealtimeMonitoring");
             reg::delete_value(HKEY_LOCAL_MACHINE, kRtPol, L"DisableBehaviorMonitoring");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kRtPol, L"DisableOnAccessProtection");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kRtPol, L"DisableScanOnRealtimeEnable");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kRtPol, L"DisableIOAVProtection");
+            reg::delete_value(HKEY_LOCAL_MACHINE, kMpEng, L"MpEnablePus");
+            wchar_t sys_dir[MAX_PATH]{};
+            std::wstring sh_path = (GetSystemDirectoryW(sys_dir, MAX_PATH) > 0)
+                ? (std::wstring(sys_dir) + L"\\SecurityHealthSystray.exe")
+                : L"C:\\Windows\\System32\\SecurityHealthSystray.exe";
             reg::write_string(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
-                              L"SecurityHealth", L"%windir%\\system32\\SecurityHealthSystray.exe");
+                              L"SecurityHealth", sh_path);
             int ok = 0;
             for (const wchar_t* s : {L"WinDefend", L"SecurityHealthService", L"wscsvc"}) {
                 if (service_util::set_service_start_type(s, SERVICE_AUTO_START, false).ok) {
@@ -641,16 +727,15 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
                 auto od_exe = local / L"Microsoft" / L"OneDrive" / L"OneDrive.exe";
                 std::error_code ec;
                 if (std::filesystem::exists(od_exe, ec)) {
-                    ShellExecuteW(nullptr, L"open", od_exe.c_str(), L"/background", nullptr, SW_SHOWNORMAL);
+                    UniqueHandle user_tok = capture_shell_primary_token();
+                    launch_non_elevated_with_token(user_tok.h, od_exe.wstring(), L"/background");
                 }
             }
             return {true, false, L"Cleared OneDrive block policies and re-enabled cloud file sync"};
         }
         case 20: { // Right-Click Context Menu & Explorer Reset
             RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}");
-            run_hidden_cmd(L"taskkill.exe /F /IM explorer.exe", 10000);
-            Sleep(400);
-            ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
+            restart_explorer_safely();
             return {true, false, L"Reset Windows 11/Classic context menu overrides and restarted File Explorer"};
         }
         case 21: { // Webcam & Microphone Privacy Permissions
@@ -730,8 +815,18 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
             reg::write_string(HKEY_CURRENT_USER, kMouse, L"MouseThreshold1", L"6");
             reg::write_string(HKEY_CURRENT_USER, kMouse, L"MouseThreshold2", L"10");
             reg::write_string(HKEY_CURRENT_USER, kMouse, L"MouseSensitivity", L"10");
-            reg::delete_value(HKEY_CURRENT_USER, kMouse, L"SmoothMouseXCurve");
-            reg::delete_value(HKEY_CURRENT_USER, kMouse, L"SmoothMouseYCurve");
+            const std::vector<BYTE> kStockX = {
+                0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x15,0x6e,0x00,0x00,0x00,0x00,0x00,0x00,
+                0x00,0x40,0x01,0x00,0x00,0x00,0x00,0x00, 0x29,0xdc,0x03,0x00,0x00,0x00,0x00,0x00,
+                0x00,0x00,0x28,0x00,0x00,0x00,0x00,0x00
+            };
+            const std::vector<BYTE> kStockY = {
+                0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0xfd,0x11,0x01,0x00,0x00,0x00,0x00,0x00,
+                0x00,0x24,0x04,0x00,0x00,0x00,0x00,0x00, 0x00,0xfc,0x12,0x00,0x00,0x00,0x00,0x00,
+                0x00,0xc0,0xbb,0x01,0x00,0x00,0x00,0x00
+            };
+            reg::write_binary(HKEY_CURRENT_USER, kMouse, L"SmoothMouseXCurve", kStockX);
+            reg::write_binary(HKEY_CURRENT_USER, kMouse, L"SmoothMouseYCurve", kStockY);
             reg::write_string(HKEY_CURRENT_USER, L"Control Panel\\Keyboard", L"KeyboardDelay", L"1");
             reg::write_string(HKEY_CURRENT_USER, L"Control Panel\\Keyboard", L"KeyboardSpeed", L"31");
             int mouse_params[3] = {6, 10, 1};
@@ -740,27 +835,26 @@ TweakResult Troubleshooter::run_fix(size_t index, SnapshotManager&) {
             return {true, false, L"Restored stock Windows mouse speed/precision curves and default keyboard repeat rates"};
         }
         case 27: { // Rebuild Icon & Thumbnail Cache
-            run_hidden_cmd(L"taskkill.exe /F /IM explorer.exe", 10000);
-            Sleep(400);
             size_t removed = 0;
-            auto local = known_folder(FOLDERID_LocalAppData);
-            if (!local.empty()) {
-                std::error_code ec;
-                if (std::filesystem::remove(local / L"IconCache.db", ec)) ++removed;
-                auto exp_dir = local / L"Microsoft" / L"Windows" / L"Explorer";
-                if (std::filesystem::exists(exp_dir, ec)) {
-                    for (const auto& entry : std::filesystem::directory_iterator(exp_dir, std::filesystem::directory_options::skip_permission_denied, ec)) {
-                        if (ec) break;
-                        std::wstring fn = entry.path().filename().wstring();
-                        if (logic::contains_ci_wide(fn, L"iconcache") || logic::contains_ci_wide(fn, L"thumbcache")) {
-                            std::error_code rec;
-                            if (std::filesystem::remove(entry.path(), rec)) ++removed;
+            restart_explorer_safely([&] {
+                auto local = known_folder(FOLDERID_LocalAppData);
+                if (!local.empty()) {
+                    std::error_code ec;
+                    if (std::filesystem::remove(local / L"IconCache.db", ec)) ++removed;
+                    auto exp_dir = local / L"Microsoft" / L"Windows" / L"Explorer";
+                    if (std::filesystem::exists(exp_dir, ec)) {
+                        for (const auto& entry : std::filesystem::directory_iterator(exp_dir, std::filesystem::directory_options::skip_permission_denied, ec)) {
+                            if (ec) break;
+                            std::wstring fn = entry.path().filename().wstring();
+                            if (logic::contains_ci_wide(fn, L"iconcache") || logic::contains_ci_wide(fn, L"thumbcache")) {
+                                std::error_code rec;
+                                if (std::filesystem::remove(entry.path(), rec)) ++removed;
+                            }
                         }
                     }
                 }
-            }
-            ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
-            return {true, false, L"Cleared " + std::to_wstring(removed) + L" icon/thumbnail cache files and restarted Explorer"};
+            });
+            return {true, false, L"Cleared " + std::to_wstring(removed) + L" icon/thumbnail cache files and restarted Explorer cleanly"};
         }
         case 28: { // Easy Anti-Cheat (EAC), BattlEye & Ricochet Recovery
             int ok = 0;

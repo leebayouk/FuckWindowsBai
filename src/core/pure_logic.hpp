@@ -741,6 +741,11 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 85: return L"Open Quick Command Palette (Ctrl+K) to jump to any tweak, repair, game, or action.";
         case 86: return L"Run or jump directly to this Command Palette item.";
         case 87: return L"Close Quick Command Palette (Esc).";
+        case 88: return L"Browse for any standalone or modded game .exe to add to the Per-Game Optimizer.";
+        case 89: return L"Toggle per-game Disable Fullscreen Optimizations (AppCompatFlags\\Layers) without affecting other games.";
+        case 90: return L"Export your currently applied tweak IDs to a portable JSON profile file.";
+        case 91: return L"Import and apply a saved JSON tweak profile (creates a snapshot first if needed).";
+        case 92: return L"Open custom_av_names.txt in Notepad to add custom third-party AV/bloat names for removal.";
         default: return {};
     }
 }
@@ -862,7 +867,8 @@ inline bool is_drift_trackable_tweak(std::string_view tweak_id) {
            tweak_id != "standby_purge" &&
            tweak_id != "net_stack_reset" &&
            tweak_id != "temp_shader_cleanup" &&
-           tweak_id != "daily_app_cache_clean";
+           tweak_id != "daily_app_cache_clean" &&
+           tweak_id != "bloatware_av_remove";
 }
 
 inline std::vector<std::string> compute_drifted_tweak_ids(
@@ -1788,6 +1794,86 @@ inline bool is_safe_msi_pci_device(std::wstring_view device_desc, std::wstring_v
         if (contains_ci_wide(device_desc, tok)) return false;
     }
     return true;
+}
+
+// 39. Bloatware third-party AV detection & safe MSI uninstall normalization
+inline bool is_bloatware_av_name(std::wstring_view display_name) {
+    if (display_name.empty()) return false;
+    // Strictly protect Microsoft / Windows Security & anti-cheat software
+    static constexpr std::wstring_view kSafeTokens[] = {
+        L"Windows Defender", L"Microsoft Defender", L"Windows Security",
+        L"Riot Vanguard", L"Easy Anti-Cheat", L"BattlEye", L"Steam", L"AMD", L"NVIDIA"
+    };
+    for (auto s : kSafeTokens) {
+        if (contains_ci_wide(display_name, s)) return false;
+    }
+
+    static constexpr std::wstring_view kBloatAvTokens[] = {
+        L"360 Total Security", L"360 Security", L"Qihoo 360", L"360Safe", L"360 Extreme", L"360 Browser",
+        L"McAfee", L"WebAdvisor", L"Norton 360", L"Norton Security", L"NortonLifeLock",
+        L"Avast Free", L"Avast Antivirus", L"Avast One", L"Avast Cleanup", L"Avast Secure Browser",
+        L"AVG AntiVirus", L"AVG TuneUp", L"AVG Secure Browser",
+        L"Avira", L"Kaspersky", L"Bitdefender", L"BullGuard", L"Webroot", L"Trend Micro",
+        L"Panda Dome", L"Panda Security", L"Comodo", L"K7 Total Security", L"Quick Heal",
+        L"IObit Malware Fighter", L"Advanced SystemCare", L"CCleaner", L"PC App Store",
+        L"Driver Booster", L"Driver Easy", L"OneSafe", L"PC Matic", L"Total Defense", L"ZoneAlarm",
+        L"ByteFence", L"RAV Antivirus", L"RAV Endpoint", L"SAntivirus", L"Segurazo",
+        L"TotalAV", L"PC Protect", L"Scanguard"
+    };
+    for (auto tok : kBloatAvTokens) {
+        if (contains_ci_wide(display_name, tok)) return true;
+    }
+    return false;
+}
+
+inline bool matches_custom_av_name(std::wstring_view display_name, const std::vector<std::wstring>& custom_tokens) {
+    if (display_name.empty() || custom_tokens.empty()) return false;
+    static constexpr std::wstring_view kProtected[] = {
+        L"Windows Defender", L"Microsoft Defender", L"Windows Security",
+        L"Riot Vanguard", L"Easy Anti-Cheat", L"BattlEye"
+    };
+    for (auto p : kProtected) {
+        if (contains_ci_wide(display_name, p)) return false;
+    }
+    for (const auto& tok : custom_tokens) {
+        if (!tok.empty() && contains_ci_wide(display_name, tok)) return true;
+    }
+    return false;
+}
+
+inline std::wstring normalize_av_uninstall_cmd(std::wstring_view raw_cmd) {
+    std::wstring cmd(raw_cmd);
+    while (!cmd.empty() && (cmd.front() == L' ' || cmd.front() == L'\t')) cmd.erase(cmd.begin());
+    while (!cmd.empty() && (cmd.back() == L' ' || cmd.back() == L'\t')) cmd.pop_back();
+    if (cmd.empty()) return {};
+
+    if (contains_ci_wide(cmd, L"msiexec")) {
+        // Convert /I{GUID} or /i {GUID} into /X{GUID} for uninstall
+        for (size_t i = 0; i + 1 < cmd.size(); ++i) {
+            if ((cmd[i] == L'/' || cmd[i] == L'-') && (cmd[i + 1] == L'I' || cmd[i + 1] == L'i')) {
+                bool before_ok = (i == 0 || cmd[i - 1] == L' ' || cmd[i - 1] == L'\t');
+                bool after_ok = (i + 2 == cmd.size() || cmd[i + 2] == L' ' || cmd[i + 2] == L'{' || cmd[i + 2] == L'"');
+                if (before_ok && after_ok) {
+                    cmd[i + 1] = L'X';
+                    break;
+                }
+            }
+        }
+        if (!contains_ci_wide(cmd, L"/qn") && !contains_ci_wide(cmd, L"/quiet") && !contains_ci_wide(cmd, L"/passive")) {
+            cmd += L" /qn";
+        }
+        if (!contains_ci_wide(cmd, L"/norestart")) {
+            cmd += L" /norestart";
+        }
+    }
+    return cmd;
+}
+
+// 40. Fast native AppX PackageFullName matcher (avoids PowerShell cold-boot in inspect())
+inline bool appx_full_name_matches_package(std::wstring_view full_name, std::wstring_view pkg_name) {
+    if (pkg_name.empty() || full_name.size() <= pkg_name.size()) return false;
+    if (!iequals_wide(full_name.substr(0, pkg_name.size()), pkg_name)) return false;
+    return full_name[pkg_name.size()] == L'_';
 }
 
 } // namespace maxopt::logic

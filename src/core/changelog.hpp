@@ -16,30 +16,30 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
-            L"v3.8.7",
-            L"OS-Corruption Hardening Audit & Anti-Lag Desktop Optimizations",
+            L"v3.9.0",
+            L"Instant AppX Inspection, Direct Custom AV Editor, Smart Revert & Release LTCG",
             {
-                L"Blocked TrustedInstaller ACL takeover on protected services, removed WinRT ActivatableClassId tampering from Process Strip, stopped StoreGamingRemoveTweak from deprovisioning Store from the OS image, and removed NtfsMemoryUsage=2 paged-pool risk.",
-                L"Protected active installers/Windows Updates by skipping Temp files modified within the last 60 minutes, enforced runtime is_protected_appx_package() filtering, and removed LetAppsRunInBackground=2 force-deny so Snip & Sketch notifications never break.",
-                L"Added anti-lag desktop optimizations: disables slow File Explorer Folder Type Auto-Discovery (FolderType=NotSpecified), sets MouseHoverTime=10ms & ExtendedUIHoverTime=100ms, disables BingSearchEnabled/CortanaConsent Start Menu lag, and turns off client-area UI animations."
+                L"Replaced PowerShell cold-boots during AppX and Store inspection with a native Win32 registry fast-path (<1 ms) and depth-capped Temp cache scans, making app launch and refreshes up to 5x faster.",
+                L"Added direct Edit Custom AV List buttons on the Bloatware AV Remover card, Settings, and Command Palette (Ctrl+K) that auto-create and open custom_av_names.txt in Notepad, plus hover tooltips for all new v3.8.5-v3.9.0 buttons.",
+                L"Hardened OptimizerEngine (auto-snapshot on single tweak apply, hardware guards in Apply Category, smart Revert All that skips untouched defaults), tuned AC Min Processor State to 10% for micro-stutter stability, and enabled MSVC Release LTCG optimization."
             }
         },
         {
-            L"v3.8.6",
-            L"Boot-Loop & Windows Logo Freeze Prevention Audit",
+            L"v3.8.9",
+            L"Troubleshooter Reliability Fixes, Expanded AV Detector & Safe Mode 360 Launcher",
             {
-                L"Filtered PCIe MSI Mode to skip legacy USB EHCI/OHCI/UHCI controllers and Microsoft Basic Display adapters, and excluded msi_mode, nvidia_gpu_tune, and nvidia_driver_latency from 1-Click Balanced Optimization.",
-                L"Removed undocumented SerializeTimerExpiration=0 from TimerLatencyTweak and global WDDM EnablePreemption=0 from NvidiaDeepDriverTweak to eliminate boot-logo hangs and post-boot black screens (revert still cleans legacy keys).",
-                L"Skipped bcd_dynamic_tick on battery laptops and hardened is_protected_service_name() with 15 additional boot-critical Windows services (LSM, SamSs, ProfSvc, Power, BrokerInfrastructure, StateRepository, etc.)."
+                L"Patched 6 Troubleshooter bugs: Explorer and OneDrive now relaunch non-elevated via shell token duplication, Defender reset clears all 8 policies with resolved System32 paths, Mouse reset writes stock SmoothMouseX/YCurve binaries, DISM starts wuauserv/BITS and guards CBS timeout locks, and GPU reset clears legacy EnablePreemption.",
+                L"Expanded Bloatware AV detector with 20+ additional third-party AV/cleaner names (Avira, Kaspersky, Bitdefender, Webroot, Trend Micro, Panda, Comodo, IObit, CCleaner, Driver Booster, etc.) plus user-editable %ProgramData%\\FuckWindowsBai\\custom_av_names.txt support.",
+                L"Enhanced 360 Self-Protection fallback to generate a 1-click run_360_safemode_cleanup.bat launcher alongside remove_360_safemode.ps1."
             }
         },
         {
-            L"v3.8.5",
-            L"REG_BINARY Snapshots, Custom Profiles, Expanded Per-Game Optimizer & CLI Recovery",
+            L"v3.8.8",
+            L"Bloatware Antivirus Uninstaller (360 Total Security, McAfee, Avast, AVG & Norton)",
             {
-                L"Added REG_BINARY backup and restore to SnapshotManager (wired into AMD ShaderCache, Audio idle power, and IRQ affinity masks), single-instance window focus on duplicate launch, and the --revert-all CLI recovery flag.",
-                L"Expanded Per-Game Optimizer with Source 2 (game\\bin\\win64) and bin\\x64 scanning, GOG & Xbox library support, persistent Custom .exe picker, and per-game Disable Fullscreen Optimizations toggles.",
-                L"Added portable JSON tweak profile Export/Import, pre-clean GPU shader cache size previews in Monitor, and aligned the header RAM tier badge (8 GB / 16 GB / 32 GB+)."
+                L"Added BloatwareAvRemoverTweak (bloatware_av_remove) under Apps & Debloat to detect and cleanly uninstall resource-heavy third-party AVs like 360 Total Security, McAfee, Norton, Avast, AVG, ByteFence, RAV, Segurazo, and TotalAV.",
+                L"Runs vendor uninstallers first so kernel minifilter drivers unload safely without BSODs, converts MSI /I strings to silent /X /qn /norestart, cleans leftover startup keys/folders, and restores Windows Defender readiness.",
+                L"If 360 Self-Protection locks remaining files, automatically generates a Safe Mode cleanup script (%ProgramData%\\FuckWindowsBai\\remove_360_safemode.ps1) instead of risking driver corruption."
             }
         }
     }};
