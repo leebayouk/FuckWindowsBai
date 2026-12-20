@@ -67,7 +67,7 @@ unsigned long long measure_dir_bytes(const std::filesystem::path& dir) {
          it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
         if (ec) { ec.clear(); continue; }
         std::error_code f_ec;
-        if (it->is_symlink(f_ec)) { it.disable_recursion_pending(); continue; }
+        if (it->is_symlink(f_ec) || it.depth() >= 4) { it.disable_recursion_pending(); if (it->is_symlink(f_ec)) continue; }
         if (it->is_regular_file(f_ec) && !f_ec) {
             auto sz = it->file_size(f_ec);
             if (!f_ec) total += sz;

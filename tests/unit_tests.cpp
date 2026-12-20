@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.9.1");
-    CHECK(notes[2].version == L"v3.8.9");
+    CHECK(notes[0].version == L"v3.9.2");
+    CHECK(notes[2].version == L"v3.9.0");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -749,8 +749,31 @@ int main() {
     CHECK(tooltip_for_hit(66, 0, 0).find(L"70 modules") != std::wstring_view::npos);
     CHECK(is_newer_version(L"3.9.0", L"v3.9.1"));
 
+    // v3.9.2: SHA256SUMS.txt URL extraction, checksum parsing, tooltips 93..94 & version bump
+    {
+        const std::string fake_rel =
+            R"({"assets":[{"browser_download_url":"https://github.com/x/y/releases/download/v3.9.2/FuckWindowsBai-v3.9.2-win64.zip"},)"
+            R"({"browser_download_url":"https://github.com/x/y/releases/download/v3.9.2/SHA256SUMS.txt"}]})";
+        CHECK(find_sha256sums_download_url(fake_rel) ==
+              "https://github.com/x/y/releases/download/v3.9.2/SHA256SUMS.txt");
+        CHECK(find_sha256sums_download_url("{}").empty());
+
+        const std::string sums =
+            "\xEF\xBB\xBF"
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  FuckWindowsBai-v3.9.2-win64.zip\r\n"
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other.zip\r\n";
+        CHECK(parse_expected_sha256_for_asset(sums, "FuckWindowsBai-v3.9.2-win64.zip") ==
+              "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF");
+        CHECK(parse_expected_sha256_for_asset(sums, "other.zip") ==
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+        CHECK(parse_expected_sha256_for_asset("not a hash", "x.zip").empty());
+        CHECK(!tooltip_for_hit(93, 0, 0).empty());
+        CHECK(!tooltip_for_hit(94, 0, 0).empty());
+        CHECK(is_newer_version(L"3.9.1", L"v3.9.2"));
+    }
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 459 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 467 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

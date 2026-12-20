@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include <cmath>
+#include <cstring>
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
@@ -47,6 +48,27 @@ void open_custom_av_list_in_notepad() {
         }
     }
     ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + file.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+bool copy_wide_text_to_clipboard(HWND owner, const std::wstring& text) {
+    if (!OpenClipboard(owner)) return false;
+    EmptyClipboard();
+    const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (!mem) {
+        CloseClipboard();
+        return false;
+    }
+    void* dst = GlobalLock(mem);
+    if (dst) {
+        memcpy(dst, text.c_str(), bytes);
+        GlobalUnlock(mem);
+        SetClipboardData(CF_UNICODETEXT, mem);
+    } else {
+        GlobalFree(mem);
+    }
+    CloseClipboard();
+    return dst != nullptr;
 }
 } // namespace
 
@@ -703,7 +725,10 @@ bool MainWindow::create(HINSTANCE inst) {
     wc.hInstance = inst;
     wc.hIcon = icon_big;
     wc.hIconSm = icon_sm;
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    cur_arrow_ = LoadCursorW(nullptr, IDC_ARROW);
+    cur_hand_  = LoadCursorW(nullptr, IDC_HAND);
+    cur_ibeam_ = LoadCursorW(nullptr, IDC_IBEAM);
+    wc.hCursor = cur_arrow_;
     wc.lpszClassName = L"FuckWindowsBaiMainWindow";
     RegisterClassExW(&wc);
 
@@ -877,13 +902,14 @@ bool MainWindow::step_animations(float dt_sec) {
     main_sb_alpha_ = logic::exp_smooth(main_sb_alpha_, main_sb_target, 14.0f, dt_sec, 0.01f);
     if (main_sb_recent || std::fabs(main_sb_alpha_ - main_sb_target) > 0.01f) active = true;
 
-    bool modal_sb_hover = (info_modal_idx_ >= 0 && modal_max_scroll_ > 1.0f &&
+    const bool scrollable_modal = (info_modal_idx_ >= 0 || whats_new_modal_open_ || log_modal_open_);
+    bool modal_sb_hover = (scrollable_modal && modal_max_scroll_ > 1.0f &&
                            modal_sb_thumb_rc_.right > modal_sb_thumb_rc_.left &&
                            mouse_dip_.x >= modal_sb_thumb_rc_.left - 12.0f &&
                            mouse_dip_.x <= modal_sb_thumb_rc_.right + 8.0f &&
                            mouse_dip_.y >= modal_sb_track_top_ &&
                            mouse_dip_.y <= modal_sb_track_top_ + modal_sb_track_h_);
-    bool modal_sb_recent = (info_modal_idx_ >= 0 && modal_max_scroll_ > 1.0f && (now_ms - modal_sb_active_ms_) < 1100.0);
+    bool modal_sb_recent = (scrollable_modal && modal_max_scroll_ > 1.0f && (now_ms - modal_sb_active_ms_) < 1100.0);
     float modal_sb_target = (modal_sb_dragging_ || modal_sb_hover || modal_sb_recent) ? 1.0f : 0.0f;
     modal_sb_alpha_ = logic::exp_smooth(modal_sb_alpha_, modal_sb_target, 14.0f, dt_sec, 0.01f);
     if (modal_sb_recent || std::fabs(modal_sb_alpha_ - modal_sb_target) > 0.01f) active = true;
@@ -1062,15 +1088,17 @@ void MainWindow::trigger_update_check(bool silent) {
 
 void MainWindow::trigger_update_install() {
     std::wstring url;
+    std::wstring sha_url;
     {
         std::lock_guard lock(ui_mtx_);
         url = update_info_.download_url;
+        sha_url = update_info_.sha256_url;
     }
     if (url.empty()) {
         trigger_update_check(false);
         return;
     }
-    run_async(L"Starting update download...", [this, url] {
+    run_async(L"Starting update download...", [this, url, sha_url] {
         update_progress_.store(0.01f);
         std::wstring err;
         bool ok = AutoUpdater::download_and_launch_installer(
@@ -1085,7 +1113,8 @@ void MainWindow::trigger_update_install() {
                     PostMessageW(hwnd_, WM_APP_REFRESH, 0, 0);
                 }
             },
-            err);
+            err,
+            sha_url);
         if (ok) {
             if (!closing_.load() && hwnd_) {
                 PostMessageW(hwnd_, WM_APP_EXIT_FOR_UPDATE, 0, 0);
@@ -1124,7 +1153,7 @@ void MainWindow::switch_main_nav(int nav_idx) {
         } else if (tools_sub_ == 4 && engine_.snapshot_top_processes().empty() && !busy_.load()) {
             run_async(L"Scanning top background processes...", [this] { engine_.scan_top_processes(); }, false, -1);
         } else if (tools_sub_ == 5 && engine_.snapshot_games().empty() && !busy_.load()) {
-            run_async(L"Scanning Steam, Epic & Riot games...", [this] { engine_.scan_installed_games(); }, false, -1);
+            run_async(L"Scanning Steam, Epic, Riot, GOG & Xbox games...", [this] { engine_.scan_installed_games(); }, false, -1);
         }
     }
 }
@@ -1150,7 +1179,7 @@ void MainWindow::switch_sub_tab(int sub_idx) {
         } else if (tools_sub_ == 4 && engine_.snapshot_top_processes().empty() && !busy_.load()) {
             run_async(L"Scanning top background processes...", [this] { engine_.scan_top_processes(); }, false, -1);
         } else if (tools_sub_ == 5 && engine_.snapshot_games().empty() && !busy_.load()) {
-            run_async(L"Scanning Steam, Epic & Riot games...", [this] { engine_.scan_installed_games(); }, false, -1);
+            run_async(L"Scanning Steam, Epic, Riot, GOG & Xbox games...", [this] { engine_.scan_installed_games(); }, false, -1);
         }
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -1236,6 +1265,49 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 return HTCAPTION;
             }
             return HTCLIENT;
+        }
+
+        case WM_SETCURSOR: {
+            if (LOWORD(lp) == HTCLIENT && hwnd_) {
+                POINT pt{};
+                GetCursorPos(&pt);
+                ScreenToClient(hwnd_, &pt);
+                D2D1_POINT_2F dip{to_dip(pt.x), to_dip(pt.y)};
+                HCURSOR target = cur_arrow_;
+                const bool any_modal = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 ||
+                                        about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
+                if (cmd_palette_open_) {
+                    D2D1_RECT_F ibox{modal_rect_.left + 14.0f, modal_rect_.top + 14.0f, modal_rect_.right - 56.0f, modal_rect_.top + 52.0f};
+                    if (pt_in_rect(dip, ibox)) {
+                        target = cur_ibeam_;
+                    } else {
+                        for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+                            if ((it->kind == 86 || it->kind == 87) && pt_in_rect(dip, it->rect)) {
+                                target = cur_hand_;
+                                break;
+                            }
+                        }
+                    }
+                } else if (any_modal) {
+                    for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+                        if ((it->kind == 12 || it->kind == 13 || it->kind == 14 ||
+                             it->kind == 37 || it->kind == 38 || it->kind == 93 || it->kind == 94) &&
+                            pt_in_rect(dip, it->rect)) {
+                            target = cur_hand_;
+                            break;
+                        }
+                    }
+                } else {
+                    for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+                        if (!pt_in_rect(dip, it->rect)) continue;
+                        target = (it->kind == 23 || it->kind == 59 || it->kind == 71) ? cur_ibeam_ : cur_hand_;
+                        break;
+                    }
+                }
+                if (target) SetCursor(target);
+                return TRUE;
+            }
+            return DefWindowProcW(hwnd_, msg, wp, lp);
         }
 
         case WM_DPICHANGED: {
@@ -1460,7 +1532,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN: {
             if (update_progress_.load() >= 0.0f) return 0;
             D2D1_POINT_2F p{to_dip(GET_X_LPARAM(lp)), to_dip(GET_Y_LPARAM(lp))};
-            if ((info_modal_idx_ >= 0 || whats_new_modal_open_) && modal_max_scroll_ > 1.0f && modal_sb_track_h_ > 0.0f) {
+            if ((info_modal_idx_ >= 0 || whats_new_modal_open_ || log_modal_open_) && modal_max_scroll_ > 1.0f && modal_sb_track_h_ > 0.0f) {
                 D2D1_RECT_F grab{modal_sb_thumb_rc_.left - 8.0f, modal_sb_track_top_, modal_sb_thumb_rc_.right + 6.0f, modal_sb_track_top_ + modal_sb_track_h_};
                 if (pt_in_rect(p, grab)) {
                     modal_sb_dragging_ = true;
@@ -1553,7 +1625,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEWHEEL: {
             if (update_progress_.load() >= 0.0f) return 0;
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
-            if (info_modal_idx_ >= 0 || whats_new_modal_open_) {
+            if (info_modal_idx_ >= 0 || whats_new_modal_open_ || log_modal_open_) {
                 modal_target_scroll_y_ = logic::clamp_modal_scroll(modal_target_scroll_y_, static_cast<float>(delta) / 120.0f, 58.0f, modal_max_scroll_, 0.0f);
                 modal_sb_active_ms_ = qpc_now_ms();
                 request_anim_frame();
@@ -1567,7 +1639,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
-            if (confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_) return 0;
+            if (confirm_modal_idx_ >= 0 || about_modal_open_) return 0;
             target_scroll_y_ = logic::clamp_scroll(target_scroll_y_, static_cast<float>(delta) / 120.0f, 80.0f, max_scroll_);
             main_sb_active_ms_ = qpc_now_ms();
             request_anim_frame();
@@ -1660,6 +1732,26 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         }, true, idx);
                         return 0;
                     }
+                    if (h.kind == 93 && log_modal_open_) {
+                        auto lines = engine_.log_lines();
+                        std::wstring joined;
+                        for (const auto& ln : lines) {
+                            joined += ln;
+                            joined += L"\r\n";
+                        }
+                        if (joined.empty()) joined = L"No actions logged yet in this session.";
+                        if (copy_wide_text_to_clipboard(hwnd_, joined)) {
+                            show_toast(L"Copied " + std::to_wstring(lines.size()) + L" session log line(s) to clipboard", 1);
+                        }
+                        return 0;
+                    }
+                    if (h.kind == 94 && log_modal_open_) {
+                        std::wstring lp_path = engine_.log_file_path();
+                        if (!lp_path.empty()) {
+                            ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + lp_path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+                        }
+                        return 0;
+                    }
                 }
                 if (!pt_in_rect(p, modal_rect_)) {
                     info_modal_idx_ = -1;
@@ -1685,7 +1777,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (h.kind == 73) { ShowWindow(hwnd_, IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE); return 0; }
                 if (h.kind == 8)  { DestroyWindow(hwnd_); return 0; }
                 if (h.kind == 11) { about_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
-                if (h.kind == 35) { log_modal_open_ = true; modal_anim_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
+                if (h.kind == 35) { log_modal_open_ = true; modal_anim_ = 0.0f; modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 36) { whats_new_modal_open_ = true; modal_anim_ = 0.0f; modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; request_anim_frame(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 92) { open_custom_av_list_in_notepad(); show_toast(L"Opened custom_av_names.txt in Notepad", 1); return 0; }
                 if (h.kind == 9)  { info_modal_idx_ = h.param; modal_anim_ = 0.0f; request_anim_frame(); modal_scroll_y_ = 0.0f; modal_target_scroll_y_ = 0.0f; modal_max_scroll_ = 0.0f; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
@@ -1996,7 +2088,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                                   engine_.set_weekly_cleanup(next_state);
                               });
                 } else if (h.kind == 79) {
-                    run_async(L"Scanning Steam, Epic & Riot games...", [this] {
+                    run_async(L"Scanning Steam, Epic, Riot, GOG & Xbox games...", [this] {
                         engine_.scan_installed_games();
                     });
                 } else if (h.kind == 80) {

@@ -3,6 +3,7 @@
 #include "core/win_raii.hpp"
 
 #include <shlobj.h>
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -222,6 +223,26 @@ bool SnapshotManager::save_to_disk(std::wstring& path_out) {
             if (lf.good()) {
                 lf.close();
                 MoveFileExW(latest_tmp.c_str(), latest.c_str(), MOVEFILE_REPLACE_EXISTING);
+            }
+        }
+    }
+
+    // Rotate old snapshot_*.json backups, retaining the 10 newest files
+    {
+        std::error_code ec;
+        std::vector<std::filesystem::path> snaps;
+        for (const auto& ent : std::filesystem::directory_iterator(dir_, ec)) {
+            if (ec) break;
+            std::wstring fn = ent.path().filename().wstring();
+            if (fn.rfind(L"snapshot_", 0) == 0 && ent.path().extension() == L".json") {
+                snaps.push_back(ent.path());
+            }
+        }
+        if (snaps.size() > 10) {
+            std::sort(snaps.begin(), snaps.end());
+            for (size_t i = 0; i + 10 < snaps.size(); ++i) {
+                std::error_code rec;
+                std::filesystem::remove(snaps[i], rec);
             }
         }
     }

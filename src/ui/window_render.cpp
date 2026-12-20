@@ -249,6 +249,8 @@ void MainWindow::render() {
 
     rt_->BeginDraw();
     rt_->Clear(theme::kBg);
+    if (hits_.capacity() < 256) hits_.reserve(256);
+    if (visible_tweak_indices_.capacity() < 80) visible_tweak_indices_.reserve(80);
     hits_.clear();
     visible_tweak_indices_.clear();
     hovered_hit_key_ = 0;

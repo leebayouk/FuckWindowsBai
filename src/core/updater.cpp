@@ -4,6 +4,7 @@
 #include "core/win_raii.hpp"
 
 #include <winhttp.h>
+#include <bcrypt.h>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -39,7 +40,7 @@ std::string wide_to_utf8(const std::wstring& w) {
     return out;
 }
 
-bool check_latest_via_web_redirect(const std::wstring& ua, std::wstring& tag_out, std::wstring& url_out) {
+bool check_latest_via_web_redirect(const std::wstring& ua, std::wstring& tag_out, std::wstring& url_out, std::wstring& sha_url_out) {
     UniqueWinHttp session(WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session) return false;
@@ -78,7 +79,87 @@ bool check_latest_via_web_redirect(const std::wstring& ua, std::wstring& tag_out
     tag_out = tag;
     url_out = std::wstring(L"https://github.com/") + kRepoOwner + L"/" + kRepoName +
               L"/releases/download/" + tag + L"/" + kRepoName + L"-" + tag + L"-win64.zip";
+    sha_url_out = std::wstring(L"https://github.com/") + kRepoOwner + L"/" + kRepoName +
+                  L"/releases/download/" + tag + L"/SHA256SUMS.txt";
     return true;
+}
+bool compute_file_sha256_hex(const std::filesystem::path& file_path, std::string& hex_out) {
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0) return false;
+    struct AlgGuard { BCRYPT_ALG_HANDLE h; ~AlgGuard() { if (h) BCryptCloseAlgorithmProvider(h, 0); } } ag{alg};
+
+    DWORD hash_len = 0, cb_res = 0;
+    if (BCryptGetProperty(alg, BCRYPT_HASH_LENGTH, reinterpret_cast<PUCHAR>(&hash_len), sizeof(hash_len), &cb_res, 0) < 0 ||
+        hash_len != 32) {
+        return false;
+    }
+
+    BCRYPT_HASH_HANDLE hhash = nullptr;
+    if (BCryptCreateHash(alg, &hhash, nullptr, 0, nullptr, 0, 0) < 0) return false;
+    struct HashGuard { BCRYPT_HASH_HANDLE h; ~HashGuard() { if (h) BCryptDestroyHash(h); } } hg{hhash};
+
+    std::ifstream in(file_path, std::ios::binary);
+    if (!in) return false;
+    std::vector<BYTE> buf(65536);
+    while (in) {
+        in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+        std::streamsize got = in.gcount();
+        if (got > 0) {
+            if (BCryptHashData(hhash, buf.data(), static_cast<ULONG>(got), 0) < 0) return false;
+        }
+    }
+
+    std::vector<uint8_t> digest(hash_len);
+    if (BCryptFinishHash(hhash, digest.data(), hash_len, 0) < 0) return false;
+    hex_out = logic::bytes_to_hex(digest);
+    return hex_out.size() == 64;
+}
+
+bool fetch_https_small_text(const std::wstring& url, const std::wstring& ua, std::string& body_out) {
+    URL_COMPONENTS uc{};
+    uc.dwStructSize = sizeof(uc);
+    wchar_t host[256]{};
+    wchar_t path[1024]{};
+    uc.lpszHostName = host;
+    uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = path;
+    uc.dwUrlPathLength = 1024;
+    if (!WinHttpCrackUrl(url.c_str(), static_cast<DWORD>(url.size()), 0, &uc) ||
+        uc.nScheme != INTERNET_SCHEME_HTTPS) {
+        return false;
+    }
+    UniqueWinHttp session(WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+    if (!session) return false;
+    DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
+    WinHttpSetOption(session.h, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
+    WinHttpSetTimeouts(session.h, 6000, 6000, 8000, 10000);
+
+    UniqueWinHttp connect(WinHttpConnect(session.h, host, uc.nPort, 0));
+    if (!connect) return false;
+    UniqueWinHttp req(WinHttpOpenRequest(connect.h, L"GET", path, nullptr,
+                                         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
+    if (!req) return false;
+    if (!WinHttpSendRequest(req.h, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+        !WinHttpReceiveResponse(req.h, nullptr)) {
+        return false;
+    }
+    DWORD status_code = 0;
+    DWORD sc_size = sizeof(status_code);
+    WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                        WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &sc_size, WINHTTP_NO_HEADER_INDEX);
+    if (status_code != 200) return false;
+
+    body_out.clear();
+    DWORD avail = 0;
+    while (WinHttpQueryDataAvailable(req.h, &avail) && avail > 0) {
+        std::vector<char> chunk(avail);
+        DWORD read = 0;
+        if (!WinHttpReadData(req.h, chunk.data(), avail, &read) || read == 0) break;
+        body_out.append(chunk.data(), read);
+        if (body_out.size() > 64 * 1024) break;
+    }
+    return !body_out.empty();
 }
 } // namespace
 
@@ -126,11 +207,12 @@ UpdateInfo AutoUpdater::check_latest() {
     WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                         WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &sc_size, WINHTTP_NO_HEADER_INDEX);
     if (status_code != 200) {
-        std::wstring fb_tag, fb_url;
-        if (check_latest_via_web_redirect(ua, fb_tag, fb_url)) {
+        std::wstring fb_tag, fb_url, fb_sha;
+        if (check_latest_via_web_redirect(ua, fb_tag, fb_url, fb_sha)) {
             info.checked = true;
             info.latest_version = fb_tag;
             info.download_url = fb_url;
+            info.sha256_url = fb_sha;
             if (is_newer_version(info.current_version, info.latest_version)) {
                 info.available = true;
                 info.status = L"Update available: " + info.latest_version + L" (current v" + info.current_version + L")";
@@ -160,6 +242,7 @@ UpdateInfo AutoUpdater::check_latest() {
 
     std::string tag = logic::extract_json_string(body, "tag_name");
     std::string zip_url = logic::find_zip_download_url(body);
+    std::string sha_url = logic::find_sha256sums_download_url(body);
     if (tag.empty()) {
         info.status = L"No published GitHub release found yet";
         return info;
@@ -168,6 +251,7 @@ UpdateInfo AutoUpdater::check_latest() {
     info.checked = true;
     info.latest_version = utf8_to_wide(tag);
     info.download_url = utf8_to_wide(zip_url);
+    info.sha256_url = utf8_to_wide(sha_url);
 
     if (is_newer_version(info.current_version, info.latest_version) && !info.download_url.empty()) {
         info.available = true;
@@ -182,7 +266,8 @@ UpdateInfo AutoUpdater::check_latest() {
 bool AutoUpdater::download_and_launch_installer(
     const std::wstring& download_url,
     const std::function<void(float, const std::wstring&)>& on_progress,
-    std::wstring& err_out) {
+    std::wstring& err_out,
+    const std::wstring& sha256_url) {
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof(uc);
     wchar_t host[256]{};
@@ -278,8 +363,30 @@ bool AutoUpdater::download_and_launch_installer(
     check.read(magic, 2);
     check.close();
     if (downloaded < 1024 || magic[0] != 'P' || magic[1] != 'K') {
+        std::error_code ec;
+        std::filesystem::remove(zip_path, ec);
         err_out = L"Downloaded file is not a valid ZIP archive";
         return false;
+    }
+
+    if (!sha256_url.empty()) {
+        if (on_progress) on_progress(0.94f, L"Verifying SHA-256 package checksum...");
+        std::string sums_body;
+        if (fetch_https_small_text(sha256_url, ua, sums_body)) {
+            std::string asset_name = wide_to_utf8(download_url);
+            size_t slash = asset_name.find_last_of('/');
+            if (slash != std::string::npos) asset_name = asset_name.substr(slash + 1);
+            std::string expected = logic::parse_expected_sha256_for_asset(sums_body, asset_name);
+            if (!expected.empty()) {
+                std::string actual;
+                if (!compute_file_sha256_hex(zip_path, actual) || actual != expected) {
+                    std::error_code ec;
+                    std::filesystem::remove(zip_path, ec);
+                    err_out = L"SHA-256 checksum mismatch (update download corrupted or tampered)";
+                    return false;
+                }
+            }
+        }
     }
 
     wchar_t exe_path[MAX_PATH]{};

@@ -709,7 +709,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
                     case 2: return L"Inspect and toggle third-party updater and Windows telemetry scheduled tasks.";
                     case 3: return L"32 one-click repairs for Settings->Devices crash, VAN-81, EAC/BattlEye, Wi-Fi, VPN, Clock, Game Bar, Webcam/Mic, GPU/MPO, Audio & SFC.";
                     case 4: return L"GPU shader cache & crash-dump cleaner, live ping & jitter monitor, and top background RAM inspector.";
-                    case 5: return L"Per-Game Optimizer: Scan Steam, Epic & Riot games for High-Perf GPU and High CPU Priority.";
+                    case 5: return L"Per-Game Optimizer: Scan Steam, Epic, Riot, GOG, Xbox & Custom games for GPU, CPU & FSO toggles.";
                     default: return {};
                 }
             }
@@ -745,7 +745,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 76: return L"Switch primary monitor to its highest supported refresh rate at the current resolution.";
         case 77: return L"Dismiss the Before vs After optimization summary.";
         case 78: return L"Register a weekly Windows Scheduled Task to silently clean shader & temp caches (runs --clean and exits).";
-        case 79: return L"Scan Steam, Epic Games, and Riot Games libraries for installed game executables.";
+        case 79: return L"Scan Steam, Epic, Riot, GOG, Xbox, and Custom libraries for installed game executables.";
         case 80: return L"Toggle Windows High Performance GPU preference (GpuPreference=2) for this game without losing AutoHDR.";
         case 81: return L"Toggle IFEO High CPU Priority (CpuPriorityClass=3) for this game executable.";
         case 82: return L"Click card to expand or collapse inline explanation and safety details.";
@@ -759,6 +759,8 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 90: return L"Export your currently applied tweak IDs to a portable JSON profile file.";
         case 91: return L"Import and apply a saved JSON tweak profile (creates a snapshot first if needed).";
         case 92: return L"Open custom_av_names.txt in Notepad to add custom third-party AV/bloat names for removal.";
+        case 93: return L"Copy the full session action log to your clipboard.";
+        case 94: return L"Open the persistent session.log file directly in Notepad.";
         default: return {};
     }
 }
@@ -1887,6 +1889,71 @@ inline bool appx_full_name_matches_package(std::wstring_view full_name, std::wst
     if (pkg_name.empty() || full_name.size() <= pkg_name.size()) return false;
     if (!iequals_wide(full_name.substr(0, pkg_name.size()), pkg_name)) return false;
     return full_name[pkg_name.size()] == L'_';
+}
+
+// 41. GitHub Release SHA256SUMS.txt asset lookup & checksum parser (v3.9.2)
+inline std::string find_sha256sums_download_url(std::string_view body) {
+    size_t pos = 0;
+    while (true) {
+        size_t found = body.find("\"browser_download_url\"", pos);
+        if (found == std::string_view::npos) break;
+        std::string url = extract_json_string(body, "browser_download_url", found);
+        if (ends_with_ci(url, "SHA256SUMS.txt")) return url;
+        pos = found + 22;
+    }
+    return {};
+}
+
+inline std::string parse_expected_sha256_for_asset(std::string_view sums_text, std::string_view asset_name) {
+    auto is_hex64 = [](std::string_view s) {
+        if (s.size() != 64) return false;
+        for (char c : s) {
+            bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!ok) return false;
+        }
+        return true;
+    };
+    auto to_upper = [](std::string_view s) {
+        std::string out;
+        out.reserve(s.size());
+        for (char c : s) {
+            out.push_back((c >= 'a' && c <= 'f') ? static_cast<char>(c - 'a' + 'A') : c);
+        }
+        return out;
+    };
+
+    if (sums_text.size() >= 3 &&
+        static_cast<unsigned char>(sums_text[0]) == 0xEF &&
+        static_cast<unsigned char>(sums_text[1]) == 0xBB &&
+        static_cast<unsigned char>(sums_text[2]) == 0xBF) {
+        sums_text.remove_prefix(3);
+    }
+
+    std::string fallback_hash;
+    size_t pos = 0;
+    while (pos < sums_text.size()) {
+        size_t nl = sums_text.find('\n', pos);
+        std::string_view line = (nl == std::string_view::npos)
+            ? sums_text.substr(pos)
+            : sums_text.substr(pos, nl - pos);
+        pos = (nl == std::string_view::npos) ? sums_text.size() : (nl + 1);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.remove_suffix(1);
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
+        if (line.size() < 64) continue;
+
+        std::string_view hash_part = line.substr(0, 64);
+        if (!is_hex64(hash_part)) continue;
+        std::string upper = to_upper(hash_part);
+
+        std::string_view rest = line.substr(64);
+        while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t' || rest.front() == '*')) rest.remove_prefix(1);
+        if (fallback_hash.empty()) fallback_hash = upper;
+
+        if (!asset_name.empty() && !rest.empty()) {
+            if (ends_with_ci(rest, asset_name)) return upper;
+        }
+    }
+    return fallback_hash;
 }
 
 } // namespace maxopt::logic

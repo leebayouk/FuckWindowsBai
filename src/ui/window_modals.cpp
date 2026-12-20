@@ -288,7 +288,10 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
     } else if (log_modal_open_) {
         begin_modal_frame(0.68f);
 
-        D2D1_RECT_F m{sz.width * 0.5f - 380, sz.height * 0.5f - 230, sz.width * 0.5f + 380, sz.height * 0.5f + 230};
+        float mw = std::min(780.0f, sz.width - 48.0f);
+        float mh = std::min(520.0f, sz.height - 48.0f);
+        D2D1_RECT_F m{sz.width * 0.5f - mw * 0.5f, sz.height * 0.5f - mh * 0.5f,
+                      sz.width * 0.5f + mw * 0.5f, sz.height * 0.5f + mh * 0.5f};
         modal_rect_ = m;
         fill_rrect(m, 12.0f, theme::kElevated);
         draw_rrect(m, 12.0f, theme::kBorderStrong);
@@ -302,14 +305,80 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         draw_text(L"X", font_badge_.ptr, close_r, theme::kText);
         hits_.push_back({close_r, 12, 0});
 
+        D2D1_RECT_F sv{m.left + 18.0f, m.top + 66.0f, m.right - 18.0f, m.bottom - 56.0f};
+        float sv_h = std::max(40.0f, sv.bottom - sv.top);
+        fill_rrect(sv, 8.0f, theme::kBg);
+        draw_rrect(sv, 8.0f, theme::kBorder);
+        rt_->PushAxisAlignedClip(sv, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
         auto lines = engine_.log_lines();
         std::wstring joined;
-        size_t start = (lines.size() > 18) ? (lines.size() - 18) : 0;
+        size_t start = (lines.size() > 200) ? (lines.size() - 200) : 0;
         for (size_t i = start; i < lines.size(); ++i) {
-            joined += lines[i] + L"\n";
+            if (!joined.empty()) joined += L"\n";
+            joined += lines[i];
         }
         if (joined.empty()) joined = L"No actions logged yet in this session.";
-        draw_text(joined, font_small_.ptr, {m.left + 20, m.top + 68, m.right - 20, m.bottom - 16}, theme::kMuted);
+
+        const float text_w = std::max(120.0f, (sv.right - sv.left) - 28.0f);
+        ComPtr<IDWriteTextLayout> log_layout;
+        float content_h = 40.0f;
+        if (SUCCEEDED(dw_factory_->CreateTextLayout(
+                joined.c_str(), static_cast<UINT32>(joined.size()),
+                font_small_.ptr, text_w, 12000.0f, log_layout.put())) && log_layout) {
+            DWRITE_TEXT_METRICS tm{};
+            if (SUCCEEDED(log_layout->GetMetrics(&tm))) {
+                content_h = std::max(28.0f, tm.height + 20.0f);
+            }
+            brush_->SetColor(theme::kSubtleText);
+            rt_->DrawTextLayout({sv.left + 12.0f, sv.top + 10.0f - modal_scroll_y_}, log_layout.ptr, brush_.ptr);
+        } else {
+            draw_text(joined, font_small_.ptr, {sv.left + 12.0f, sv.top + 10.0f, sv.right - 14.0f, sv.bottom - 8.0f}, theme::kMuted);
+        }
+
+        modal_max_scroll_ = std::max(0.0f, content_h - sv_h);
+        if (modal_scroll_y_ > modal_max_scroll_) modal_scroll_y_ = modal_max_scroll_;
+        if (modal_target_scroll_y_ > modal_max_scroll_) modal_target_scroll_y_ = modal_max_scroll_;
+
+        modal_sb_track_top_ = sv.top + 4.0f;
+        modal_sb_track_h_ = std::max(0.0f, sv_h - 8.0f);
+        modal_sb_thumb_h_ = 0.0f;
+        modal_sb_thumb_rc_ = {};
+        if (modal_max_scroll_ > 1.0f && sv_h > 40.0f) {
+            float thumb_h = std::max(30.0f, modal_sb_track_h_ * (sv_h / content_h));
+            float thumb_y = modal_sb_track_top_ + (modal_sb_track_h_ - thumb_h) * (modal_scroll_y_ / modal_max_scroll_);
+            bool sb_hot = modal_sb_dragging_ || (mouse_dip_.x >= sv.right - 16.0f && mouse_dip_.x <= sv.right + 4.0f &&
+                                                 mouse_dip_.y >= modal_sb_track_top_ && mouse_dip_.y <= modal_sb_track_top_ + modal_sb_track_h_);
+            float sb_w = sb_hot ? 6.5f : 4.5f;
+            modal_sb_thumb_h_ = thumb_h;
+            modal_sb_thumb_rc_ = {sv.right - sb_w - 2.0f, thumb_y, sv.right - 2.0f, thumb_y + thumb_h};
+            if (modal_sb_alpha_ > 0.01f) {
+                D2D1_COLOR_F sb_col = sb_hot ? theme::kMuted : theme::kBorderStrong;
+                sb_col.a = modal_sb_alpha_ * (sb_hot ? 0.92f : 0.72f);
+                fill_rrect(modal_sb_thumb_rc_, sb_w * 0.5f, sb_col);
+            }
+        }
+        rt_->PopAxisAlignedClip();
+
+        auto draw_lbtn = [&](D2D1_RECT_F r, const wchar_t* lbl, D2D1_COLOR_F bg, D2D1_COLOR_F fg, int kind) {
+            bool hot = pt_in_rect(mouse_dip_, r);
+            uint64_t hkey = make_hit_key(kind, 0);
+            if (hot) hovered_hit_key_ = hkey;
+            bool pressed = (hot && pressed_hit_key_ == hkey);
+            float ht = 0.0f;
+            if (auto it = hover_alphas_.find(hkey); it != hover_alphas_.end()) ht = it->second;
+            else if (hot) ht = 0.25f;
+            D2D1_RECT_F dr = pressed ? D2D1::RectF(r.left, r.top + 1.0f, r.right, r.bottom + 1.0f) : r;
+            fill_rrect(dr, 7.0f, pressed ? theme::kBtnPressed : lerp_color(bg, theme::kCardHover, ht));
+            draw_rrect(dr, 7.0f, lerp_color(theme::kBorder, theme::kBorderStrong, ht));
+            draw_text(lbl, font_badge_.ptr, dr, fg);
+            hits_.push_back({r, kind, 0});
+        };
+        draw_text(std::to_wstring(lines.size()) + L" log entry(s)", font_small_.ptr,
+                  {m.left + 20, m.bottom - 38, m.left + 200, m.bottom - 14}, theme::kMuted);
+        draw_lbtn({m.right - 344, m.bottom - 44, m.right - 242, m.bottom - 12}, L"Copy Log", theme::kBtnPrimary, theme::kText, 93);
+        draw_lbtn({m.right - 234, m.bottom - 44, m.right - 114, m.bottom - 12}, L"Open Log File", theme::kBg, theme::kSubtleText, 94);
+        draw_lbtn({m.right - 106, m.bottom - 44, m.right - 18, m.bottom - 12}, L"Close", theme::kCard, theme::kText, 12);
     } else if (whats_new_modal_open_) {
         begin_modal_frame(0.70f);
 

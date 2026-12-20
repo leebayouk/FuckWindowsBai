@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FuckWindowsBai VERSION 3.9.1 LANGUAGES CXX)
+project(FuckWindowsBai VERSION 3.9.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -101,6 +101,7 @@ target_link_libraries(FuckWindowsBai PRIVATE
     setupapi
     taskschd
     winhttp
+    bcrypt
     advapi32
     ole32
     oleaut32

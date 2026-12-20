@@ -53,7 +53,9 @@ private:
         // 76=fix_refresh_rate, 77=dismiss_opt_comp, 78=toggle_weekly_cleanup,
         // 79=scan_games, 80=toggle_game_gpu, 81=toggle_game_cpu,
         // 82=toggle_expand_card, 83=toggle_mica_backdrop, 84=toggle_reduced_motion,
-        // 85=open_command_palette, 86=cmd_palette_item, 87=cmd_palette_close
+        // 85=open_command_palette, 86=cmd_palette_item, 87=cmd_palette_close,
+        // 88=add_custom_game, 89=toggle_game_fso, 90=export_profile, 91=import_profile,
+        // 92=edit_custom_av_list, 93=copy_session_log, 94=open_session_log_file
         int param = 0;
     };
 
@@ -244,6 +246,9 @@ private:
 
     std::thread worker_;
     std::vector<HitRect> hits_;
+    HCURSOR cur_arrow_ = nullptr;
+    HCURSOR cur_hand_ = nullptr;
+    HCURSOR cur_ibeam_ = nullptr;
 
     ComPtr<ID2D1Factory1> d2d_factory_;
     ComPtr<ID3D11Device> d3d_device_;
