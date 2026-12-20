@@ -331,6 +331,26 @@ size_t OptimizerEngine::troubleshooter_count() const {
     return troubleshooter_.items().size();
 }
 
+size_t OptimizerEngine::startup_count() const {
+    std::lock_guard lock(mtx_);
+    return startup_.count();
+}
+
+size_t OptimizerEngine::appx_count() const {
+    std::lock_guard lock(mtx_);
+    return appx_browser_.count();
+}
+
+size_t OptimizerEngine::task_count() const {
+    std::lock_guard lock(mtx_);
+    return task_mgr_.count();
+}
+
+size_t OptimizerEngine::game_count() const {
+    std::lock_guard lock(mtx_);
+    return game_scanner_.count();
+}
+
 std::wstring OptimizerEngine::last_log() const {
     std::lock_guard lock(mtx_);
     return last_log_;

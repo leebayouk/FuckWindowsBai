@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -206,4 +207,53 @@ inline std::wstring format_win32_error(DWORD code) {
 }
 
 } // namespace reg
+
+namespace str {
+
+inline std::wstring utf8_to_wide(std::string_view s) {
+    if (s.empty()) return {};
+    int sz = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    if (sz <= 0) return {};
+    std::wstring out(static_cast<size_t>(sz), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), sz);
+    return out;
+}
+
+inline std::string wide_to_utf8(std::wstring_view w) {
+    if (w.empty()) return {};
+    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    if (sz <= 0) return {};
+    std::string out(static_cast<size_t>(sz), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
+    return out;
+}
+
+} // namespace str
+
+namespace proc {
+
+inline bool run_hidden(std::wstring cmdline, DWORD timeout_ms = 20000) {
+    if (cmdline.empty()) return false;
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, cmdline.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        return false;
+    }
+    UniqueHandle hp(pi.hProcess), ht(pi.hThread);
+    if (WaitForSingleObject(hp.h, timeout_ms) != WAIT_OBJECT_0) return false;
+    DWORD code = 1;
+    GetExitCodeProcess(hp.h, &code);
+    return code == 0;
+}
+
+inline bool run_hidden_ps(const std::wstring& ps_cmd, DWORD timeout_ms = 30000) {
+    return run_hidden(
+        L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + ps_cmd + L"\"",
+        timeout_ms);
+}
+
+} // namespace proc
 } // namespace maxopt

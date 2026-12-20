@@ -1093,7 +1093,7 @@ void MainWindow::render() {
         // Compact Hardware Telemetry + Safe Gaming Optimization Progress Strip
         int rec_tot = 0, rec_ok = 0;
         for (const auto& tv : items) {
-            if (tv.is_optional) continue;
+            if (tv.is_optional || logic::should_skip_tweak_for_hardware(tv.id, sys_now.on_battery, sys_now.low_ram, sys_now.has_ssd)) continue;
             ++rec_tot;
             if (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) ++rec_ok;
         }
@@ -1170,13 +1170,17 @@ void MainWindow::render() {
     }
     // ==================== 2. SYSTEM TOOLS (Troubleshooter in Simple Mode; full 5-tab suite in Advanced Mode) ====================
     else if (selected_nav_ == kNavTools) {
-        auto startup_items = engine_.snapshot_startup();
-        auto appx_items    = engine_.snapshot_appx();
-        auto task_items    = engine_.snapshot_tasks();
-        auto repair_items  = engine_.snapshot_troubleshooter();
-        auto game_items    = engine_.snapshot_games();
+        if (!advanced_mode_ && tools_sub_ != 3 && tools_sub_ != 4) tools_sub_ = 3;
+        const size_t startup_cnt = engine_.startup_count();
+        const size_t appx_cnt    = engine_.appx_count();
+        const size_t task_cnt    = engine_.task_count();
+        const size_t game_cnt    = engine_.game_count();
+        auto startup_items = (tools_sub_ == 0) ? engine_.snapshot_startup() : std::vector<StartupEntry>{};
+        auto appx_items    = (tools_sub_ == 1) ? engine_.snapshot_appx() : std::vector<AppxItem>{};
+        auto task_items    = (tools_sub_ == 2) ? engine_.snapshot_tasks() : std::vector<ScheduledTaskItem>{};
+        auto repair_items  = (tools_sub_ == 3) ? engine_.snapshot_troubleshooter() : std::vector<TroubleshootItem>{};
+        auto game_items    = (tools_sub_ == 5) ? engine_.snapshot_games() : std::vector<GameEntry>{};
         if (!advanced_mode_) {
-            if (tools_sub_ != 3 && tools_sub_ != 4) tools_sub_ = 3;
             if (tools_sub_ == 4) {
                 float ty = kTitleH + content_y - snapped_scroll_y;
                 if (ty + 36.0f >= kTitleH && ty <= sz.height - bottom_bar_h) {
@@ -1204,11 +1208,11 @@ void MainWindow::render() {
                 float tx = card_l;
                 for (int s = 0; s < 6; ++s) {
                     std::wstring slbl = kToolsSubLabels[s];
-                    if (s == 0) slbl += L" (" + std::to_wstring(startup_items.size()) + L")";
-                    else if (s == 1 && !appx_items.empty()) slbl += L" (" + std::to_wstring(appx_items.size()) + L")";
-                    else if (s == 2 && !task_items.empty()) slbl += L" (" + std::to_wstring(task_items.size()) + L")";
-                    else if (s == 3) slbl += L" (" + std::to_wstring(repair_items.size()) + L")";
-                    else if (s == 5 && !game_items.empty()) slbl += L" (" + std::to_wstring(game_items.size()) + L")";
+                    if (s == 0) slbl += L" (" + std::to_wstring(startup_cnt) + L")";
+                    else if (s == 1 && appx_cnt > 0) slbl += L" (" + std::to_wstring(appx_cnt) + L")";
+                    else if (s == 2 && task_cnt > 0) slbl += L" (" + std::to_wstring(task_cnt) + L")";
+                    else if (s == 3) slbl += L" (" + std::to_wstring(repair_cnt) + L")";
+                    else if (s == 5 && game_cnt > 0) slbl += L" (" + std::to_wstring(game_cnt) + L")";
                     bool sel = (tools_sub_ == s);
                     draw_btn({tx, ty, tx + sw, ty + 34.0f}, slbl,
                              sel ? (s == 3 ? theme::kAmberBg : theme::kBtnPrimary) : theme::kCard,
@@ -1738,7 +1742,7 @@ void MainWindow::render() {
         const auto& sys = sys_now;
         int rec_total = 0, rec_done = 0;
         for (const auto& tv : items) {
-            if (tv.is_optional) continue;
+            if (tv.is_optional || logic::should_skip_tweak_for_hardware(tv.id, sys_now.on_battery, sys_now.low_ram, sys_now.has_ssd)) continue;
             ++rec_total;
             if (tv.state == TweakState::Applied || tv.state == TweakState::RebootNeeded) ++rec_done;
         }

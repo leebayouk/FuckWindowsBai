@@ -20,6 +20,7 @@ class GameScanner {
 public:
     void scan();
     std::vector<GameEntry> entries() const { return entries_; }
+    size_t count() const { return entries_.size(); }
     bool add_custom_game(const std::wstring& exe_path, std::wstring& msg_out);
     bool set_high_perf_gpu(size_t index, bool enable, std::wstring& msg_out);
     bool set_high_cpu_priority(size_t index, bool enable, std::wstring& msg_out);

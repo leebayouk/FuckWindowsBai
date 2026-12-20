@@ -13,21 +13,7 @@ constexpr wchar_t kWinAiPol[] = L"SOFTWARE\\Policies\\Microsoft\\Windows\\Window
 constexpr wchar_t kStateKey[] = L"SOFTWARE\\FuckWindowsBai";
 constexpr wchar_t kTcpStateVal[] = L"TcpModernCongestion";
 
-bool run_hidden_netsh(const std::wstring& args) {
-    std::wstring cmd = L"netsh.exe " + args;
-    STARTUPINFOW si{sizeof(si)};
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        return false;
-    }
-    UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    if (WaitForSingleObject(hp.h, 15000) != WAIT_OBJECT_0) return false;
-    DWORD code = 1;
-    GetExitCodeProcess(hp.h, &code);
-    return code == 0;
-}
+bool run_hidden_netsh(const std::wstring& args) { return proc::run_hidden(L"netsh.exe " + args, 15000); }
 } // namespace
 
 // ===================== 1. DirectXWindowedVrrTweak =====================

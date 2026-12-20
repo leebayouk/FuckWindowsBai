@@ -16,14 +16,7 @@ constexpr wchar_t kGpuPrefKey[]  = L"Software\\Microsoft\\DirectX\\UserGpuPrefer
 constexpr wchar_t kIfeoRoot[]    = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\";
 constexpr wchar_t kAppCompatKey[]= L"Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
 
-std::string wide_to_utf8_gs(const std::wstring& w) {
-    if (w.empty()) return {};
-    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (sz <= 0) return {};
-    std::string out(static_cast<size_t>(sz), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
-    return out;
-}
+std::string wide_to_utf8_gs(const std::wstring& w) { return str::wide_to_utf8(w); }
 
 std::filesystem::path custom_games_file_path() {
     wchar_t* prog_data = nullptr;
@@ -35,14 +28,7 @@ std::filesystem::path custom_games_file_path() {
     return std::filesystem::current_path() / L"custom_games.txt";
 }
 
-std::wstring utf8_to_wide(std::string_view s) {
-    if (s.empty()) return {};
-    int sz = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    if (sz <= 0) return {};
-    std::wstring out(static_cast<size_t>(sz), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), sz);
-    return out;
-}
+std::wstring utf8_to_wide(std::string_view s) { return str::utf8_to_wide(s); }
 
 bool is_helper_exe(const std::wstring& name) {
     static constexpr const wchar_t* kSkip[] = {

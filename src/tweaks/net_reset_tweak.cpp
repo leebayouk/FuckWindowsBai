@@ -4,22 +4,7 @@
 namespace maxopt {
 
 namespace {
-bool run_hidden_exe(const wchar_t* cmdline) {
-    std::wstring cmd(cmdline);
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        return false;
-    }
-    UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    if (WaitForSingleObject(hp.h, 20000) != WAIT_OBJECT_0) return false;
-    DWORD code = 1;
-    GetExitCodeProcess(hp.h, &code);
-    return code == 0;
-}
+bool run_hidden_exe(const wchar_t* cmdline) { return proc::run_hidden(cmdline ? cmdline : L"", 20000); }
 } // namespace
 
 TweakState NetworkStackResetTweak::inspect(std::wstring& detail_out) {

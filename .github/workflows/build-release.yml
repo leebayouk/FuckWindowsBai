@@ -17,6 +17,16 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v7
 
+      - name: Verify Tag Matches version.hpp
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tagVer = $env:GITHUB_REF_NAME.TrimStart('v')
+          $verLine = (Get-Content src/core/version.hpp | Select-String 'kAppVersion').Line
+          if ($verLine -notmatch [regex]::Escape("L`"$tagVer`"")) {
+            throw "Tag $env:GITHUB_REF_NAME does not match src/core/version.hpp ($verLine)"
+          }
+
       - name: Configure CMake (x64)
         run: cmake -S . -B build -A x64
 
@@ -42,6 +52,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: FuckWindowsBai-${{ env.VERSION }}-win64
+          if-no-files-found: error
+          overwrite: true
           path: |
             ${{ env.ZIP_PATH }}
             dist/SHA256SUMS.txt

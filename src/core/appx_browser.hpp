@@ -16,6 +16,7 @@ class AppxBrowser {
 public:
     void scan();
     std::vector<AppxItem> items() const { return items_; }
+    size_t count() const { return items_.size(); }
     bool remove_item(size_t index, std::wstring& msg_out);
 
 private:

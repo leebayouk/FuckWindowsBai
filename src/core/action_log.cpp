@@ -1,6 +1,6 @@
 #include "core/action_log.hpp"
+#include "core/win_raii.hpp"
 
-#include <windows.h>
 #include <shlobj.h>
 #include <cstdio>
 #include <filesystem>
@@ -9,14 +9,7 @@
 namespace maxopt {
 
 namespace {
-std::string to_utf8(const std::wstring& w) {
-    if (w.empty()) return {};
-    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (sz <= 0) return {};
-    std::string out(static_cast<size_t>(sz), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
-    return out;
-}
+constexpr unsigned long long kMaxLogBytes = 1024ULL * 1024ULL; // 1 MB rotation cap
 
 std::wstring current_timestamp() {
     SYSTEMTIME st{};
@@ -38,7 +31,13 @@ ActionLog::ActionLog() {
     }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
-    log_path_ = (dir / L"session.log").wstring();
+    auto log_file = dir / L"session.log";
+    if (std::filesystem::exists(log_file, ec) && std::filesystem::file_size(log_file, ec) > kMaxLogBytes && !ec) {
+        auto old_file = dir / L"session.log.old";
+        std::filesystem::remove(old_file, ec);
+        std::filesystem::rename(log_file, old_file, ec);
+    }
+    log_path_ = log_file.wstring();
 }
 
 void ActionLog::append(const std::wstring& msg) {
@@ -50,7 +49,7 @@ void ActionLog::append(const std::wstring& msg) {
     }
     std::ofstream f(std::filesystem::path(log_path_), std::ios::binary | std::ios::app);
     if (f) {
-        f << to_utf8(entry) << "\n";
+        f << str::wide_to_utf8(entry) << "\n";
     }
 }
 

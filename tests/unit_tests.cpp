@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.9.2");
-    CHECK(notes[2].version == L"v3.9.0");
+    CHECK(notes[0].version == L"v3.9.3");
+    CHECK(notes[2].version == L"v3.9.1");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -772,8 +772,25 @@ int main() {
         CHECK(is_newer_version(L"3.9.1", L"v3.9.2"));
     }
 
+    // v3.9.3: Sanitized clipboard paste helper & version bump
+    {
+        std::wstring host;
+        append_sanitized_input(host, L" 1.1.1.1 \r\nignored", 16, false);
+        CHECK(host == L"1.1.1.1");
+
+        std::wstring q = L"amd ";
+        append_sanitized_input(q, L"radeon\tgpu\nnext", 10, true);
+        CHECK(q == L"amd radeon");
+
+        std::wstring capped = L"abc";
+        append_sanitized_input(capped, L"defgh", 5, true);
+        CHECK(capped == L"abcde");
+
+        CHECK(is_newer_version(L"3.9.2", L"v3.9.3"));
+    }
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 467 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 471 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

@@ -7,21 +7,7 @@ namespace maxopt {
 namespace {
 constexpr wchar_t kTcpKey[] = L"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters";
 
-bool run_cmd(const std::wstring& cmdline) {
-    std::wstring cmd = cmdline;
-    STARTUPINFOW si{sizeof(si)};
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        return false;
-    }
-    UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    if (WaitForSingleObject(hp.h, 25000) != WAIT_OBJECT_0) return false;
-    DWORD code = 1;
-    GetExitCodeProcess(hp.h, &code);
-    return code == 0;
-}
+bool run_cmd(const std::wstring& cmdline) { return proc::run_hidden(cmdline, 25000); }
 } // namespace
 
 TweakState NetworkRssTuningTweak::inspect(std::wstring& detail_out) {

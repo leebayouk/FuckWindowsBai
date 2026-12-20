@@ -70,6 +70,19 @@ bool copy_wide_text_to_clipboard(HWND owner, const std::wstring& text) {
     CloseClipboard();
     return dst != nullptr;
 }
+
+std::wstring read_wide_text_from_clipboard(HWND owner) {
+    if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(owner)) return {};
+    std::wstring out;
+    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+        if (const wchar_t* ptr = static_cast<const wchar_t*>(GlobalLock(h))) {
+            out.assign(ptr);
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    return out;
+}
 } // namespace
 
 MainWindow::MainWindow(OptimizerEngine& engine) : engine_(engine) {
@@ -717,10 +730,11 @@ bool MainWindow::create(HINSTANCE inst) {
     int cy_big = GetSystemMetrics(SM_CYICON);
     int cx_sm  = GetSystemMetrics(SM_CXSMICON);
     int cy_sm  = GetSystemMetrics(SM_CYSMICON);
-    HICON icon_big = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_big, cy_big, LR_DEFAULTCOLOR));
-    HICON icon_sm  = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_sm, cy_sm, LR_DEFAULTCOLOR));
+    HICON icon_big = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_big, cy_big, LR_DEFAULTCOLOR | LR_SHARED));
+    HICON icon_sm  = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx_sm, cy_sm, LR_DEFAULTCOLOR | LR_SHARED));
 
     WNDCLASSEXW wc{sizeof(wc)};
+    wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = inst;
     wc.hIcon = icon_big;
@@ -1343,6 +1357,20 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (cmd_palette_open_) {
                 if (wp == VK_ESCAPE) { close_command_palette(); return 0; }
+                if (ctrl && wp == 'V') {
+                    logic::append_sanitized_input(cmd_palette_query_, read_wide_text_from_clipboard(hwnd_), 48, true);
+                    cmd_palette_sel_ = 0;
+                    rebuild_palette_results();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if (ctrl && (wp == VK_BACK || wp == 'U')) {
+                    cmd_palette_query_.clear();
+                    cmd_palette_sel_ = 0;
+                    rebuild_palette_results();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
                 if (wp == VK_DOWN && !cmd_palette_results_.empty()) {
                     cmd_palette_sel_ = (cmd_palette_sel_ + 1) % static_cast<int>(cmd_palette_results_.size());
                     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -1396,7 +1424,46 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
             }
+            if ((info_modal_idx_ >= 0 || whats_new_modal_open_ || log_modal_open_) && modal_max_scroll_ > 1.0f) {
+                float next_ms = modal_target_scroll_y_;
+                bool handled = true;
+                if (wp == VK_DOWN)       next_ms = std::min(modal_max_scroll_, modal_target_scroll_y_ + 48.0f);
+                else if (wp == VK_UP)    next_ms = std::max(0.0f, modal_target_scroll_y_ - 48.0f);
+                else if (wp == VK_NEXT)  next_ms = std::min(modal_max_scroll_, modal_target_scroll_y_ + 220.0f);
+                else if (wp == VK_PRIOR) next_ms = std::max(0.0f, modal_target_scroll_y_ - 220.0f);
+                else if (wp == VK_HOME)  next_ms = 0.0f;
+                else if (wp == VK_END)   next_ms = modal_max_scroll_;
+                else handled = false;
+                if (handled) {
+                    modal_target_scroll_y_ = next_ms;
+                    modal_sb_active_ms_ = qpc_now_ms();
+                    request_anim_frame();
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+            }
             if (ctrl && !any_modal) {
+                if (wp == 'V' && (ping_host_focused_ || repair_search_focused_ || search_focused_)) {
+                    std::wstring clip = read_wide_text_from_clipboard(hwnd_);
+                    if (ping_host_focused_) {
+                        logic::append_sanitized_input(ping_host_input_, clip, 48, false);
+                    } else if (repair_search_focused_) {
+                        logic::append_sanitized_input(repair_query_, clip, 40, true);
+                        reset_scroll_immediate();
+                    } else if (search_focused_) {
+                        logic::append_sanitized_input(search_query_, clip, 40, true);
+                        reset_scroll_immediate();
+                    }
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
+                if ((wp == VK_BACK || wp == 'U') && (ping_host_focused_ || repair_search_focused_ || search_focused_)) {
+                    if (ping_host_focused_) ping_host_input_.clear();
+                    else if (repair_search_focused_) { repair_query_.clear(); reset_scroll_immediate(); }
+                    else if (search_focused_) { search_query_.clear(); reset_scroll_immediate(); }
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
                 if (wp == 'F') {
                     search_focused_ = true;
                     ping_host_focused_ = false;
@@ -1428,7 +1495,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
-                if (wp == VK_SPACE && focused_tweak_idx_ >= 0) {
+                if (wp == VK_SPACE && !search_focused_ && focused_tweak_idx_ >= 0) {
                     expanded_tweak_idx_ = (expanded_tweak_idx_ == focused_tweak_idx_) ? -1 : focused_tweak_idx_;
                     request_anim_frame();
                     InvalidateRect(hwnd_, nullptr, FALSE);

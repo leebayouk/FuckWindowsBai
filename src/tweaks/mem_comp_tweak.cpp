@@ -10,21 +10,7 @@ constexpr wchar_t kMmKey[] = L"SYSTEM\\CurrentControlSet\\Control\\Session Manag
 constexpr wchar_t kStateKey[] = L"SOFTWARE\\FuckWindowsBai";
 constexpr wchar_t kStateVal[] = L"MemCompDisabled";
 
-bool run_ps(const std::wstring& cmd) {
-    std::wstring full = L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + cmd + L"\"";
-    STARTUPINFOW si{sizeof(si)};
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, full.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        return false;
-    }
-    UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    if (WaitForSingleObject(hp.h, 20000) != WAIT_OBJECT_0) return false;
-    DWORD code = 1;
-    GetExitCodeProcess(hp.h, &code);
-    return code == 0;
-}
+bool run_ps(const std::wstring& cmd) { return proc::run_hidden_ps(cmd, 20000); }
 
 unsigned long long installed_ram_mb() {
     MEMORYSTATUSEX ms{sizeof(ms)};

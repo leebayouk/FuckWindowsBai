@@ -1956,4 +1956,16 @@ inline std::string parse_expected_sha256_for_asset(std::string_view sums_text, s
     return fallback_hash;
 }
 
+// 42. Sanitized text append for Ctrl+V clipboard paste in custom Direct2D inputs (v3.9.3)
+inline void append_sanitized_input(std::wstring& dst, std::wstring_view pasted, size_t max_len, bool allow_space) {
+    const wchar_t min_ch = allow_space ? L' ' : L'!';
+    for (wchar_t ch : pasted) {
+        if (dst.size() >= max_len) break;
+        if (ch == L'\r' || ch == L'\n') break;
+        if (ch >= min_ch && ch < 127) {
+            dst.push_back(ch);
+        }
+    }
+}
+
 } // namespace maxopt::logic

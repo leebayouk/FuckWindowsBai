@@ -480,6 +480,9 @@ TweakResult AmdDriverLatencyTweak::apply(SnapshotManager& snap) {
             if (reg::write_dword(HKEY_LOCAL_MACHINE, g.class_key.c_str(), kv.k, kv.v) == ERROR_SUCCESS) ++ok;
         }
         std::wstring umd = g.class_key + L"\\UMD";
+        snap.record_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"TFQ");
+        snap.record_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"SurfaceFormatReplacements");
+        snap.record_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"Tessellation_OPTION");
         write_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"TFQ", kTfqPerf, 2);
         write_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"SurfaceFormatReplacements", kSurfOn, 2);
         write_reg_binary(HKEY_LOCAL_MACHINE, umd.c_str(), L"Tessellation_OPTION", kTessOpt, 2);
@@ -496,9 +499,13 @@ TweakResult AmdDriverLatencyTweak::revert(SnapshotManager& snap) {
             else reg::delete_value(HKEY_LOCAL_MACHINE, g.class_key.c_str(), v);
         }
         std::wstring umd = g.class_key + L"\\UMD";
-        reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), L"TFQ");
-        reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), L"SurfaceFormatReplacements");
-        reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), L"Tessellation_OPTION");
+        for (const wchar_t* uv : {L"TFQ", L"SurfaceFormatReplacements", L"Tessellation_OPTION"}) {
+            if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, umd.c_str(), uv); rec && rec->existed && !rec->bin_val.empty()) {
+                reg::write_binary(HKEY_LOCAL_MACHINE, umd.c_str(), uv, rec->bin_val);
+            } else {
+                reg::delete_value(HKEY_LOCAL_MACHINE, umd.c_str(), uv);
+            }
+        }
     }
     return {true, true, L"Restored AMD Deep Sleep, ASPM, Large Pages & UMD defaults (reboot required)"};
 }

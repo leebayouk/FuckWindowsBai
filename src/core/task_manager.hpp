@@ -16,6 +16,7 @@ class ScheduledTaskManager {
 public:
     void scan();
     std::vector<ScheduledTaskItem> items() const { return items_; }
+    size_t count() const { return items_.size(); }
     bool set_enabled(size_t index, bool enable, std::wstring& msg_out);
     static bool set_task_enabled_by_path(const std::wstring& folder_path, const std::wstring& task_name,
                                          bool enable, std::wstring& msg_out);

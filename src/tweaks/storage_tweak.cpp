@@ -8,22 +8,7 @@ namespace {
 constexpr wchar_t kFsKey[]    = L"SYSTEM\\CurrentControlSet\\Control\\FileSystem";
 constexpr wchar_t kPowerKey[] = L"SYSTEM\\CurrentControlSet\\Control\\Power";
 
-bool run_powercfg(const wchar_t* args) {
-    std::wstring cmd = std::wstring(L"powercfg.exe ") + args;
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        return false;
-    }
-    UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    if (WaitForSingleObject(hp.h, 15000) != WAIT_OBJECT_0) return false;
-    DWORD code = 1;
-    GetExitCodeProcess(hp.h, &code);
-    return code == 0;
-}
+bool run_powercfg(const wchar_t* args) { return proc::run_hidden(std::wstring(L"powercfg.exe ") + args, 15000); }
 } // namespace
 
 TweakState StorageTrimHibernationTweak::inspect(std::wstring& detail_out) {

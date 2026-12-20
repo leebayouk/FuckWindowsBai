@@ -43,22 +43,7 @@ constexpr const wchar_t* kDefenderServices[] = {
     L"WinDefend", L"WdNisSvc", L"Sense", L"SecurityHealthService"
 };
 
-bool run_hidden_ps(const std::wstring& cmd) {
-    std::wstring full = L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + cmd + L"\"";
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, full.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        return false;
-    }
-    UniqueHandle hp(pi.hProcess), ht(pi.hThread);
-    if (WaitForSingleObject(hp.h, 30000) != WAIT_OBJECT_0) return false;
-    DWORD code = 1;
-    GetExitCodeProcess(hp.h, &code);
-    return code == 0;
-}
+bool run_hidden_ps(const std::wstring& cmd) { return proc::run_hidden_ps(cmd, 30000); }
 
 size_t set_defender_tasks(bool enable) {
     ComPtr<ITaskService> svc;

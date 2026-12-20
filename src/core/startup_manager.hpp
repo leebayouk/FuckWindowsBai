@@ -29,6 +29,7 @@ class StartupManager {
 public:
     void scan();
     std::vector<StartupEntry> entries() const { return entries_; }
+    size_t count() const { return entries_.size(); }
 
     bool set_enabled(size_t index, bool enable, SnapshotManager& snap, std::wstring& msg_out);
     size_t set_all(bool enable, SnapshotManager& snap, std::wstring& msg_out);
