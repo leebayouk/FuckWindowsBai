@@ -56,7 +56,7 @@ private:
         // 85=open_command_palette, 86=cmd_palette_item, 87=cmd_palette_close,
         // 88=add_custom_game, 89=toggle_game_fso, 90=export_profile, 91=import_profile,
         // 92=edit_custom_av_list, 93=copy_session_log, 94=open_session_log_file,
-        // 95=ecoqos_throttle, 96=ecoqos_restore, 97=boost_launch_game, 98=toggle_game_defender
+        // 95=ecoqos_throttle, 96=ecoqos_restore, 97=boost_game, 98=toggle_game_defender
         int param = 0;
     };
 
@@ -267,7 +267,9 @@ private:
     ComPtr<IDWriteFontCollection1> custom_font_collection_;
     ComPtr<IDWriteTextFormat> font_title_;
     ComPtr<IDWriteTextFormat> font_body_;
+    ComPtr<IDWriteTextFormat> font_body_mid_;
     ComPtr<IDWriteTextFormat> font_small_;
+    ComPtr<IDWriteTextFormat> font_small_mid_;
     ComPtr<IDWriteTextFormat> font_badge_;
     ComPtr<IDWriteTextFormat> font_section_;
     ComPtr<IDWriteTextFormat> font_group_;

@@ -391,7 +391,7 @@ void MainWindow::render() {
             std::wstring stxt = search_query_.empty()
                 ? (search_focused_ ? L"|" : L"Search tweaks (Ctrl+F)...")
                 : (search_query_ + (search_focused_ ? L"|" : L""));
-            draw_text(stxt, font_small_.ptr, {sbox.left + 10.0f, sbox.top + 5.0f, sbox.right - 24.0f, sbox.bottom - 3.0f},
+            draw_text(stxt, font_small_mid_.ptr, {sbox.left + 10.0f, sbox.top, sbox.right - 24.0f, sbox.bottom},
                       search_query_.empty() ? theme::kMuted : theme::kText);
             hits_.push_back({sbox, 23, 0});
             if (!search_query_.empty()) {
@@ -488,8 +488,8 @@ void MainWindow::render() {
         else if (i == kNavDebloat) icon_id = 5;
 
         draw_nav_icon(icon_id, {nr.left + 18.0f, (nr.top + nr.bottom) * 0.5f}, sel ? theme::kText : ntxt);
-        draw_text(nav_display_label(i, advanced_mode_), font_body_.ptr,
-                  {nr.left + 36.0f, nr.top + 8.0f, nr.right - (advanced_mode_ ? 46.0f : 22.0f), nr.bottom - 6.0f}, ntxt);
+        draw_text(nav_display_label(i, advanced_mode_), font_body_mid_.ptr,
+                  {nr.left + 36.0f, nr.top, nr.right - (advanced_mode_ ? 46.0f : 22.0f), nr.bottom}, ntxt);
 
         if (!advanced_mode_) {
             if (sel) {
@@ -527,12 +527,12 @@ void MainWindow::render() {
         rt_->DrawLine({14.0f, sb_foot_y}, {kRailW - 14.0f, sb_foot_y}, brush_.ptr, 1.0f);
         if (!advanced_mode_) {
             draw_animated_checkmark({26.0f, sb_foot_y + 21.0f}, 10.0f, 1.0f, theme::kGreen, 1.8f);
-            draw_text(L"Safe Mode Active", font_small_.ptr, {38.0f, sb_foot_y + 11.0f, kRailW - 12.0f, sb_foot_y + 32.0f}, theme::kMuted);
+            draw_text(L"Safe Mode Active", font_small_mid_.ptr, {38.0f, sb_foot_y, kRailW - 12.0f, sb_foot_y + 42.0f}, theme::kMuted);
         } else {
             brush_->SetColor(theme::kAmber);
             rt_->FillEllipse(D2D1::Ellipse({26.0f, sb_foot_y + 21.0f}, 3.5f, 3.5f), brush_.ptr);
-            draw_text(L"Advanced (" + std::to_wstring(procs) + L" procs)", font_small_.ptr,
-                      {38.0f, sb_foot_y + 11.0f, kRailW - 12.0f, sb_foot_y + 32.0f}, theme::kMuted);
+            draw_text(L"Advanced (" + std::to_wstring(procs) + L" procs)", font_small_mid_.ptr,
+                      {38.0f, sb_foot_y, kRailW - 12.0f, sb_foot_y + 42.0f}, theme::kMuted);
         }
     }
 
@@ -709,8 +709,8 @@ void MainWindow::render() {
             }
 
             if (text_r - px > 60.0f) {
-                draw_text(is_running ? L"Applying changes..." : tv.detail, font_small_.ptr,
-                          {px + 2.0f, py + 3.0f, text_r, py + ph + 2.0f}, is_running ? theme::kText : theme::kMuted);
+                draw_text(is_running ? L"Applying changes..." : tv.detail, font_small_mid_.ptr,
+                          {px + 2.0f, py, text_r, py + ph}, is_running ? theme::kText : theme::kMuted);
             }
 
             // Clean right-aligned spring toggle switch + [?] info button (+ inline Edit AV List button on bloatware_av_remove)
@@ -927,7 +927,7 @@ void MainWindow::render() {
             draw_animated_checkmark({trust_rc.left + 18.0f, (trust_rc.top + trust_rc.bottom) * 0.5f}, 9.5f, 1.0f, theme::kGreen, 1.7f);
             std::wstring trust_txt = std::wstring(L"Anti-Cheat Safe (Vanguard, Faceit, EAC)   \u2022   ") +
                                      (engine_.has_backup_snapshot() ? L"System Restore Point created" : L"Auto Restore Point included");
-            draw_text(trust_txt, font_small_.ptr, {trust_rc.left + 30.0f, trust_rc.top + 6.0f, trust_rc.right - 12.0f, trust_rc.bottom - 4.0f}, theme::kMuted);
+            draw_text(trust_txt, font_small_mid_.ptr, {trust_rc.left + 30.0f, trust_rc.top, trust_rc.right - 12.0f, trust_rc.bottom}, theme::kMuted);
         }
         content_y += 196.0f;
 
@@ -1003,21 +1003,26 @@ void MainWindow::render() {
         {
             const size_t eco_cnt = engine_.throttled_hog_count();
             float gy = kTitleH + content_y - snapped_scroll_y;
-            D2D1_RECT_F gbar{hero_l, gy, hero_r, gy + 50.0f};
+            D2D1_RECT_F gbar{hero_l, gy, hero_r, gy + 58.0f};
             if (gbar.bottom >= kTitleH && gbar.top <= sz.height - bottom_bar_h) {
                 fill_rrect(gbar, 10.0f, theme::kCard);
                 draw_rrect(gbar, 10.0f, eco_cnt > 0 ? theme::kGreen : theme::kBorder);
-                std::wstring gtxt = (eco_cnt > 0)
-                    ? (L"EcoQoS Booster Active: " + std::to_wstring(eco_cnt) + L" background hog(s) throttled (Discord & IDM spared)")
-                    : L"Live Game Booster: Throttle background browsers/updaters to EcoQoS before launching PUBG or FPS games.";
-                draw_text(gtxt, font_small_.ptr, {gbar.left + 14.0f, gbar.top + 16.0f, gbar.right - 278.0f, gbar.bottom - 10.0f},
-                          eco_cnt > 0 ? theme::kGreen : theme::kSubtleText);
-                draw_btn({gbar.right - 270.0f, gbar.top + 9.0f, gbar.right - 134.0f, gbar.bottom - 9.0f},
+                std::wstring gtitle = (eco_cnt > 0)
+                    ? (L"EcoQoS Game Booster Active (" + std::to_wstring(eco_cnt) + L" hog(s) throttled)")
+                    : L"Live Game Booster (EcoQoS)";
+                std::wstring gsub = (eco_cnt > 0)
+                    ? L"Background browsers & updaters throttled; Discord, IDM & anti-cheats spared."
+                    : L"Throttle background browsers & updaters before launching PUBG or FPS games.";
+                draw_text(gtitle, font_title_.ptr, {gbar.left + 16.0f, gbar.top + 7.0f, gbar.right - 278.0f, gbar.top + 29.0f},
+                          eco_cnt > 0 ? theme::kGreen : theme::kText);
+                draw_text(gsub, font_small_mid_.ptr, {gbar.left + 16.0f, gbar.top + 30.0f, gbar.right - 278.0f, gbar.bottom - 7.0f},
+                          theme::kMuted);
+                draw_btn({gbar.right - 270.0f, gbar.top + 13.0f, gbar.right - 134.0f, gbar.bottom - 13.0f},
                          L"Throttle Hogs", theme::kGreenBg, theme::kGreen, 95, 0, true);
-                draw_btn({gbar.right - 126.0f, gbar.top + 9.0f, gbar.right - 12.0f, gbar.bottom - 9.0f},
+                draw_btn({gbar.right - 126.0f, gbar.top + 13.0f, gbar.right - 12.0f, gbar.bottom - 13.0f},
                          L"Restore Prio", theme::kBg, theme::kSubtleText, 96, 0, true);
             }
-            content_y += 62.0f;
+            content_y += 70.0f;
         }
 
         if (sys_now.monitor.needs_fix()) {
@@ -1028,7 +1033,7 @@ void MainWindow::render() {
                 draw_rrect(mrc, 10.0f, theme::kAmber);
                 std::wstring mtxt = L"Monitor running at " + std::to_wstring(sys_now.monitor.current_hz) +
                                     L" Hz (supports up to " + std::to_wstring(sys_now.monitor.max_hz) + L" Hz)";
-                draw_text(mtxt, font_small_.ptr, {mrc.left + 14.0f, mrc.top + 12.0f, mrc.right - 160.0f, mrc.bottom - 8.0f}, theme::kAmber);
+                draw_text(mtxt, font_small_mid_.ptr, {mrc.left + 14.0f, mrc.top, mrc.right - 160.0f, mrc.bottom}, theme::kAmber);
                 draw_btn({mrc.right - 150.0f, mrc.top + 7.0f, mrc.right - 10.0f, mrc.bottom - 7.0f},
                          L"Switch to " + std::to_wstring(sys_now.monitor.max_hz) + L" Hz",
                          theme::kGreenBg, theme::kGreen, 76, 0, true);
@@ -1051,7 +1056,7 @@ void MainWindow::render() {
                 if (comp.before_ping_ms >= 0 && comp.after_ping_ms >= 0) {
                     delta += L"   |   Ping: " + std::to_wstring(comp.before_ping_ms) + L" -> " + std::to_wstring(comp.after_ping_ms) + L" ms";
                 }
-                draw_text(delta, font_small_.ptr, {brc.left + 14.0f, brc.top + 28.0f, brc.right - 44.0f, brc.bottom - 6.0f}, theme::kSubtleText);
+                draw_text(delta, font_small_mid_.ptr, {brc.left + 14.0f, brc.top + 26.0f, brc.right - 44.0f, brc.bottom - 4.0f}, theme::kSubtleText);
                 draw_btn({brc.right - 34.0f, brc.top + 14.0f, brc.right - 10.0f, brc.top + 40.0f}, L"X", theme::kBg, theme::kMuted, 77, 0, true);
             }
             content_y += 66.0f;
@@ -1128,11 +1133,11 @@ void MainWindow::render() {
         if (hw_rc.bottom >= kTitleH && hw_rc.top <= sz.height - bottom_bar_h) {
             fill_rrect(hw_rc, 8.0f, theme::kCard);
             draw_rrect(hw_rc, 8.0f, theme::kBorder);
-            draw_text(sys_now.one_line(), font_small_.ptr,
-                      {hw_rc.left + 14.0f, hw_rc.top + 13.0f, hw_rc.right - 252.0f, hw_rc.bottom - 10.0f}, theme::kSubtleText);
+            draw_text(sys_now.one_line(), font_small_mid_.ptr,
+                      {hw_rc.left + 14.0f, hw_rc.top, hw_rc.right - 252.0f, hw_rc.bottom}, theme::kSubtleText);
             std::wstring plbl = L"Safe Gaming: " + std::to_wstring(rec_ok) + L" / " + std::to_wstring(rec_tot) +
                                 L" (" + std::to_wstring(static_cast<int>(safe_ratio * 100.0f)) + L"%)";
-            draw_text(plbl, font_small_.ptr, {hw_rc.right - 242.0f, hw_rc.top + 6.0f, hw_rc.right - 14.0f, hw_rc.top + 24.0f}, theme::kText);
+            draw_text(plbl, font_small_mid_.ptr, {hw_rc.right - 242.0f, hw_rc.top + 4.0f, hw_rc.right - 14.0f, hw_rc.top + 24.0f}, theme::kText);
             D2D1_RECT_F pbg{hw_rc.right - 242.0f, hw_rc.top + 28.0f, hw_rc.right - 14.0f, hw_rc.top + 36.0f};
             fill_rrect(pbg, 4.0f, theme::kBg);
             draw_rrect(pbg, 4.0f, theme::kBorder);
@@ -1160,8 +1165,8 @@ void MainWindow::render() {
                 fill_rrect(sbar, 8.0f, theme::kBg);
                 draw_rrect(sbar, 8.0f, theme::kBorder);
                 fill_rrect({sbar.left + 2.0f, sbar.top + 6.0f, sbar.left + 5.0f, sbar.bottom - 6.0f}, 1.5f, theme::kGreen);
-                draw_text(std::wstring(sub_sum), font_small_.ptr,
-                          {sbar.left + 12.0f, sbar.top + 6.0f, sbar.right - 12.0f, sbar.bottom - 4.0f}, theme::kSubtleText);
+                draw_text(std::wstring(sub_sum), font_small_mid_.ptr,
+                          {sbar.left + 12.0f, sbar.top, sbar.right - 12.0f, sbar.bottom}, theme::kSubtleText);
             }
             content_y += 38.0f;
         }
@@ -1182,7 +1187,7 @@ void MainWindow::render() {
                 fill_rrect(hrc, 8.0f, theme::kBg);
                 draw_rrect(hrc, 8.0f, theme::kBorder);
                 draw_text(std::to_wstring(hidden_optional) + L" Caution/Optional tweak(s) hidden in Simple Mode.",
-                          font_small_.ptr, {hrc.left + 14.0f, hrc.top + 11.0f, hrc.right - 200.0f, hrc.bottom - 8.0f}, theme::kMuted);
+                          font_small_mid_.ptr, {hrc.left + 14.0f, hrc.top, hrc.right - 200.0f, hrc.bottom}, theme::kMuted);
                 draw_btn({hrc.right - 190.0f, hrc.top + 6.0f, hrc.right - 10.0f, hrc.bottom - 6.0f},
                          L"Show in Advanced Mode", theme::kAmberBg, theme::kAmber, 66, 1, true);
             }
@@ -1215,8 +1220,8 @@ void MainWindow::render() {
             if (hlth_rc.bottom >= kTitleH && hlth_rc.top <= sz.height - bottom_bar_h) {
                 fill_rrect(hlth_rc, 8.0f, theme::kBg);
                 draw_rrect(hlth_rc, 8.0f, theme::kBorder);
-                draw_text(sys_now.health_line(procs), font_small_.ptr,
-                          {hlth_rc.left + 14, hlth_rc.top + 11, hlth_rc.right - 108, hlth_rc.bottom - 8}, theme::kSubtleText);
+                draw_text(sys_now.health_line(procs), font_small_mid_.ptr,
+                          {hlth_rc.left + 14, hlth_rc.top, hlth_rc.right - 108, hlth_rc.bottom}, theme::kSubtleText);
                 draw_btn({hlth_rc.right - 98, hlth_rc.top + 7, hlth_rc.right - 10, hlth_rc.bottom - 7},
                          L"Refresh", theme::kCard, theme::kSubtleText, 47, 0, true);
             }
@@ -1246,19 +1251,19 @@ void MainWindow::render() {
 
         if (tools_sub_ == 0) {
             float by = kTitleH + content_y - snapped_scroll_y;
-            D2D1_RECT_F banner{card_l, by, card_r, by + 62.0f};
+            D2D1_RECT_F banner{card_l, by, card_r, by + 72.0f};
             if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
                 fill_rrect(banner, 8.0f, theme::kCard);
                 draw_rrect(banner, 8.0f, theme::kBorder);
                 draw_text(L"Startup Manager (Autoruns - Task Manager Synced)", font_title_.ptr,
-                          {banner.left + 14, banner.top + 6, banner.right - 340, banner.top + 30}, theme::kText);
-                draw_text(L"All startup apps & services are shown (including Vanguard, Defender, drivers & FuckWindowsBai). Disable All Safe skips System/AC items.",
+                          {banner.left + 14, banner.top + 8, banner.right - 340, banner.top + 30}, theme::kText);
+                draw_text(L"Shows all startup apps & services (Vanguard, Defender & drivers tagged). Disable All Safe skips System/AC items.",
                           font_small_.ptr, {banner.left + 14, banner.top + 32, banner.right - 340, banner.bottom - 6}, theme::kMuted);
-                draw_btn({banner.right - 328, banner.top + 15, banner.right - 208, banner.top + 45}, L"Disable All Safe", theme::kBtnPrimary, theme::kText, 17, 0, true);
-                draw_btn({banner.right - 200, banner.top + 15, banner.right - 104, banner.top + 45}, L"Enable All", theme::kCard, theme::kText, 18, 0, true);
-                draw_btn({banner.right - 96, banner.top + 15, banner.right - 14, banner.top + 45}, L"Refresh", theme::kBg, theme::kMuted, 19, 0, true);
+                draw_btn({banner.right - 328, banner.top + 20, banner.right - 208, banner.top + 50}, L"Disable All Safe", theme::kBtnPrimary, theme::kText, 17, 0, true);
+                draw_btn({banner.right - 200, banner.top + 20, banner.right - 104, banner.top + 50}, L"Enable All", theme::kCard, theme::kText, 18, 0, true);
+                draw_btn({banner.right - 96, banner.top + 20, banner.right - 14, banner.top + 50}, L"Refresh", theme::kBg, theme::kMuted, 19, 0, true);
             }
-            content_y += 72.0f;
+            content_y += 82.0f;
 
             int last_kind = -1;
             const float scard_h = 66.0f;
@@ -1281,7 +1286,7 @@ void MainWindow::render() {
                     draw_rrect(cr, 8.0f, theme::kBorder);
                     float text_r = se.is_protected ? (cr.right - 384.0f) : (cr.right - 290.0f);
                     draw_text(se.name, font_title_.ptr, {cr.left + 14, cr.top + 6, text_r, cr.top + 30}, theme::kText);
-                    draw_text(se.detail, font_small_.ptr, {cr.left + 14, cr.top + 32, text_r, cr.top + 58}, theme::kMuted);
+                    draw_text(se.detail, font_small_mid_.ptr, {cr.left + 14, cr.top + 32, text_r, cr.top + 56}, theme::kMuted);
 
                     if (se.is_protected) {
                         D2D1_RECT_F prot_rc{cr.right - 376, cr.top + 19, cr.right - 288, cr.top + 43};
@@ -1316,7 +1321,7 @@ void MainWindow::render() {
                 draw_text(L"Installed AppX Package Browser (Individual Uninstaller)", font_title_.ptr,
                           {banner.left + 14, banner.top + 6, banner.right - 130, banner.top + 28}, theme::kText);
                 draw_text(L"Selectively remove any individual Microsoft Store / inbox package. Core Store & Gaming frameworks are tagged Protected.",
-                          font_small_.ptr, {banner.left + 14, banner.top + 30, banner.right - 130, banner.bottom - 6}, theme::kMuted);
+                          font_small_mid_.ptr, {banner.left + 14, banner.top + 30, banner.right - 130, banner.bottom - 6}, theme::kMuted);
                 draw_btn({banner.right - 110, banner.top + 14, banner.right - 14, banner.top + 44}, L"Rescan", theme::kCard, theme::kText, 26, 0, true);
             }
             content_y += 68.0f;
@@ -1329,7 +1334,7 @@ void MainWindow::render() {
                     fill_rrect(cr, 8.0f, theme::kCard);
                     draw_rrect(cr, 8.0f, theme::kBorder);
                     draw_text(ap.name, font_title_.ptr, {cr.left + 14, cr.top + 4, cr.right - 220, cr.top + 26}, theme::kText);
-                    draw_text(ap.full_name, font_small_.ptr, {cr.left + 14, cr.top + 28, cr.right - 220, cr.top + 50}, theme::kMuted);
+                    draw_text(ap.full_name, font_small_mid_.ptr, {cr.left + 14, cr.top + 28, cr.right - 220, cr.top + 50}, theme::kMuted);
                     if (ap.is_protected) {
                         D2D1_RECT_F pr{cr.right - 210, cr.top + 16, cr.right - 116, cr.top + 40};
                         fill_rrect(pr, 5.0f, theme::kRedBg);
@@ -1351,7 +1356,7 @@ void MainWindow::render() {
                 draw_text(L"Scheduled Task Manager (Updaters, Telemetry & Maintenance)", font_title_.ptr,
                           {banner.left + 14, banner.top + 6, banner.right - 130, banner.top + 28}, theme::kText);
                 draw_text(L"Inspect and toggle individual third-party updater tasks (root folder) and Windows telemetry/diagnostic tasks via ITaskService.",
-                          font_small_.ptr, {banner.left + 14, banner.top + 30, banner.right - 130, banner.bottom - 6}, theme::kMuted);
+                          font_small_mid_.ptr, {banner.left + 14, banner.top + 30, banner.right - 130, banner.bottom - 6}, theme::kMuted);
                 draw_btn({banner.right - 110, banner.top + 14, banner.right - 14, banner.top + 44}, L"Rescan", theme::kCard, theme::kText, 29, 0, true);
             }
             content_y += 68.0f;
@@ -1364,7 +1369,7 @@ void MainWindow::render() {
                     fill_rrect(cr, 8.0f, theme::kCard);
                     draw_rrect(cr, 8.0f, theme::kBorder);
                     draw_text(tk.name, font_title_.ptr, {cr.left + 14, cr.top + 4, cr.right - 210, cr.top + 26}, theme::kText);
-                    draw_text(tk.folder, font_small_.ptr, {cr.left + 14, cr.top + 28, cr.right - 210, cr.top + 50}, theme::kMuted);
+                    draw_text(tk.folder, font_small_mid_.ptr, {cr.left + 14, cr.top + 28, cr.right - 210, cr.top + 50}, theme::kMuted);
 
                     D2D1_RECT_F st_rc{cr.right - 196, cr.top + 16, cr.right - 112, cr.top + 40};
                     D2D1_COLOR_F st_col = tk.enabled ? theme::kAmber : theme::kText;
@@ -1381,20 +1386,20 @@ void MainWindow::render() {
             }
         } else if (tools_sub_ == 3) {
             float by = kTitleH + content_y - snapped_scroll_y;
-            D2D1_RECT_F banner{card_l, by, card_r, by + 64.0f};
+            D2D1_RECT_F banner{card_l, by, card_r, by + 72.0f};
             if (banner.bottom >= kTitleH && banner.top <= sz.height - bottom_bar_h) {
                 fill_rrect(banner, 8.0f, theme::kAmberBg);
                 draw_rrect(banner, 8.0f, theme::kAmber);
                 draw_text(L"Troubleshooter & One-Click App / Windows Repair", font_title_.ptr,
-                          {banner.left + 14, banner.top + 6, banner.right - 340, banner.top + 30}, theme::kAmber);
+                          {banner.left + 14, banner.top + 8, banner.right - 340, banner.top + 30}, theme::kAmber);
                 draw_text(L"Something stopped working after tweaking? Run a targeted repair below, open Windows System Restore, or revert all tweaks.",
                           font_small_.ptr, {banner.left + 14, banner.top + 32, banner.right - 340, banner.bottom - 6}, theme::kMuted);
-                draw_btn({banner.right - 326, banner.top + 16, banner.right - 166, banner.top + 46},
+                draw_btn({banner.right - 326, banner.top + 20, banner.right - 166, banner.top + 50},
                          L"Open System Restore", theme::kCard, theme::kText, 44, 0, true);
-                draw_btn({banner.right - 158, banner.top + 16, banner.right - 14, banner.top + 46},
+                draw_btn({banner.right - 158, banner.top + 20, banner.right - 14, banner.top + 50},
                          L"Emergency Revert All", theme::kRedBg, theme::kRed, 6, 0, true);
             }
-            content_y += 76.0f;
+            content_y += 82.0f;
 
             // Symptom Category Filter Chips + Quick Search Box
             float rfy = kTitleH + content_y - snapped_scroll_y;
@@ -1415,7 +1420,7 @@ void MainWindow::render() {
                     std::wstring rtxt = repair_query_.empty()
                         ? (repair_search_focused_ ? L"|" : L"Filter fixes...")
                         : (repair_query_ + (repair_search_focused_ ? L"|" : L""));
-                    draw_text(rtxt, font_small_.ptr, {rbox.left + 8.0f, rbox.top + 6.0f, rbox.right - 24.0f, rbox.bottom - 4.0f},
+                    draw_text(rtxt, font_small_mid_.ptr, {rbox.left + 8.0f, rbox.top, rbox.right - 24.0f, rbox.bottom},
                               repair_query_.empty() ? theme::kMuted : theme::kText);
                     auto clipped_rb = logic::clip_rect_vertical({rbox.left, rbox.top, rbox.right, rbox.bottom}, kTitleH + 1.0f, sz.height - bottom_bar_h - 1.0f);
                     if (clipped_rb) {
@@ -1429,7 +1434,7 @@ void MainWindow::render() {
             }
             content_y += 40.0f;
 
-            const float rcard_h = 98.0f;
+            const float rcard_h = 112.0f;
             size_t shown_repairs = 0;
             for (const auto& rp : repair_items) {
                 if (!logic::matches_repair_filter(rp.id, rp.title, rp.symptom, rp.fix_detail, repair_filter_, repair_query_)) {
@@ -1505,24 +1510,24 @@ void MainWindow::render() {
                                       brush_.ptr, (is_running || rsweep.active) ? 1.5f : 1.0f);
 
 
-                    draw_text(rp.title, font_title_.ptr, {cr.left + 18, cr.top + 8, cr.right - 234, cr.top + 34}, theme::kText);
-                    draw_text(rp.symptom, font_small_.ptr, {cr.left + 18, cr.top + 34, cr.right - 234, cr.top + 62}, theme::kMuted);
-                    draw_text(L"Fix: " + rp.fix_detail, font_small_.ptr, {cr.left + 18, cr.top + 64, cr.right - 234, cr.top + 92}, theme::kSubtleText);
+                    draw_text(rp.title, font_title_.ptr, {cr.left + 18, cr.top + 8, cr.right - 234, cr.top + 32}, theme::kText);
+                    draw_text(rp.symptom, font_small_.ptr, {cr.left + 18, cr.top + 34, cr.right - 234, cr.top + 69}, theme::kMuted);
+                    draw_text(L"Fix: " + rp.fix_detail, font_small_.ptr, {cr.left + 18, cr.top + 71, cr.right - 234, cr.top + 106}, theme::kSubtleText);
 
                     if (is_fixed && !is_running) {
-                        D2D1_RECT_F fb{cr.right - 222, cr.top + 33, cr.right - 120, cr.top + 57};
+                        D2D1_RECT_F fb{cr.right - 222, cr.top + 43, cr.right - 120, cr.top + 67};
                         fill_rrect(fb, 6.0f, theme::kGreenBg);
                         draw_rrect(fb, 6.0f, theme::kGreen);
                         float chk_t = rsweep.active ? std::clamp(static_cast<float>((now_ms - repair_flash_start_ms_) / 360.0), 0.0f, 1.0f) : 1.0f;
                         draw_animated_checkmark({fb.left + 14.0f, (fb.top + fb.bottom) * 0.5f}, 10.0f, chk_t, theme::kGreen, 1.8f);
                         draw_text(L"FIXED", font_badge_.ptr, {fb.left + 18.0f, fb.top, fb.right - 4.0f, fb.bottom}, theme::kGreen);
                     } else if (rp.reboot_recommended) {
-                        D2D1_RECT_F rb{cr.right - 222, cr.top + 33, cr.right - 120, cr.top + 57};
+                        D2D1_RECT_F rb{cr.right - 222, cr.top + 43, cr.right - 120, cr.top + 67};
                         fill_rrect(rb, 6.0f, theme::kAmberBg);
                         draw_rrect(rb, 6.0f, theme::kAmber);
                         draw_text(L"Reboot Rec.", font_badge_.ptr, rb, theme::kAmber);
                     }
-                    draw_btn({cr.right - 112, cr.top + 28, cr.right - 14, cr.top + 62},
+                    draw_btn({cr.right - 112, cr.top + 38, cr.right - 14, cr.top + 72},
                              is_running ? L"Fixing..." : (is_fixed ? L"Re-Run" : L"Run Fix"),
                              is_fixed ? theme::kGreenBg : theme::kBtnPrimary,
                              is_fixed ? theme::kGreen : theme::kText, 43, ridx, true);
@@ -1551,7 +1556,7 @@ void MainWindow::render() {
                     : L"Display: Standard Monitor";
                 draw_text(disp_lbl, font_title_.ptr, {dg_rc.left + 16, dg_rc.top + 8, dg_rc.right - 210, dg_rc.top + 32}, theme::kText);
                 std::wstring ac_line = L"Anti-Cheat Detected: " + sys_now.anti_cheat.summary_line();
-                draw_text(ac_line, font_small_.ptr, {dg_rc.left + 16, dg_rc.top + 36, dg_rc.right - 210, dg_rc.top + 56},
+                draw_text(ac_line, font_small_mid_.ptr, {dg_rc.left + 16, dg_rc.top + 36, dg_rc.right - 210, dg_rc.top + 56},
                           sys_now.anti_cheat.any() ? theme::kSubtleText : theme::kMuted);
 
                 if (!sys_now.game_drives.empty()) {
@@ -1565,7 +1570,7 @@ void MainWindow::render() {
                                     L" GB free (" + std::to_wstring(d.free_pct) + L"%)";
                         if (d.has_warning()) { drv_line += L" [Low/HDD]"; any_warn = true; }
                     }
-                    draw_text(drv_line, font_small_.ptr, {dg_rc.left + 16, dg_rc.top + 62, dg_rc.right - 16, dg_rc.bottom - 8},
+                    draw_text(drv_line, font_small_mid_.ptr, {dg_rc.left + 16, dg_rc.top + 62, dg_rc.right - 16, dg_rc.bottom - 8},
                               any_warn ? theme::kAmber : theme::kGreen);
                 }
 
@@ -1626,7 +1631,7 @@ void MainWindow::render() {
                     std::wstring ptxt = ping_host_input_.empty()
                         ? (ping_host_focused_ ? L"|" : L"Custom IP/host...")
                         : (ping_host_input_ + (ping_host_focused_ ? L"|" : L""));
-                    draw_text(ptxt, font_small_.ptr, {pbox.left + 8, pbox.top + 6, pbox.right - 8, pbox.bottom - 4},
+                    draw_text(ptxt, font_small_mid_.ptr, {pbox.left + 8, pbox.top, pbox.right - 8, pbox.bottom},
                               ping_host_input_.empty() ? theme::kMuted : theme::kText);
                     auto clipped_pb = logic::clip_rect_vertical({pbox.left, pbox.top, pbox.right, pbox.bottom}, kTitleH + 1.0f, sz.height - bottom_bar_h - 1.0f);
                     if (clipped_pb) {
@@ -1646,7 +1651,7 @@ void MainWindow::render() {
                     else if (pr.stats.avg_ms > 80 || pr.stats.jitter_ms > 10.0) pcol = theme::kAmber;
                     else pcol = theme::kGreen;
                 }
-                draw_text(pline, font_small_.ptr, {pm_rc.left + 16, pm_rc.top + 76, pm_rc.right - 16, pm_rc.top + 98}, pcol);
+                draw_text(pline, font_small_mid_.ptr, {pm_rc.left + 16, pm_rc.top + 76, pm_rc.right - 16, pm_rc.top + 98}, pcol);
 
                 auto ping_hist = engine_.snapshot_ping_history();
                 draw_sparkline({pm_rc.left + 16, pm_rc.top + 104, pm_rc.right - 16, pm_rc.bottom - 12},
@@ -1666,8 +1671,8 @@ void MainWindow::render() {
                 std::wstring ram_hdr = L"Top Background RAM Inspector  -  " +
                                        std::to_wstring(sys_now.ram_used_mb) + L"/" + std::to_wstring(sys_now.ram_total_mb) +
                                        L" MB (" + std::to_wstring(sys_now.ram_load_pct) + L"% load)";
-                draw_text(ram_hdr, font_body_.ptr,
-                          {rh_rc.left + 14, rh_rc.top + 10, rh_rc.right - 392, rh_rc.top + 32}, theme::kText);
+                draw_text(ram_hdr, font_body_mid_.ptr,
+                          {rh_rc.left + 14, rh_rc.top + 8, rh_rc.right - 392, rh_rc.top + 36}, theme::kText);
                 draw_btn({rh_rc.right - 384, rh_rc.top + 8, rh_rc.right - 252, rh_rc.top + 36},
                          L"Throttle Hogs", theme::kGreenBg, theme::kGreen, 95, 0, true);
                 draw_btn({rh_rc.right - 244, rh_rc.top + 8, rh_rc.right - 134, rh_rc.top + 36},
@@ -1696,10 +1701,10 @@ void MainWindow::render() {
                     if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
                         fill_rrect(cr, 8.0f, theme::kCard);
                         draw_rrect(cr, 8.0f, theme::kBorder);
-                        draw_text(proc.name, font_body_.ptr, {cr.left + 14, cr.top + 13, cr.right - 388, cr.bottom - 8}, theme::kText);
+                        draw_text(proc.name, font_body_mid_.ptr, {cr.left + 14, cr.top, cr.right - 388, cr.bottom}, theme::kText);
                         std::wstring info = std::to_wstring(proc.ram_mb) + L" MB  |  PID " + std::to_wstring(proc.pid) +
                                             (proc.priority_class == BELOW_NORMAL_PRIORITY_CLASS ? L"  |  Eco/Low" : L"");
-                        draw_text(info, font_small_.ptr, {cr.right - 380, cr.top + 14, cr.right - 190, cr.bottom - 8}, theme::kSubtleText);
+                        draw_text(info, font_small_mid_.ptr, {cr.right - 380, cr.top, cr.right - 190, cr.bottom}, theme::kSubtleText);
                         draw_btn({cr.right - 182, cr.top + 9, cr.right - 88, cr.bottom - 9},
                                  L"Lower Prio", theme::kBg, theme::kSubtleText, 62, static_cast<int>(pi), true);
                         draw_btn({cr.right - 80, cr.top + 9, cr.right - 12, cr.bottom - 9},
@@ -1716,8 +1721,8 @@ void MainWindow::render() {
                 draw_rrect(gh_rc, 10.0f, theme::kBorder);
                 draw_text(L"Per-Game Optimizer (Steam, Epic, Riot, GOG, Xbox & Custom)", font_title_.ptr,
                           {gh_rc.left + 16, gh_rc.top + 8, gh_rc.right - 290, gh_rc.top + 32}, theme::kText);
-                draw_text(L"Toggle High-Perf GPU, IFEO High CPU Priority, and Fullscreen Optimizations per game executable.",
-                          font_small_.ptr, {gh_rc.left + 16, gh_rc.top + 32, gh_rc.right - 290, gh_rc.bottom - 6}, theme::kMuted);
+                draw_text(L"Boost Game, High-Perf GPU, IFEO High CPU, FSO, and Defender exclusions per game.",
+                          font_small_mid_.ptr, {gh_rc.left + 16, gh_rc.top + 32, gh_rc.right - 290, gh_rc.bottom - 6}, theme::kMuted);
                 draw_btn({gh_rc.right - 280, gh_rc.top + 13, gh_rc.right - 148, gh_rc.top + 45},
                          L"Add Custom .exe", theme::kBg, theme::kText, 88, 0, true);
                 draw_btn({gh_rc.right - 140, gh_rc.top + 13, gh_rc.right - 14, gh_rc.top + 45},
@@ -1742,10 +1747,10 @@ void MainWindow::render() {
                         draw_rrect(cr, 9.0f, theme::kBorder);
                         draw_text(g.name + L"  [" + g.launcher + L"]", font_title_.ptr,
                                   {cr.left + 14, cr.top + 8, cr.right - 160, cr.top + 30}, theme::kText);
-                        draw_text(g.exe_name, font_small_.ptr,
+                        draw_text(g.exe_name, font_small_mid_.ptr,
                                   {cr.left + 14, cr.top + 30, cr.right - 160, cr.top + 48}, theme::kMuted);
                         draw_btn({cr.right - 146, cr.top + 10, cr.right - 14, cr.top + 42},
-                                 L"Boost & Launch", theme::kGreenBg, theme::kGreen, 97, static_cast<int>(gi), true);
+                                 L"Boost Game", theme::kGreenBg, theme::kGreen, 97, static_cast<int>(gi), true);
 
                         const float by1 = cr.bottom - 34.0f;
                         const float by2 = cr.bottom - 8.0f;
@@ -1791,7 +1796,7 @@ void MainWindow::render() {
                 draw_rrect(cr, 10.0f, theme::kBorder);
                 fill_rrect({cr.left + 1.5f, cr.top + 12.0f, cr.left + 4.5f, cr.bottom - 12.0f}, 1.5f, acc);
                 draw_text(title, font_title_.ptr, {cr.left + 18, cr.top + 12, cr.right - 20, cr.top + 36}, theme::kText);
-                draw_text(subtitle, font_small_.ptr, {cr.left + 18, cr.top + 38, cr.right - 20, cr.top + 58}, theme::kMuted);
+                draw_text(subtitle, font_small_mid_.ptr, {cr.left + 18, cr.top + 38, cr.right - 20, cr.top + 58}, theme::kMuted);
                 body_fn(cr);
             }
             content_y += h + 12.0f;
@@ -1815,7 +1820,7 @@ void MainWindow::render() {
             [&](D2D1_RECT_F cr) {
                 std::wstring plbl = L"Safe Gaming Progress: " + std::to_wstring(rec_done) + L" / " +
                                     std::to_wstring(rec_total) + L" (" + std::to_wstring(static_cast<int>(ratio * 100.0f)) + L"%)";
-                draw_text(plbl, font_small_.ptr, {cr.left + 18, cr.top + 62, cr.left + 300, cr.top + 84}, theme::kText);
+                draw_text(plbl, font_small_mid_.ptr, {cr.left + 18, cr.top + 62, cr.left + 300, cr.top + 84}, theme::kText);
                 D2D1_RECT_F pbg{cr.left + 306, cr.top + 67, cr.right - 18, cr.top + 79};
                 fill_rrect(pbg, 6.0f, theme::kBg);
                 draw_rrect(pbg, 6.0f, theme::kBorder);
@@ -1892,7 +1897,7 @@ void MainWindow::render() {
                 if (ur.bottom >= kTitleH && ur.top <= sz.height - bottom_bar_h) {
                     fill_rrect(ur, 8.0f, theme::kCard);
                     draw_rrect(ur, 8.0f, theme::kBorder);
-                    draw_text(tv->name, font_body_.ptr, {ur.left + 14, ur.top + 11, ur.right - 110, ur.bottom - 8}, theme::kText);
+                    draw_text(tv->name, font_body_mid_.ptr, {ur.left + 14, ur.top, ur.right - 110, ur.bottom}, theme::kText);
                     draw_btn({ur.right - 96, ur.top + 7, ur.right - 12, ur.bottom - 7},
                              L"Undo", theme::kBg, theme::kMuted, 3, static_cast<int>(tv->index), true);
                 }
@@ -1911,7 +1916,7 @@ void MainWindow::render() {
                 draw_rrect(cr, 10.0f, theme::kBorder);
                 fill_rrect({cr.left + 1.5f, cr.top + 12.0f, cr.left + 4.5f, cr.bottom - 12.0f}, 1.5f, acc);
                 draw_text(title, font_title_.ptr, {cr.left + 18, cr.top + 12, cr.right - 20, cr.top + 36}, theme::kText);
-                draw_text(subtitle, font_small_.ptr, {cr.left + 18, cr.top + 38, cr.right - 20, cr.top + 58}, theme::kMuted);
+                draw_text(subtitle, font_small_mid_.ptr, {cr.left + 18, cr.top + 38, cr.right - 20, cr.top + 58}, theme::kMuted);
                 body_fn(cr);
             }
             content_y += h + 12.0f;
@@ -2034,7 +2039,7 @@ void MainWindow::render() {
         brush_->SetColor(theme::kAmber);
         rt_->DrawLine({rb.left, rb.top}, {rb.right, rb.top}, brush_.ptr, 1.0f);
         draw_text(L"Reboot required for kernel, MSI, GPU, or service changes to take full effect.",
-                  font_small_.ptr, {rb.left + 14, rb.top + 8, rb.right - 180, rb.bottom - 4}, theme::kAmber);
+                  font_small_mid_.ptr, {rb.left + 14, rb.top, rb.right - 180, rb.bottom}, theme::kAmber);
         draw_btn({rb.right - 166, rb.top + 4, rb.right - 44, rb.bottom - 4}, L"Restart PC Now", theme::kBg, theme::kAmber, 33, 0);
         draw_btn({rb.right - 36, rb.top + 4, rb.right - 10, rb.bottom - 4}, L"X", theme::kCard, theme::kMuted, 34, 0);
     }
@@ -2051,9 +2056,9 @@ void MainWindow::render() {
     }
 
     float prog = update_progress_.load();
-    D2D1_RECT_F foot_rc{kRailW + 18.0f, sz.height - kFooterH + 9.0f, sz.width - 218.0f, sz.height - 5.0f};
-    draw_text(foot, font_small_.ptr, foot_rc, busy_.load() ? theme::kText : theme::kMuted);
-    draw_text(std::wstring(L"v") + kAppVersion, font_small_.ptr, {16.0f, sz.height - kFooterH + 9.0f, kRailW - 14.0f, sz.height - 5.0f}, theme::kMuted);
+    D2D1_RECT_F foot_rc{kRailW + 18.0f, sz.height - kFooterH, sz.width - 218.0f, sz.height};
+    draw_text(foot, font_small_mid_.ptr, foot_rc, busy_.load() ? theme::kText : theme::kMuted);
+    draw_text(std::wstring(L"v") + kAppVersion, font_small_mid_.ptr, {16.0f, sz.height - kFooterH, kRailW - 14.0f, sz.height}, theme::kMuted);
     draw_btn({sz.width - 208.0f, sz.height - kFooterH + 6.0f, sz.width - 110.0f, sz.height - 6.0f}, L"What's New", theme::kCard, theme::kSubtleText, 36, 0);
     draw_btn({sz.width - 102.0f, sz.height - kFooterH + 6.0f, sz.width - 14.0f, sz.height - 6.0f}, L"Session Log", theme::kCard, theme::kMuted, 35, 0);
     hits_.push_back({foot_rc, 35, 0});
@@ -2093,7 +2098,7 @@ void MainWindow::render() {
         float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(std::fmod(now_ms, 850.0)) * 0.00739f);
         brush_->SetColor(D2D1::ColorF(theme::kGreen.r, theme::kGreen.g, theme::kGreen.b, 0.40f + 0.60f * pulse));
         rt_->FillRectangle({pill_rc.left + 15.0f, pill_rc.top + 14.0f, pill_rc.left + 23.0f, pill_rc.top + 22.0f}, brush_.ptr);
-        draw_text(foot, font_body_.ptr, {pill_rc.left + 32.0f, pill_rc.top + 8.0f, pill_rc.right - 14.0f, pill_rc.top + 30.0f}, theme::kText);
+        draw_text(foot, font_body_mid_.ptr, {pill_rc.left + 32.0f, pill_rc.top + 6.0f, pill_rc.right - 14.0f, pill_rc.top + 30.0f}, theme::kText);
 
         D2D1_RECT_F trk{pill_rc.left + 14.0f, pill_rc.bottom - 10.0f, pill_rc.right - 14.0f, pill_rc.bottom - 5.0f};
         fill_rrect(trk, 2.5f, theme::kBg);

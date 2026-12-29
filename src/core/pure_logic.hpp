@@ -763,7 +763,7 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 94: return L"Open the persistent session.log file directly in Notepad.";
         case 95: return L"Put heavy background hogs (browsers, updaters, launchers) into Below Normal + EcoQoS while sparing Discord, IDM, audio, and anti-cheats.";
         case 96: return L"Restore all EcoQoS-throttled background apps back to Normal CPU priority and full speed.";
-        case 97: return L"Purge Standby RAM, flush DNS, EcoQoS-throttle background hogs, and launch this game cleanly (non-elevated).";
+        case 97: return L"Purge Standby RAM, flush DNS, and EcoQoS-throttle background hogs while sparing this game (boost only, no auto-launch).";
         case 98: return L"Toggle a Windows Defender folder exclusion for this game install directory to prevent .pak scan stutter.";
         default: return {};
     }

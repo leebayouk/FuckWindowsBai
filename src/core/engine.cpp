@@ -1306,12 +1306,12 @@ TweakResult OptimizerEngine::toggle_game_defender_excl(size_t index, bool enable
     return {ok, false, msg};
 }
 
-TweakResult OptimizerEngine::boost_and_launch_game(size_t index) {
+TweakResult OptimizerEngine::boost_game(size_t index) {
     std::wstring msg;
     bool ok = false;
     {
         std::lock_guard lock(mtx_);
-        ok = game_scanner_.boost_and_launch(index, msg);
+        ok = game_scanner_.boost_game(index, msg);
     }
     set_log(msg);
     return {ok, false, msg};

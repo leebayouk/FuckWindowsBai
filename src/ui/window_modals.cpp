@@ -44,7 +44,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         std::wstring qtxt = cmd_palette_query_.empty()
             ? L"Type a tweak, repair, game, or action..."
             : (cmd_palette_query_ + L"|");
-        draw_text(qtxt, font_body_.ptr, {ibox.left + 12.0f, ibox.top + 9.0f, ibox.right - 10.0f, ibox.bottom - 6.0f},
+        draw_text(qtxt, font_body_mid_.ptr, {ibox.left + 12.0f, ibox.top, ibox.right - 10.0f, ibox.bottom},
                   cmd_palette_query_.empty() ? theme::kMuted : theme::kText);
 
         D2D1_RECT_F close_r{m.right - 46.0f, m.top + 18.0f, m.right - 14.0f, m.top + 48.0f};
@@ -78,8 +78,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
                     fill_rrect(rr, 8.0f, theme::kElevatedHover);
                     draw_rrect(rr, 8.0f, theme::kHairline);
                 }
-                draw_text(e.title, font_body_.ptr, {rr.left + 12.0f, rr.top + 4.0f, rr.right - 84.0f, rr.top + 22.0f}, theme::kText);
-                draw_text(e.detail, font_small_.ptr, {rr.left + 12.0f, rr.top + 22.0f, rr.right - 84.0f, rr.bottom - 2.0f}, theme::kMuted);
+                draw_text(e.title, font_body_mid_.ptr, {rr.left + 12.0f, rr.top + 3.0f, rr.right - 84.0f, rr.top + 22.0f}, theme::kText);
+                draw_text(e.detail, font_small_mid_.ptr, {rr.left + 12.0f, rr.top + 22.0f, rr.right - 84.0f, rr.bottom - 3.0f}, theme::kMuted);
 
                 D2D1_RECT_F brc{rr.right - 72.0f, rr.top + 10.0f, rr.right - 10.0f, rr.bottom - 10.0f};
                 bool is_act = (e.badge == L"Active" || e.badge == L"Action");
@@ -220,7 +220,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         // Modal footer bar: Live detail + quick Apply / Revert / Close buttons
         brush_->SetColor(theme::kBorder);
         rt_->DrawLine({m.left + 18, m.bottom - 52}, {m.right - 18, m.bottom - 52}, brush_.ptr, 1.0f);
-        draw_text(L"Live: " + tv.detail, font_small_.ptr, {m.left + 22, m.bottom - 40, m.right - 310, m.bottom - 14}, theme::kMuted);
+        draw_text(L"Live: " + tv.detail, font_small_mid_.ptr, {m.left + 22, m.bottom - 44, m.right - 310, m.bottom - 12}, theme::kMuted);
 
         auto draw_mbtn = [&](D2D1_RECT_F r, const wchar_t* lbl, D2D1_COLOR_F bg, D2D1_COLOR_F fg, int kind) {
             bool hot = pt_in_rect(mouse_dip_, r);
@@ -297,7 +297,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         draw_rrect(m, 12.0f, theme::kBorderStrong);
 
         draw_text(L"Persistent Session Action Log", font_title_.ptr, {m.left + 20, m.top + 12, m.right - 64, m.top + 42}, theme::kText);
-        draw_text(engine_.log_file_path(), font_small_.ptr, {m.left + 20, m.top + 42, m.right - 20, m.top + 60}, theme::kSubtleText);
+        draw_text(engine_.log_file_path(), font_small_mid_.ptr, {m.left + 20, m.top + 42, m.right - 20, m.top + 60}, theme::kSubtleText);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -374,8 +374,8 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
             draw_text(lbl, font_badge_.ptr, dr, fg);
             hits_.push_back({r, kind, 0});
         };
-        draw_text(std::to_wstring(lines.size()) + L" log entry(s)", font_small_.ptr,
-                  {m.left + 20, m.bottom - 38, m.left + 200, m.bottom - 14}, theme::kMuted);
+        draw_text(std::to_wstring(lines.size()) + L" log entry(s)", font_small_mid_.ptr,
+                  {m.left + 20, m.bottom - 44, m.left + 220, m.bottom - 12}, theme::kMuted);
         draw_lbtn({m.right - 344, m.bottom - 44, m.right - 242, m.bottom - 12}, L"Copy Log", theme::kBtnPrimary, theme::kText, 93);
         draw_lbtn({m.right - 234, m.bottom - 44, m.right - 114, m.bottom - 12}, L"Open Log File", theme::kBg, theme::kSubtleText, 94);
         draw_lbtn({m.right - 106, m.bottom - 44, m.right - 18, m.bottom - 12}, L"Close", theme::kCard, theme::kText, 12);
@@ -391,7 +391,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         draw_rrect(m, 12.0f, theme::kBorderStrong);
 
         draw_text(L"What's New in FuckWindowsBai", font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 42}, theme::kText);
-        draw_text(L"Showing the 3 most recent releases (scroll to view full notes)", font_small_.ptr, {m.left + 22, m.top + 42, m.right - 64, m.top + 60}, theme::kMuted);
+        draw_text(L"Showing the 3 most recent releases (scroll to view full notes)", font_small_mid_.ptr, {m.left + 22, m.top + 42, m.right - 64, m.top + 60}, theme::kMuted);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -500,7 +500,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         draw_app_logo({m.left + 20, m.top + 16, m.left + 116, m.top + 112});
         draw_text(std::wstring(L"FuckWindowsBai v") + kAppVersion, font_title_.ptr, {m.left + 130, m.top + 34, m.right - 60, m.top + 66}, theme::kText);
-        draw_text(L"Windows Gaming Optimizer & Troubleshooter (One-Time Run)", font_small_.ptr, {m.left + 130, m.top + 66, m.right - 60, m.top + 92}, theme::kGreen);
+        draw_text(L"Windows Gaming Optimizer & Troubleshooter (One-Time Run)", font_small_mid_.ptr, {m.left + 130, m.top + 66, m.right - 60, m.top + 92}, theme::kGreen);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 18, m.right - 16, m.top + 46};
         fill_rrect(close_r, 6.0f, theme::kBg);

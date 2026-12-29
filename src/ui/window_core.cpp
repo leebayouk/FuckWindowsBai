@@ -180,7 +180,9 @@ bool MainWindow::init_d2d() {
     };
     if (!mk_font(display_family, 15.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_title_)) return false;
     if (!mk_font(body_family,    13.5f, DWRITE_FONT_WEIGHT_NORMAL,    font_body_)) return false;
+    if (!mk_font(body_family,    13.5f, DWRITE_FONT_WEIGHT_NORMAL,    font_body_mid_)) return false;
     if (!mk_font(body_family,    12.3f, DWRITE_FONT_WEIGHT_NORMAL,    font_small_)) return false;
+    if (!mk_font(body_family,    12.3f, DWRITE_FONT_WEIGHT_NORMAL,    font_small_mid_)) return false;
     if (!mk_font(display_family, 11.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_badge_)) return false;
     if (!mk_font(display_family, 11.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_section_)) return false;
     if (!mk_font(display_family, 10.6f, DWRITE_FONT_WEIGHT_SEMI_BOLD, font_group_)) return false;
@@ -220,6 +222,10 @@ bool MainWindow::init_d2d() {
     apply_single_line_trim(font_brand_left_.ptr);
     apply_single_line_trim(font_section_.ptr);
     apply_single_line_trim(font_group_.ptr);
+    font_body_mid_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font_small_mid_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    apply_single_line_trim(font_body_mid_.ptr);
+    apply_single_line_trim(font_small_mid_.ptr);
     return true;
 }
 
@@ -2250,8 +2256,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     }, true);
                 } else if (h.kind == 97) {
                     int idx = h.param;
-                    run_async(L"Boosting RAM/EcoQoS & launching game...", [this, idx] {
-                        engine_.boost_and_launch_game(static_cast<size_t>(idx));
+                    run_async(L"Boosting Standby RAM, DNS & EcoQoS for game...", [this, idx] {
+                        engine_.boost_game(static_cast<size_t>(idx));
                     }, true);
                 } else if (h.kind == 98) {
                     int idx = h.param;

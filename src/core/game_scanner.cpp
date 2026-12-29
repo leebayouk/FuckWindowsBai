@@ -2,7 +2,6 @@
 #include "core/pure_logic.hpp"
 #include "core/win_raii.hpp"
 #include "core/live_inspector.hpp"
-#include <shellapi.h>
 
 #include <shlobj.h>
 #include <algorithm>
@@ -129,38 +128,6 @@ void inspect_game_flags(GameEntry& g) {
     }
 }
 
-bool launch_game_non_elevated(const std::wstring& exe_path, const std::wstring& work_dir) {
-    HWND shell_wnd = GetShellWindow();
-    if (shell_wnd) {
-        DWORD shell_pid = 0;
-        GetWindowThreadProcessId(shell_wnd, &shell_pid);
-        if (shell_pid != 0) {
-            UniqueHandle shell_proc(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, shell_pid));
-            HANDLE raw_tok = nullptr;
-            if (shell_proc && OpenProcessToken(shell_proc.h, TOKEN_DUPLICATE, &raw_tok)) {
-                UniqueHandle shell_tok(raw_tok);
-                HANDLE dup_tok = nullptr;
-                if (DuplicateTokenEx(shell_tok.h,
-                                     TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID,
-                                     nullptr, SecurityImpersonation, TokenPrimary, &dup_tok)) {
-                    UniqueHandle user_tok(dup_tok);
-                    std::wstring cmd = L"\"" + exe_path + L"\"";
-                    STARTUPINFOW si{sizeof(si)};
-                    PROCESS_INFORMATION pi{};
-                    if (CreateProcessWithTokenW(user_tok.h, LOGON_WITH_PROFILE, nullptr, cmd.data(), 0,
-                                                nullptr, work_dir.empty() ? nullptr : work_dir.c_str(), &si, &pi)) {
-                        CloseHandle(pi.hProcess);
-                        CloseHandle(pi.hThread);
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    HINSTANCE rc = ShellExecuteW(nullptr, L"open", exe_path.c_str(), nullptr,
-                                 work_dir.empty() ? nullptr : work_dir.c_str(), SW_SHOWNORMAL);
-    return reinterpret_cast<INT_PTR>(rc) > 32;
-}
 } // namespace
 
 void GameScanner::scan() {
@@ -441,29 +408,19 @@ bool GameScanner::set_defender_exclusion(size_t index, bool enable, std::wstring
     return true;
 }
 
-bool GameScanner::boost_and_launch(size_t index, std::wstring& msg_out) {
+bool GameScanner::boost_game(size_t index, std::wstring& msg_out) {
     if (index >= entries_.size()) {
         msg_out = L"Game index out of range";
         return false;
     }
     const auto& g = entries_[index];
-    std::error_code ec;
-    if (!std::filesystem::exists(g.exe_path, ec)) {
-        msg_out = L"Executable not found: " + g.exe_path;
-        return false;
-    }
 
     long long freed_mb = purge_standby_ram_quick_mb();
     proc::run_hidden(L"ipconfig.exe /flushdns", 8000);
     auto eco = throttle_background_hogs_ecoqos(g.exe_name);
-    bool launched = launch_game_non_elevated(g.exe_path, g.install_dir);
 
-    if (!launched) {
-        msg_out = L"Boosted RAM/EcoQoS, but failed to launch " + g.name;
-        return false;
-    }
-    msg_out = L"Boosted & launched " + g.name + L" (Standby +" + std::to_wstring(freed_mb) +
-              L" MB, EcoQoS throttled " + std::to_wstring(eco.affected_count) + L" hog(s))";
+    msg_out = L"Boosted " + g.name + L" (Standby +" + std::to_wstring(freed_mb) +
+              L" MB, DNS flushed, EcoQoS throttled " + std::to_wstring(eco.affected_count) + L" hog(s))";
     return true;
 }
 

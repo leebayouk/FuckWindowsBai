@@ -28,7 +28,7 @@ public:
     bool set_high_cpu_priority(size_t index, bool enable, std::wstring& msg_out);
     bool set_disable_fso(size_t index, bool enable, std::wstring& msg_out);
     bool set_defender_exclusion(size_t index, bool enable, std::wstring& msg_out);
-    bool boost_and_launch(size_t index, std::wstring& msg_out);
+    bool boost_game(size_t index, std::wstring& msg_out);
 
 private:
     std::vector<GameEntry> entries_;
