@@ -35,10 +35,10 @@ public:
     std::wstring id() const override { return L"game_ifeo_priority"; }
     std::wstring name() const override { return L"High CPU Priority Preset for Competitive Games (IFEO)"; }
     std::wstring description() const override {
-        return L"Sets Windows IFEO PerfOptions CpuPriorityClass=High for VALORANT, CS2, Geometry Dash, Fortnite, Apex, Overwatch, and Dota 2.";
+        return L"Sets Windows IFEO PerfOptions CpuPriorityClass=High & IoPriority=High for PUBG (TslGame.exe), VALORANT, CS2, Dota 2, Fortnite, Apex, Overwatch, CoD, R6 & Geometry Dash.";
     }
     std::wstring what_it_does() const override {
-        return L"Writes standard Image File Execution Options PerfOptions\\CpuPriorityClass=3 (High) for VALORANT-Win64-Shipping.exe, cs2.exe, GeometryDash.exe, FortniteClient-Win64-Shipping.exe, r5apex.exe, Overwatch.exe, and dota2.exe so Windows automatically launches them at High CPU priority.";
+        return L"Writes standard Image File Execution Options PerfOptions\\CpuPriorityClass=3 (High) for TslGame.exe (PUBG), VALORANT-Win64-Shipping.exe, cs2.exe, dota2.exe, FortniteClient-Win64-Shipping.exe, r5apex.exe, Overwatch.exe, cod.exe, RainbowSix.exe, and GeometryDash.exe so Windows automatically launches them at High CPU priority.";
     }
     std::wstring on_enable_info() const override {
         return L"Takes effect immediately on your next game launch (no reboot needed). Whenever VALORANT, CS2, Geometry Dash, Fortnite, Apex Legends, Overwatch, or Dota 2 starts, Windows automatically assigns High CPU priority at process creation so background apps cannot steal CPU time during gunfights.";

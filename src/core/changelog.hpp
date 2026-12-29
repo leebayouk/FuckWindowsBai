@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.9.4",
+            L"Active Game Booster (PUBG Boost & Launch, EcoQoS Throttler & Defender Exclusions)",
+            {
+                L"Upgraded Per-Game Optimizer to 2-row cards with 1-click Boost & Launch (Standby RAM purge + DNS flush + EcoQoS background throttle + non-elevated launch) and per-game Windows Defender folder exclusion toggles.",
+                L"Added 1-click EcoQoS Background Throttler & Restore Priorities controls on Home, Monitor, and Ctrl+K (sparing Discord, IDM, audio, and anti-cheats), and protected EasyAntiCheat_EOS.exe in process guards.",
+                L"Expanded GamePriorityIfeoTweak with PUBG (TslGame.exe), cod.exe, and RainbowSix.exe plus IoPriority=3, extended shader/crash cleaner to PUBG & Unreal Engine crash folders with depth/symlink safety, and widened Monitor process info columns."
+            }
+        },
+        {
             L"v3.9.3",
             L"Zero-Churn 60fps Tools UI, Clipboard Paste, Exact AMD Binary Restore & CI Guard",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Added native Windows CNG (bcrypt) SHA-256 checksum verification to AutoUpdater against each release's SHA256SUMS.txt asset, blocking corrupted or tampered downloads before extraction.",
                 L"Fixed What's New scrollbar fade-in, upgraded Session Log to a full scrollable 200-line viewer with Copy Log and Open Log File buttons, and added cached WM_SETCURSOR feedback (Hand on controls, I-Beam on search inputs).",
                 L"Depth-capped Daily App cache inspection to 4 levels, added automatic snapshot rotation (keeps the 10 newest snapshot_*.json files), and pre-reserved Direct2D hit buffers for zero per-frame reallocations."
-            }
-        },
-        {
-            L"v3.9.1",
-            L"UI Clipping & Alignment Polish, Smart Category Revert & Process Wait Guards",
-            {
-                L"Added D2D1_DRAW_TEXT_OPTIONS_CLIP and DirectWrite ellipsis trimming on single-line fonts, fixed header brand/version alignment, separated Bloatware AV card body hit-rect from Edit AV List, widened Settings button spacing, and made the What's New modal dynamically measured and scrollable.",
-                L"Wired sys_now.has_ssd into Home and Category progress bars, made revert_category() skip tweaks already at stock defaults, added auto-snapshot guards to Game Boost and Lag Reduction presets, and checked WAIT_OBJECT_0 before GetExitCodeProcess across all 12 child-process runners.",
-                L"Added all 13 remaining hover tooltips (Startup, AppX, Tasks, Search clear, Reboot banner) and synced all UI/README/workflow strings to 70 modules and 32-Fix Troubleshooter."
             }
         }
     }};

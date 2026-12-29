@@ -5,6 +5,7 @@
 
 #include "core/live_inspector.hpp"
 #include "core/win_raii.hpp"
+#include "core/privilege.hpp"
 
 #include <psapi.h>
 #include <shlobj.h>
@@ -13,6 +14,8 @@
 #include <filesystem>
 #include <sstream>
 #include <iomanip>
+#include <mutex>
+#include <unordered_set>
 
 namespace maxopt {
 
@@ -25,6 +28,7 @@ void delete_dir_contents_best_effort(const std::filesystem::path& dir, size_t& d
          !ec && it != std::filesystem::recursive_directory_iterator();
          it.increment(ec)) {
         std::error_code fec;
+        if (it->is_symlink(fec) || it.depth() >= 4) { it.disable_recursion_pending(); if (it->is_symlink(fec)) continue; }
         if (!it->is_regular_file(fec)) continue;
         unsigned long long sz = it->file_size(fec);
         if (std::filesystem::remove(it->path(), fec)) {
@@ -68,6 +72,12 @@ std::vector<std::filesystem::path> collect_shader_cache_dirs() {
         targets.push_back(la / L"AMD" / L"GLCache");
         targets.push_back(la / L"D3DSCache");
         targets.push_back(la / L"CrashDumps");
+        // PUBG & Unreal Engine crash dumps / stale pipeline caches
+        targets.push_back(la / L"TslGame" / L"Saved" / L"Crashes");
+        targets.push_back(la / L"TslGame" / L"Saved" / L"Logs");
+        targets.push_back(la / L"UnrealEngine" / L"Common" / L"DerivedDataCache");
+        targets.push_back(la / L"FortniteGame" / L"Saved" / L"Crashes");
+        targets.push_back(la / L"VALORANT" / L"Saved" / L"Crashes");
     }
     wchar_t win_dir[MAX_PATH]{};
     if (GetWindowsDirectoryW(win_dir, MAX_PATH) > 0) {
@@ -87,6 +97,7 @@ ShaderCachePreview preview_gpu_shader_caches_and_dumps() {
              !ec && it != std::filesystem::recursive_directory_iterator();
              it.increment(ec)) {
             std::error_code fec;
+            if (it->is_symlink(fec) || it.depth() >= 4) { it.disable_recursion_pending(); if (it->is_symlink(fec)) continue; }
             if (!it->is_regular_file(fec)) continue;
             unsigned long long sz = it->file_size(fec);
             if (!fec) {
@@ -255,6 +266,113 @@ PingMonitorResult run_live_ping_probe(const std::wstring& label, const std::wstr
         res.summary_line = ss.str();
     }
     return res;
+}
+
+namespace {
+std::mutex g_eco_mtx;
+std::unordered_set<DWORD> g_eco_throttled_pids;
+
+bool apply_process_ecoqos(HANDLE hproc, bool enable) {
+    PROCESS_POWER_THROTTLING_STATE state{};
+    state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    state.StateMask = enable ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0;
+    return SetProcessInformation(hproc, ProcessPowerThrottling, &state, sizeof(state)) != FALSE;
+}
+} // namespace
+
+EcoQosThrottleSummary throttle_background_hogs_ecoqos(const std::wstring& exclude_exe) {
+    EcoQosThrottleSummary out;
+    const DWORD self_pid = GetCurrentProcessId();
+    UniqueHandle snap(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    if (!snap) {
+        out.message = L"Could not enumerate running processes for EcoQoS throttling";
+        return out;
+    }
+
+    PROCESSENTRY32W pe{sizeof(pe)};
+    if (!Process32FirstW(snap.h, &pe)) {
+        out.message = L"No processes enumerated";
+        return out;
+    }
+
+    std::vector<DWORD> newly_throttled;
+    do {
+        if (pe.th32ProcessID == 0 || pe.th32ProcessID == self_pid) continue;
+        if (!logic::is_ecoqos_throttle_target(pe.szExeFile, exclude_exe)) continue;
+
+        UniqueHandle proc(OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID));
+        if (!proc) continue;
+
+        bool prio_ok = SetPriorityClass(proc.h, BELOW_NORMAL_PRIORITY_CLASS) != FALSE;
+        bool eco_ok  = apply_process_ecoqos(proc.h, true);
+        if (prio_ok || eco_ok) {
+            newly_throttled.push_back(pe.th32ProcessID);
+        }
+    } while (Process32NextW(snap.h, &pe));
+
+    {
+        std::lock_guard lock(g_eco_mtx);
+        for (DWORD pid : newly_throttled) g_eco_throttled_pids.insert(pid);
+    }
+
+    out.affected_count = newly_throttled.size();
+    if (out.affected_count == 0) {
+        out.message = L"No heavy background hogs running (Discord, IDM & anti-cheats spared)";
+    } else {
+        out.message = L"Throttled " + std::to_wstring(out.affected_count) +
+                      L" background hog process(es) to Below Normal + EcoQoS (Discord/IDM/anti-cheats untouched)";
+    }
+    return out;
+}
+
+EcoQosThrottleSummary restore_throttled_processes_ecoqos() {
+    EcoQosThrottleSummary out;
+    std::vector<DWORD> pids;
+    {
+        std::lock_guard lock(g_eco_mtx);
+        pids.assign(g_eco_throttled_pids.begin(), g_eco_throttled_pids.end());
+        g_eco_throttled_pids.clear();
+    }
+
+    for (DWORD pid : pids) {
+        UniqueHandle proc(OpenProcess(PROCESS_SET_INFORMATION, FALSE, pid));
+        if (!proc) continue;
+        bool p_ok = SetPriorityClass(proc.h, NORMAL_PRIORITY_CLASS) != FALSE;
+        bool e_ok = apply_process_ecoqos(proc.h, false);
+        if (p_ok || e_ok) ++out.affected_count;
+    }
+
+    if (out.affected_count == 0) {
+        out.message = L"All background process priorities are already back to Normal";
+    } else {
+        out.message = L"Restored " + std::to_wstring(out.affected_count) + L" process(es) to Normal priority & full speed";
+    }
+    return out;
+}
+
+size_t currently_throttled_ecoqos_count() {
+    std::lock_guard lock(g_eco_mtx);
+    return g_eco_throttled_pids.size();
+}
+
+long long purge_standby_ram_quick_mb() {
+    using FnNtSetSystemInformation = LONG(NTAPI*)(ULONG, PVOID, ULONG);
+    enable_privilege(SE_PROF_SINGLE_PROCESS_NAME);
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll) return 0;
+    auto fn = reinterpret_cast<FnNtSetSystemInformation>(GetProcAddress(ntdll, "NtSetSystemInformation"));
+    if (!fn) return 0;
+
+    MEMORYSTATUSEX before{sizeof(before)};
+    GlobalMemoryStatusEx(&before);
+    ULONG cmd = 4; // MemoryPurgeStandbyList
+    if (fn(80, &cmd, sizeof(cmd)) < 0) return 0;
+    MEMORYSTATUSEX after{sizeof(after)};
+    GlobalMemoryStatusEx(&after);
+    long long delta = static_cast<long long>(after.ullAvailPhys / (1024ULL * 1024ULL)) -
+                      static_cast<long long>(before.ullAvailPhys / (1024ULL * 1024ULL));
+    return delta > 0 ? delta : 0;
 }
 
 } // namespace maxopt

@@ -127,6 +127,11 @@ public:
     TweakResult toggle_game_high_perf_gpu(size_t index, bool enable);
     TweakResult toggle_game_high_cpu_prio(size_t index, bool enable);
     TweakResult toggle_game_disable_fso(size_t index, bool enable);
+    TweakResult toggle_game_defender_excl(size_t index, bool enable);
+    TweakResult boost_and_launch_game(size_t index);
+    TweakResult throttle_background_hogs();
+    TweakResult restore_background_hogs();
+    size_t throttled_hog_count() const;
     TweakResult export_profile_to_file(const std::wstring& file_path);
     TweakResult import_profile_from_file(const std::wstring& file_path, BatchProgressFn on_progress = nullptr);
 

@@ -1,6 +1,8 @@
 #include "core/game_scanner.hpp"
 #include "core/pure_logic.hpp"
 #include "core/win_raii.hpp"
+#include "core/live_inspector.hpp"
+#include <shellapi.h>
 
 #include <shlobj.h>
 #include <algorithm>
@@ -117,6 +119,47 @@ void inspect_game_flags(GameEntry& g) {
 
     auto compat = reg::read_string(HKEY_CURRENT_USER, kAppCompatKey, g.exe_path.c_str());
     g.disable_fso = compat.has_value() && logic::has_disable_fso_flag(*compat);
+
+    g.defender_excluded = false;
+    if (!g.install_dir.empty()) {
+        constexpr wchar_t kDefExclKey[] = L"SOFTWARE\\Microsoft\\Windows Defender\\Exclusions\\Paths";
+        if (reg::read_dword(HKEY_LOCAL_MACHINE, kDefExclKey, g.install_dir.c_str()).has_value()) {
+            g.defender_excluded = true;
+        }
+    }
+}
+
+bool launch_game_non_elevated(const std::wstring& exe_path, const std::wstring& work_dir) {
+    HWND shell_wnd = GetShellWindow();
+    if (shell_wnd) {
+        DWORD shell_pid = 0;
+        GetWindowThreadProcessId(shell_wnd, &shell_pid);
+        if (shell_pid != 0) {
+            UniqueHandle shell_proc(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, shell_pid));
+            HANDLE raw_tok = nullptr;
+            if (shell_proc && OpenProcessToken(shell_proc.h, TOKEN_DUPLICATE, &raw_tok)) {
+                UniqueHandle shell_tok(raw_tok);
+                HANDLE dup_tok = nullptr;
+                if (DuplicateTokenEx(shell_tok.h,
+                                     TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID,
+                                     nullptr, SecurityImpersonation, TokenPrimary, &dup_tok)) {
+                    UniqueHandle user_tok(dup_tok);
+                    std::wstring cmd = L"\"" + exe_path + L"\"";
+                    STARTUPINFOW si{sizeof(si)};
+                    PROCESS_INFORMATION pi{};
+                    if (CreateProcessWithTokenW(user_tok.h, LOGON_WITH_PROFILE, nullptr, cmd.data(), 0,
+                                                nullptr, work_dir.empty() ? nullptr : work_dir.c_str(), &si, &pi)) {
+                        CloseHandle(pi.hProcess);
+                        CloseHandle(pi.hThread);
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    HINSTANCE rc = ShellExecuteW(nullptr, L"open", exe_path.c_str(), nullptr,
+                                 work_dir.empty() ? nullptr : work_dir.c_str(), SW_SHOWNORMAL);
+    return reinterpret_cast<INT_PTR>(rc) > 32;
 }
 } // namespace
 
@@ -137,6 +180,7 @@ void GameScanner::scan() {
         g.launcher = launcher;
         g.exe_path = norm;
         g.exe_name = exe.filename().wstring();
+        g.install_dir = exe.parent_path().lexically_normal().wstring();
         inspect_game_flags(g);
         entries_.push_back(std::move(g));
     };
@@ -342,6 +386,7 @@ bool GameScanner::add_custom_game(const std::wstring& exe_path, std::wstring& ms
     g.launcher = L"Custom";
     g.exe_path = norm;
     g.exe_name = p.filename().wstring();
+    g.install_dir = p.parent_path().lexically_normal().wstring();
     inspect_game_flags(g);
     entries_.push_back(std::move(g));
     std::sort(entries_.begin(), entries_.end(), [](const GameEntry& a, const GameEntry& b) {
@@ -369,6 +414,56 @@ bool GameScanner::set_disable_fso(size_t index, bool enable, std::wstring& msg_o
     }
     g.disable_fso = enable;
     msg_out = g.name + (enable ? L": Fullscreen Optimizations disabled" : L": Fullscreen Optimizations restored to default");
+    return true;
+}
+
+bool GameScanner::set_defender_exclusion(size_t index, bool enable, std::wstring& msg_out) {
+    if (index >= entries_.size()) {
+        msg_out = L"Game index out of range";
+        return false;
+    }
+    auto& g = entries_[index];
+    if (g.install_dir.empty()) {
+        msg_out = L"Install folder unavailable for " + g.name;
+        return false;
+    }
+    std::wstring esc = logic::ps_escape_single_quoted(g.install_dir);
+    std::wstring cmd = enable
+        ? (L"Add-MpPreference -ExclusionPath '" + esc + L"' -ErrorAction Stop")
+        : (L"Remove-MpPreference -ExclusionPath '" + esc + L"' -ErrorAction Stop");
+    bool ok = proc::run_hidden_ps(cmd, 25000);
+    if (!ok) {
+        msg_out = L"Could not update Defender exclusion for " + g.name + L" (Tamper Protection or third-party AV active)";
+        return false;
+    }
+    g.defender_excluded = enable;
+    msg_out = g.name + (enable ? L": Added Windows Defender folder exclusion" : L": Removed Windows Defender folder exclusion");
+    return true;
+}
+
+bool GameScanner::boost_and_launch(size_t index, std::wstring& msg_out) {
+    if (index >= entries_.size()) {
+        msg_out = L"Game index out of range";
+        return false;
+    }
+    const auto& g = entries_[index];
+    std::error_code ec;
+    if (!std::filesystem::exists(g.exe_path, ec)) {
+        msg_out = L"Executable not found: " + g.exe_path;
+        return false;
+    }
+
+    long long freed_mb = purge_standby_ram_quick_mb();
+    proc::run_hidden(L"ipconfig.exe /flushdns", 8000);
+    auto eco = throttle_background_hogs_ecoqos(g.exe_name);
+    bool launched = launch_game_non_elevated(g.exe_path, g.install_dir);
+
+    if (!launched) {
+        msg_out = L"Boosted RAM/EcoQoS, but failed to launch " + g.name;
+        return false;
+    }
+    msg_out = L"Boosted & launched " + g.name + L" (Standby +" + std::to_wstring(freed_mb) +
+              L" MB, EcoQoS throttled " + std::to_wstring(eco.affected_count) + L" hog(s))";
     return true;
 }
 

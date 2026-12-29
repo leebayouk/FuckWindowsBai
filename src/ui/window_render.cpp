@@ -997,7 +997,28 @@ void MainWindow::render() {
                 hits_.push_back({qc, qcards[ci].hit_kind, 0});
             }
         }
-        content_y += col_h + 16.0f;
+        content_y += col_h + 14.0f;
+
+        // Compact Live Game Booster Strip (EcoQoS Background Throttler)
+        {
+            const size_t eco_cnt = engine_.throttled_hog_count();
+            float gy = kTitleH + content_y - snapped_scroll_y;
+            D2D1_RECT_F gbar{hero_l, gy, hero_r, gy + 50.0f};
+            if (gbar.bottom >= kTitleH && gbar.top <= sz.height - bottom_bar_h) {
+                fill_rrect(gbar, 10.0f, theme::kCard);
+                draw_rrect(gbar, 10.0f, eco_cnt > 0 ? theme::kGreen : theme::kBorder);
+                std::wstring gtxt = (eco_cnt > 0)
+                    ? (L"EcoQoS Booster Active: " + std::to_wstring(eco_cnt) + L" background hog(s) throttled (Discord & IDM spared)")
+                    : L"Live Game Booster: Throttle background browsers/updaters to EcoQoS before launching PUBG or FPS games.";
+                draw_text(gtxt, font_small_.ptr, {gbar.left + 14.0f, gbar.top + 16.0f, gbar.right - 278.0f, gbar.bottom - 10.0f},
+                          eco_cnt > 0 ? theme::kGreen : theme::kSubtleText);
+                draw_btn({gbar.right - 270.0f, gbar.top + 9.0f, gbar.right - 134.0f, gbar.bottom - 9.0f},
+                         L"Throttle Hogs", theme::kGreenBg, theme::kGreen, 95, 0, true);
+                draw_btn({gbar.right - 126.0f, gbar.top + 9.0f, gbar.right - 12.0f, gbar.bottom - 9.0f},
+                         L"Restore Prio", theme::kBg, theme::kSubtleText, 96, 0, true);
+            }
+            content_y += 62.0f;
+        }
 
         if (sys_now.monitor.needs_fix()) {
             float my = kTitleH + content_y - snapped_scroll_y;
@@ -1646,8 +1667,12 @@ void MainWindow::render() {
                                        std::to_wstring(sys_now.ram_used_mb) + L"/" + std::to_wstring(sys_now.ram_total_mb) +
                                        L" MB (" + std::to_wstring(sys_now.ram_load_pct) + L"% load)";
                 draw_text(ram_hdr, font_body_.ptr,
-                          {rh_rc.left + 14, rh_rc.top + 10, rh_rc.right - 150, rh_rc.top + 32}, theme::kText);
-                draw_btn({rh_rc.right - 134, rh_rc.top + 8, rh_rc.right - 12, rh_rc.top + 36},
+                          {rh_rc.left + 14, rh_rc.top + 10, rh_rc.right - 392, rh_rc.top + 32}, theme::kText);
+                draw_btn({rh_rc.right - 384, rh_rc.top + 8, rh_rc.right - 252, rh_rc.top + 36},
+                         L"Throttle Hogs", theme::kGreenBg, theme::kGreen, 95, 0, true);
+                draw_btn({rh_rc.right - 244, rh_rc.top + 8, rh_rc.right - 134, rh_rc.top + 36},
+                         L"Restore Prio", theme::kBg, theme::kSubtleText, 96, 0, true);
+                draw_btn({rh_rc.right - 126, rh_rc.top + 8, rh_rc.right - 12, rh_rc.top + 36},
                          L"Refresh List", theme::kBtnPrimary, theme::kText, 61, 0, true);
                 D2D1_COLOR_F rcol = (sys_now.ram_load_pct >= 85) ? theme::kRed
                                   : (sys_now.ram_load_pct >= 70 ? theme::kAmber : theme::kGreen);
@@ -1671,10 +1696,10 @@ void MainWindow::render() {
                     if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
                         fill_rrect(cr, 8.0f, theme::kCard);
                         draw_rrect(cr, 8.0f, theme::kBorder);
-                        draw_text(proc.name, font_body_.ptr, {cr.left + 14, cr.top + 13, cr.right - 330, cr.bottom - 8}, theme::kText);
+                        draw_text(proc.name, font_body_.ptr, {cr.left + 14, cr.top + 13, cr.right - 388, cr.bottom - 8}, theme::kText);
                         std::wstring info = std::to_wstring(proc.ram_mb) + L" MB  |  PID " + std::to_wstring(proc.pid) +
-                                            (proc.priority_class == BELOW_NORMAL_PRIORITY_CLASS ? L"  |  Below Normal" : L"");
-                        draw_text(info, font_small_.ptr, {cr.right - 322, cr.top + 14, cr.right - 190, cr.bottom - 8}, theme::kSubtleText);
+                                            (proc.priority_class == BELOW_NORMAL_PRIORITY_CLASS ? L"  |  Eco/Low" : L"");
+                        draw_text(info, font_small_.ptr, {cr.right - 380, cr.top + 14, cr.right - 190, cr.bottom - 8}, theme::kSubtleText);
                         draw_btn({cr.right - 182, cr.top + 9, cr.right - 88, cr.bottom - 9},
                                  L"Lower Prio", theme::kBg, theme::kSubtleText, 62, static_cast<int>(pi), true);
                         draw_btn({cr.right - 80, cr.top + 9, cr.right - 12, cr.bottom - 9},
@@ -1711,28 +1736,37 @@ void MainWindow::render() {
                 for (size_t gi = 0; gi < game_items.size(); ++gi) {
                     const auto& g = game_items[gi];
                     float cy = kTitleH + content_y - snapped_scroll_y;
-                    D2D1_RECT_F cr{card_l, cy, card_r, cy + 56.0f};
+                    D2D1_RECT_F cr{card_l, cy, card_r, cy + 88.0f};
                     if (cr.bottom >= kTitleH && cr.top <= sz.height - bottom_bar_h) {
-                        fill_rrect(cr, 8.0f, theme::kCard);
-                        draw_rrect(cr, 8.0f, theme::kBorder);
-                        draw_text(g.name + L"  [" + g.launcher + L"]", font_body_.ptr,
-                                  {cr.left + 14, cr.top + 8, cr.right - 394, cr.top + 30}, theme::kText);
+                        fill_rrect(cr, 9.0f, theme::kCard);
+                        draw_rrect(cr, 9.0f, theme::kBorder);
+                        draw_text(g.name + L"  [" + g.launcher + L"]", font_title_.ptr,
+                                  {cr.left + 14, cr.top + 8, cr.right - 160, cr.top + 30}, theme::kText);
                         draw_text(g.exe_name, font_small_.ptr,
-                                  {cr.left + 14, cr.top + 30, cr.right - 394, cr.bottom - 6}, theme::kMuted);
-                        draw_btn({cr.right - 384, cr.top + 12, cr.right - 254, cr.bottom - 12},
+                                  {cr.left + 14, cr.top + 30, cr.right - 160, cr.top + 48}, theme::kMuted);
+                        draw_btn({cr.right - 146, cr.top + 10, cr.right - 14, cr.top + 42},
+                                 L"Boost & Launch", theme::kGreenBg, theme::kGreen, 97, static_cast<int>(gi), true);
+
+                        const float by1 = cr.bottom - 34.0f;
+                        const float by2 = cr.bottom - 8.0f;
+                        draw_btn({cr.left + 14, by1, cr.left + 150, by2},
                                  g.high_perf_gpu ? L"High-Perf GPU: ON" : L"High-Perf GPU: OFF",
                                  g.high_perf_gpu ? theme::kGreenBg : theme::kBg,
                                  g.high_perf_gpu ? theme::kGreen : theme::kMuted, 80, static_cast<int>(gi), true);
-                        draw_btn({cr.right - 248, cr.top + 12, cr.right - 140, cr.bottom - 12},
+                        draw_btn({cr.left + 158, by1, cr.left + 272, by2},
                                  g.high_cpu_prio ? L"High CPU: ON" : L"High CPU: OFF",
                                  g.high_cpu_prio ? theme::kGreenBg : theme::kBg,
                                  g.high_cpu_prio ? theme::kGreen : theme::kMuted, 81, static_cast<int>(gi), true);
-                        draw_btn({cr.right - 134, cr.top + 12, cr.right - 14, cr.bottom - 12},
+                        draw_btn({cr.left + 280, by1, cr.left + 404, by2},
                                  g.disable_fso ? L"Disable FSO: ON" : L"Disable FSO: OFF",
                                  g.disable_fso ? theme::kGreenBg : theme::kBg,
                                  g.disable_fso ? theme::kGreen : theme::kMuted, 89, static_cast<int>(gi), true);
+                        draw_btn({cr.left + 412, by1, cr.left + 558, by2},
+                                 g.defender_excluded ? L"Defender Excl: ON" : L"Defender Excl: OFF",
+                                 g.defender_excluded ? theme::kGreenBg : theme::kBg,
+                                 g.defender_excluded ? theme::kGreen : theme::kMuted, 98, static_cast<int>(gi), true);
                     }
-                    content_y += 62.0f;
+                    content_y += 96.0f;
                 }
             }
         }

@@ -18,12 +18,15 @@ const TimerRule kTimerRules[] = {
 
 constexpr const wchar_t* kGameExes[] = {
     L"VALORANT-Win64-Shipping.exe",
+    L"TslGame.exe",
     L"cs2.exe",
     L"GeometryDash.exe",
     L"FortniteClient-Win64-Shipping.exe",
     L"r5apex.exe",
     L"Overwatch.exe",
-    L"dota2.exe"
+    L"dota2.exe",
+    L"cod.exe",
+    L"RainbowSix.exe"
 };
 
 std::wstring ifeo_perf_subkey(const wchar_t* exe) {
@@ -89,19 +92,25 @@ TweakResult GamePriorityIfeoTweak::apply(SnapshotManager& snap) {
     for (const wchar_t* exe : kGameExes) {
         auto sub = ifeo_perf_subkey(exe);
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, sub.c_str(), L"CpuPriorityClass");
-        if (reg::write_dword(HKEY_LOCAL_MACHINE, sub.c_str(), L"CpuPriorityClass", 3) == ERROR_SUCCESS) ++ok;
+        snap.record_reg_dword(HKEY_LOCAL_MACHINE, sub.c_str(), L"IoPriority");
+        if (reg::write_dword(HKEY_LOCAL_MACHINE, sub.c_str(), L"CpuPriorityClass", 3) == ERROR_SUCCESS) {
+            reg::write_dword(HKEY_LOCAL_MACHINE, sub.c_str(), L"IoPriority", 3);
+            ++ok;
+        }
     }
-    return {ok > 0, false, L"Set High CPU priority (IFEO) for " + std::to_wstring(ok) + L" competitive game(s)"};
+    return {ok > 0, false, L"Set High CPU & I/O priority (IFEO) for " + std::to_wstring(ok) + L" competitive game(s) including PUBG"};
 }
 
 TweakResult GamePriorityIfeoTweak::revert(SnapshotManager& snap) {
     for (const wchar_t* exe : kGameExes) {
         auto sub = ifeo_perf_subkey(exe);
-        auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, sub.c_str(), L"CpuPriorityClass");
-        if (rec && rec->existed) reg::write_dword(HKEY_LOCAL_MACHINE, sub.c_str(), L"CpuPriorityClass", rec->dword_val);
-        else reg::delete_value(HKEY_LOCAL_MACHINE, sub.c_str(), L"CpuPriorityClass");
+        for (const wchar_t* val : {L"CpuPriorityClass", L"IoPriority"}) {
+            auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, sub.c_str(), val);
+            if (rec && rec->existed) reg::write_dword(HKEY_LOCAL_MACHINE, sub.c_str(), val, rec->dword_val);
+            else reg::delete_value(HKEY_LOCAL_MACHINE, sub.c_str(), val);
+        }
     }
-    return {true, false, L"Removed custom IFEO CPU priority overrides"};
+    return {true, false, L"Removed custom IFEO CPU & I/O priority overrides"};
 }
 
 } // namespace maxopt

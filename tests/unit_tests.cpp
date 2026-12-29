@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.9.3");
-    CHECK(notes[2].version == L"v3.9.1");
+    CHECK(notes[0].version == L"v3.9.4");
+    CHECK(notes[2].version == L"v3.9.2");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -789,8 +789,25 @@ int main() {
         CHECK(is_newer_version(L"3.9.2", L"v3.9.3"));
     }
 
+    // v3.9.4: EcoQoS background hog classifier, EasyAntiCheat_EOS protection, tooltips 95..98 & version bump
+    CHECK(is_protected_process_for_kill(L"EasyAntiCheat_EOS.exe"));
+    CHECK(is_ecoqos_throttle_target(L"chrome.exe"));
+    CHECK(is_ecoqos_throttle_target(L"steamwebhelper.exe"));
+    CHECK(is_ecoqos_throttle_target(L"Spotify.exe"));
+    CHECK(!is_ecoqos_throttle_target(L"Discord.exe"));
+    CHECK(!is_ecoqos_throttle_target(L"IDMan.exe"));
+    CHECK(!is_ecoqos_throttle_target(L"TslGame.exe"));
+    CHECK(!is_ecoqos_throttle_target(L"BEService.exe"));
+    CHECK(!is_ecoqos_throttle_target(L"vgc.exe"));
+    CHECK(!is_ecoqos_throttle_target(L"chrome.exe", L"chrome.exe"));
+    CHECK(!tooltip_for_hit(95, 0, 4).empty());
+    CHECK(!tooltip_for_hit(96, 0, 4).empty());
+    CHECK(!tooltip_for_hit(97, 0, 2).empty());
+    CHECK(!tooltip_for_hit(98, 0, 2).empty());
+    CHECK(is_newer_version(L"3.9.3", L"v3.9.4"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 471 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 486 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

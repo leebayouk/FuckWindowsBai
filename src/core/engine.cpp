@@ -1295,6 +1295,46 @@ TweakResult OptimizerEngine::toggle_game_disable_fso(size_t index, bool enable) 
     return {ok, false, msg};
 }
 
+TweakResult OptimizerEngine::toggle_game_defender_excl(size_t index, bool enable) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = game_scanner_.set_defender_exclusion(index, enable, msg);
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::boost_and_launch_game(size_t index) {
+    std::wstring msg;
+    bool ok = false;
+    {
+        std::lock_guard lock(mtx_);
+        ok = game_scanner_.boost_and_launch(index, msg);
+    }
+    set_log(msg);
+    return {ok, false, msg};
+}
+
+TweakResult OptimizerEngine::throttle_background_hogs() {
+    auto sum = throttle_background_hogs_ecoqos();
+    scan_top_processes();
+    set_log(sum.message);
+    return {true, false, sum.message};
+}
+
+TweakResult OptimizerEngine::restore_background_hogs() {
+    auto sum = restore_throttled_processes_ecoqos();
+    scan_top_processes();
+    set_log(sum.message);
+    return {true, false, sum.message};
+}
+
+size_t OptimizerEngine::throttled_hog_count() const {
+    return currently_throttled_ecoqos_count();
+}
+
 TweakResult OptimizerEngine::export_profile_to_file(const std::wstring& file_path) {
     std::vector<std::string> ids;
     {

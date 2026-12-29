@@ -55,7 +55,8 @@ private:
         // 82=toggle_expand_card, 83=toggle_mica_backdrop, 84=toggle_reduced_motion,
         // 85=open_command_palette, 86=cmd_palette_item, 87=cmd_palette_close,
         // 88=add_custom_game, 89=toggle_game_fso, 90=export_profile, 91=import_profile,
-        // 92=edit_custom_av_list, 93=copy_session_log, 94=open_session_log_file
+        // 92=edit_custom_av_list, 93=copy_session_log, 94=open_session_log_file,
+        // 95=ecoqos_throttle, 96=ecoqos_restore, 97=boost_launch_game, 98=toggle_game_defender
         int param = 0;
     };
 

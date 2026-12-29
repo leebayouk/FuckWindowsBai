@@ -30,6 +30,10 @@ std::vector<std::filesystem::path> cleanup_targets() {
         dirs.emplace_back(base / L"NVIDIA Corporation" / L"NV_Cache");
         dirs.emplace_back(base / L"AMD" / L"DxCache");
         dirs.emplace_back(base / L"AMD" / L"GLCache");
+        dirs.emplace_back(base / L"TslGame" / L"Saved" / L"Crashes");
+        dirs.emplace_back(base / L"TslGame" / L"Saved" / L"Logs");
+        dirs.emplace_back(base / L"FortniteGame" / L"Saved" / L"Crashes");
+        dirs.emplace_back(base / L"VALORANT" / L"Saved" / L"Crashes");
     }
     return dirs;
 }

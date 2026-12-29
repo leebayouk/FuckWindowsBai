@@ -761,6 +761,10 @@ inline std::wstring_view tooltip_for_hit(int kind, int param, int selected_nav) 
         case 92: return L"Open custom_av_names.txt in Notepad to add custom third-party AV/bloat names for removal.";
         case 93: return L"Copy the full session action log to your clipboard.";
         case 94: return L"Open the persistent session.log file directly in Notepad.";
+        case 95: return L"Put heavy background hogs (browsers, updaters, launchers) into Below Normal + EcoQoS while sparing Discord, IDM, audio, and anti-cheats.";
+        case 96: return L"Restore all EcoQoS-throttled background apps back to Normal CPU priority and full speed.";
+        case 97: return L"Purge Standby RAM, flush DNS, EcoQoS-throttle background hogs, and launch this game cleanly (non-elevated).";
+        case 98: return L"Toggle a Windows Defender folder exclusion for this game install directory to prevent .pak scan stutter.";
         default: return {};
     }
 }
@@ -978,7 +982,7 @@ inline bool is_protected_process_for_kill(std::wstring_view exe) {
         L"ctfmon.exe", L"conhost.exe", L"RuntimeBroker.exe", L"ShellExperienceHost.exe",
         L"StartMenuExperienceHost.exe", L"TextInputHost.exe", L"SearchHost.exe",
         L"MsMpEng.exe", L"NisSrv.exe", L"SecurityHealthService.exe", L"SecurityHealthSystray.exe",
-        L"vgc.exe", L"vgtray.exe", L"RiotClientServices.exe", L"EasyAntiCheat.exe",
+        L"vgc.exe", L"vgtray.exe", L"RiotClientServices.exe", L"EasyAntiCheat.exe", L"EasyAntiCheat_EOS.exe",
         L"BEService.exe", L"audiodg.exe", L"WmiPrvSE.exe", L"spoolsv.exe",
         L"NVDisplay.Container.exe", L"nvcontainer.exe", L"RadeonSoftware.exe",
         L"FuckWindowsBai.exe", L"Memory Compression", L"MemCompression"
@@ -1966,6 +1970,41 @@ inline void append_sanitized_input(std::wstring& dst, std::wstring_view pasted, 
             dst.push_back(ch);
         }
     }
+}
+
+// 43. Safe EcoQoS Background Hog Classifier (v3.9.4 Game Booster)
+inline bool is_ecoqos_throttle_target(std::wstring_view exe_name, std::wstring_view exclude_exe = {}) {
+    if (exe_name.empty()) return false;
+    if (!exclude_exe.empty() && iequals_wide(exe_name, exclude_exe)) return false;
+    if (is_protected_process_for_kill(exe_name)) return false;
+
+    static constexpr std::wstring_view kNeverThrottle[] = {
+        L"Discord.exe", L"DiscordPTB.exe", L"DiscordCanary.exe",
+        L"IDMan.exe", L"IEMonitor.exe",
+        L"RecBai.exe", L"obs64.exe", L"obs32.exe", L"GamesBai.exe",
+        L"TslGame.exe", L"VALORANT-Win64-Shipping.exe", L"cs2.exe", L"dota2.exe",
+        L"FortniteClient-Win64-Shipping.exe", L"r5apex.exe", L"Overwatch.exe",
+        L"cod.exe", L"RainbowSix.exe", L"League of Legends.exe",
+        L"faceitclient.exe", L"BEService.exe", L"BEDaisy.exe"
+    };
+    for (auto safe : kNeverThrottle) {
+        if (iequals_wide(exe_name, safe)) return false;
+    }
+
+    static constexpr std::wstring_view kHogTargets[] = {
+        L"chrome.exe", L"msedge.exe", L"msedgewebview2.exe", L"brave.exe",
+        L"firefox.exe", L"opera.exe", L"opera_gx.exe", L"vivaldi.exe",
+        L"steamwebhelper.exe", L"EpicWebHelper.exe", L"EpicGamesLauncher.exe",
+        L"Spotify.exe", L"OneDrive.exe", L"Teams.exe", L"ms-teams.exe",
+        L"SearchIndexer.exe", L"PhoneExperienceHost.exe", L"Widgets.exe", L"WidgetService.exe",
+        L"AdobeCollabSync.exe", L"CCXProcess.exe", L"Creative Cloud.exe",
+        L"OfficeClickToRun.exe", L"GoogleUpdate.exe", L"MicrosoftEdgeUpdate.exe",
+        L"RiotClientUx.exe", L"RiotClientUxRender.exe", L"Battle.net.exe"
+    };
+    for (auto hog : kHogTargets) {
+        if (iequals_wide(exe_name, hog)) return true;
+    }
+    return false;
 }
 
 } // namespace maxopt::logic

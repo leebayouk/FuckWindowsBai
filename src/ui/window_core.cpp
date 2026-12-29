@@ -567,6 +567,8 @@ void MainWindow::rebuild_palette_results() {
     push_if(0, 9, L"Export Tweak Profile (.json)", L"Save your active tweaks to a portable JSON preset file", L"Action");
     push_if(0, 10, L"Import Tweak Profile (.json)", L"Load and apply tweaks from a saved JSON profile", L"Action");
     push_if(0, 11, L"Edit Custom AV List (custom_av_names.txt)", L"Open custom_av_names.txt in Notepad to add custom bloatware AV names", L"Action");
+    push_if(0, 12, L"Throttle Background Hogs (EcoQoS Booster)", L"Lower browsers/updaters to EcoQoS while sparing Discord, IDM & anti-cheats", L"Action");
+    push_if(0, 13, L"Restore Background Process Priorities", L"Restore all EcoQoS-throttled apps back to Normal priority", L"Action");
 
     // Tweaks
     auto views = engine_.snapshot_views();
@@ -676,6 +678,12 @@ void MainWindow::execute_palette_entry(int result_pos) {
             }
             case 11:
                 open_custom_av_list_in_notepad();
+                break;
+            case 12:
+                if (!busy_.load()) run_async(L"Throttling background hogs (EcoQoS)...", [this] { engine_.throttle_background_hogs(); }, true);
+                break;
+            case 13:
+                if (!busy_.load()) run_async(L"Restoring background priorities...", [this] { engine_.restore_background_hogs(); }, true);
                 break;
             case 8:
                 advanced_mode_ = !advanced_mode_;
@@ -2230,6 +2238,28 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         run_async(L"Importing tweak profile...", [this, path] {
                             auto r = engine_.import_profile_from_file(path);
                             if (r.ok && r.reboot_needed) reboot_banner_visible_.store(true);
+                        }, true);
+                    }
+                } else if (h.kind == 95) {
+                    run_async(L"Throttling background hogs (EcoQoS)...", [this] {
+                        engine_.throttle_background_hogs();
+                    }, true);
+                } else if (h.kind == 96) {
+                    run_async(L"Restoring background process priorities...", [this] {
+                        engine_.restore_background_hogs();
+                    }, true);
+                } else if (h.kind == 97) {
+                    int idx = h.param;
+                    run_async(L"Boosting RAM/EcoQoS & launching game...", [this, idx] {
+                        engine_.boost_and_launch_game(static_cast<size_t>(idx));
+                    }, true);
+                } else if (h.kind == 98) {
+                    int idx = h.param;
+                    auto gs = engine_.snapshot_games();
+                    if (idx >= 0 && static_cast<size_t>(idx) < gs.size()) {
+                        bool next_en = !gs[static_cast<size_t>(idx)].defender_excluded;
+                        run_async(L"Updating Windows Defender folder exclusion...", [this, idx, next_en] {
+                            engine_.toggle_game_defender_excl(static_cast<size_t>(idx), next_en);
                         }, true);
                     }
                 }

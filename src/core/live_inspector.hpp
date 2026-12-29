@@ -42,4 +42,14 @@ bool lower_background_process_priority(DWORD pid, const std::wstring& exe_name, 
 bool terminate_background_process(DWORD pid, const std::wstring& exe_name, std::wstring& msg_out);
 PingMonitorResult run_live_ping_probe(const std::wstring& label, const std::wstring& host, int samples = 4);
 
+struct EcoQosThrottleSummary {
+    size_t affected_count = 0;
+    std::wstring message;
+};
+
+EcoQosThrottleSummary throttle_background_hogs_ecoqos(const std::wstring& exclude_exe = L"");
+EcoQosThrottleSummary restore_throttled_processes_ecoqos();
+size_t currently_throttled_ecoqos_count();
+long long purge_standby_ram_quick_mb();
+
 } // namespace maxopt
