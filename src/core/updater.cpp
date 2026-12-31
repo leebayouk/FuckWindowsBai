@@ -307,7 +307,11 @@ bool AutoUpdater::download_and_launch_installer(
     }
 
     wchar_t temp_dir[MAX_PATH]{};
-    GetTempPathW(MAX_PATH, temp_dir);
+    DWORD td_len = GetTempPathW(MAX_PATH, temp_dir);
+    if (td_len == 0 || td_len >= MAX_PATH) {
+        err_out = L"Could not resolve Windows Temp folder";
+        return false;
+    }
     std::filesystem::path zip_path = std::filesystem::path(temp_dir) / L"FuckWindowsBai_update.zip";
     std::ofstream out(zip_path, std::ios::binary | std::ios::trunc);
     if (!out) { err_out = L"Could not write temp zip file"; return false; }
@@ -375,7 +379,11 @@ bool AutoUpdater::download_and_launch_installer(
     }
 
     wchar_t exe_path[MAX_PATH]{};
-    GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+    DWORD ep_len = GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+    if (ep_len == 0 || ep_len >= MAX_PATH) {
+        err_out = L"Could not resolve current executable path";
+        return false;
+    }
     std::filesystem::path script_path = std::filesystem::path(temp_dir) / L"fw_apply_update.ps1";
 
     std::wstring ps_body;

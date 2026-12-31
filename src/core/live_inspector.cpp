@@ -224,7 +224,11 @@ PingMonitorResult run_live_ping_probe(const std::wstring& label, const std::wstr
         return res;
     }
 
-    HANDLE icmp = IcmpCreateFile();
+    struct UniqueIcmp {
+        HANDLE h = INVALID_HANDLE_VALUE;
+        ~UniqueIcmp() { if (h != INVALID_HANDLE_VALUE) IcmpCloseHandle(h); }
+    } icmp_guard{IcmpCreateFile()};
+    HANDLE icmp = icmp_guard.h;
     if (icmp == INVALID_HANDLE_VALUE) {
         res.summary_line = res.target_label + L": ICMP unavailable";
         return res;
@@ -251,7 +255,6 @@ PingMonitorResult run_live_ping_probe(const std::wstring& label, const std::wstr
         }
         if (i + 1 < count) Sleep(80);
     }
-    IcmpCloseHandle(icmp);
 
     res.samples_ms = rtts;
     res.stats = logic::compute_ping_stats(rtts);
@@ -275,9 +278,24 @@ std::unordered_set<DWORD> g_eco_throttled_pids;
 bool apply_process_ecoqos(HANDLE hproc, bool enable) {
     PROCESS_POWER_THROTTLING_STATE state{};
     state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
-    state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
-    state.StateMask = enable ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0;
+    state.ControlMask = enable ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0;
+    state.StateMask   = enable ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0;
     return SetProcessInformation(hproc, ProcessPowerThrottling, &state, sizeof(state)) != FALSE;
+}
+
+bool apply_process_high_qos(HANDLE hproc) {
+    PROCESS_POWER_THROTTLING_STATE state{};
+    state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    state.StateMask = 0;
+    return SetProcessInformation(hproc, ProcessPowerThrottling, &state, sizeof(state)) != FALSE;
+}
+
+bool is_pid_still_alive(DWORD pid) {
+    UniqueHandle proc(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+    if (!proc) return false;
+    DWORD code = 0;
+    return GetExitCodeProcess(proc.h, &code) && code == STILL_ACTIVE;
 }
 } // namespace
 
@@ -353,6 +371,10 @@ EcoQosThrottleSummary restore_throttled_processes_ecoqos() {
 
 size_t currently_throttled_ecoqos_count() {
     std::lock_guard lock(g_eco_mtx);
+    for (auto it = g_eco_throttled_pids.begin(); it != g_eco_throttled_pids.end(); ) {
+        if (!is_pid_still_alive(*it)) it = g_eco_throttled_pids.erase(it);
+        else ++it;
+    }
     return g_eco_throttled_pids.size();
 }
 
@@ -373,6 +395,24 @@ long long purge_standby_ram_quick_mb() {
     long long delta = static_cast<long long>(after.ullAvailPhys / (1024ULL * 1024ULL)) -
                       static_cast<long long>(before.ullAvailPhys / (1024ULL * 1024ULL));
     return delta > 0 ? delta : 0;
+}
+
+size_t boost_running_game_process(const std::wstring& exe_name) {
+    if (exe_name.empty()) return 0;
+    UniqueHandle snap(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    if (!snap) return 0;
+    PROCESSENTRY32W pe{sizeof(pe)};
+    if (!Process32FirstW(snap.h, &pe)) return 0;
+    size_t boosted = 0;
+    do {
+        if (pe.th32ProcessID == 0 || !logic::iequals_wide(pe.szExeFile, exe_name)) continue;
+        UniqueHandle proc(OpenProcess(PROCESS_SET_INFORMATION, FALSE, pe.th32ProcessID));
+        if (!proc) continue;
+        bool p_ok = SetPriorityClass(proc.h, HIGH_PRIORITY_CLASS) != FALSE;
+        bool q_ok = apply_process_high_qos(proc.h);
+        if (p_ok || q_ok) ++boosted;
+    } while (Process32NextW(snap.h, &pe));
+    return boosted;
 }
 
 } // namespace maxopt

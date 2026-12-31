@@ -524,44 +524,70 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 }
 
 void MainWindow::render_tooltip(D2D1_SIZE_F sz, bool modal_open) {
-    // Floating hover tooltip for buttons, toggles, and navigation sections
-    if (!modal_open && mouse_dip_.x >= 0.0f && mouse_dip_.y >= 0.0f) {
-        std::wstring_view tip;
-        for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
-            if (!pt_in_rect(mouse_dip_, it->rect)) continue;
-            tip = logic::tooltip_for_hit(it->kind, it->param, selected_nav_);
-            if (!tip.empty()) break;
-        }
-        if (!tip.empty()) {
-            constexpr float kMaxTipW = 310.0f;
-            float text_w = kMaxTipW;
-            float text_h = 20.0f;
-            ComPtr<IDWriteTextLayout> tip_layout;
-            if (SUCCEEDED(dw_factory_->CreateTextLayout(
-                    tip.data(), static_cast<UINT32>(tip.size()),
-                    font_small_.ptr, kMaxTipW, 200.0f, tip_layout.put())) && tip_layout) {
-                DWRITE_TEXT_METRICS tm{};
-                if (SUCCEEDED(tip_layout->GetMetrics(&tm))) {
-                    text_w = std::min(kMaxTipW, std::max(80.0f, tm.widthIncludingTrailingWhitespace + 2.0f));
-                    text_h = std::max(18.0f, tm.height + 2.0f);
-                }
-            }
-            auto tr = logic::compute_tooltip_rect(mouse_dip_.x, mouse_dip_.y, text_w + 20.0f, text_h + 14.0f, sz.width, sz.height);
-            D2D1_RECT_F tip_rc{tr.left, tr.top, tr.right, tr.bottom};
-            fill_rrect({tip_rc.left + 2.0f, tip_rc.top + 3.0f, tip_rc.right + 2.0f, tip_rc.bottom + 3.0f},
-                       7.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.45f));
-            fill_rrect(tip_rc, 8.0f, theme::kElevated);
-            draw_rrect(tip_rc, 8.0f, theme::kHairline);
-            if (tip_layout) {
-                brush_->SetColor(theme::kText);
-                rt_->DrawTextLayout({tip_rc.left + 10.0f, tip_rc.top + 7.0f}, tip_layout.ptr, brush_.ptr);
-            } else {
-                draw_text(std::wstring(tip), font_small_.ptr,
-                          {tip_rc.left + 10.0f, tip_rc.top + 7.0f, tip_rc.right - 10.0f, tip_rc.bottom - 7.0f}, theme::kText);
-            }
-        }
+    // Floating hover tooltip with 380ms dwell delay & smooth fade-in
+    if (modal_open || pressed_hit_key_ != 0 || mouse_dip_.x < 0.0f || mouse_dip_.y < 0.0f) {
+        tooltip_hit_key_ = 0;
+        return;
     }
 
+    std::wstring_view tip;
+    uint64_t tkey = 0;
+    for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+        if (!pt_in_rect(mouse_dip_, it->rect)) continue;
+        tip = logic::tooltip_for_hit(it->kind, it->param, selected_nav_);
+        if (!tip.empty()) {
+            tkey = make_hit_key(it->kind, it->param);
+            break;
+        }
+    }
+    if (tip.empty()) {
+        tooltip_hit_key_ = 0;
+        return;
+    }
+
+    const double now_ms = qpc_now_ms();
+    if (tkey != tooltip_hit_key_) {
+        tooltip_hit_key_ = tkey;
+        tooltip_hover_start_ms_ = now_ms;
+        request_anim_frame();
+        return;
+    }
+
+    const float alpha = reduced_motion_
+        ? ((now_ms - tooltip_hover_start_ms_) >= 380.0 ? 1.0f : 0.0f)
+        : logic::compute_tooltip_alpha(now_ms - tooltip_hover_start_ms_, 380.0, 120.0);
+    if (alpha < 0.01f) {
+        request_anim_frame();
+        return;
+    }
+
+    constexpr float kMaxTipW = 310.0f;
+    float text_w = kMaxTipW;
+    float text_h = 20.0f;
+    ComPtr<IDWriteTextLayout> tip_layout;
+    if (SUCCEEDED(dw_factory_->CreateTextLayout(
+            tip.data(), static_cast<UINT32>(tip.size()),
+            font_small_.ptr, kMaxTipW, 200.0f, tip_layout.put())) && tip_layout) {
+        DWRITE_TEXT_METRICS tm{};
+        if (SUCCEEDED(tip_layout->GetMetrics(&tm))) {
+            text_w = std::min(kMaxTipW, std::max(80.0f, tm.widthIncludingTrailingWhitespace + 2.0f));
+            text_h = std::max(18.0f, tm.height + 2.0f);
+        }
+    }
+    auto tr = logic::compute_tooltip_rect(mouse_dip_.x, mouse_dip_.y, text_w + 20.0f, text_h + 14.0f, sz.width, sz.height);
+    D2D1_RECT_F tip_rc{tr.left, tr.top, tr.right, tr.bottom};
+    fill_rrect({tip_rc.left + 2.0f, tip_rc.top + 3.0f, tip_rc.right + 2.0f, tip_rc.bottom + 3.0f},
+               7.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.45f * alpha));
+    fill_rrect(tip_rc, 8.0f, D2D1::ColorF(theme::kElevated.r, theme::kElevated.g, theme::kElevated.b, 0.98f * alpha));
+    draw_rrect(tip_rc, 8.0f, D2D1::ColorF(theme::kHairline.r, theme::kHairline.g, theme::kHairline.b, theme::kHairline.a * alpha));
+    D2D1_COLOR_F txt_col{theme::kText.r, theme::kText.g, theme::kText.b, alpha};
+    if (tip_layout) {
+        brush_->SetColor(txt_col);
+        rt_->DrawTextLayout({tip_rc.left + 10.0f, tip_rc.top + 7.0f}, tip_layout.ptr, brush_.ptr);
+    } else {
+        draw_text(std::wstring(tip), font_small_.ptr,
+                  {tip_rc.left + 10.0f, tip_rc.top + 7.0f, tip_rc.right - 10.0f, tip_rc.bottom - 7.0f}, txt_col);
+    }
 }
 
 } // namespace maxopt

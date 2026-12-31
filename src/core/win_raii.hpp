@@ -3,7 +3,9 @@
 #include <windows.h>
 #include <setupapi.h>
 #include <oleauto.h>
+#include <shlobj.h>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -256,4 +258,23 @@ inline bool run_hidden_ps(const std::wstring& ps_cmd, DWORD timeout_ms = 30000) 
 }
 
 } // namespace proc
+
+namespace fs {
+
+inline std::filesystem::path app_data_dir(const wchar_t* subdir = nullptr) {
+    std::filesystem::path base;
+    wchar_t* prog_data = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
+        base = std::filesystem::path(prog_data) / L"FuckWindowsBai";
+        CoTaskMemFree(prog_data);
+    } else {
+        base = std::filesystem::current_path();
+    }
+    if (subdir && subdir[0]) base /= subdir;
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    return base;
+}
+
+} // namespace fs
 } // namespace maxopt

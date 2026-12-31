@@ -20,7 +20,11 @@ int ping_ipv4_ms(const wchar_t* ip_str) {
     IN_ADDR addr{};
     if (InetPtonW(AF_INET, ip_str, &addr) != 1) return -1;
 
-    HANDLE icmp = IcmpCreateFile();
+    struct UniqueIcmp {
+        HANDLE h = INVALID_HANDLE_VALUE;
+        ~UniqueIcmp() { if (h != INVALID_HANDLE_VALUE) IcmpCloseHandle(h); }
+    } icmp_guard{IcmpCreateFile()};
+    HANDLE icmp = icmp_guard.h;
     if (icmp == INVALID_HANDLE_VALUE) return -1;
 
     char send_data[32] = "FuckWindowsBaiDnsProbe";
@@ -37,7 +41,6 @@ int ping_ipv4_ms(const wchar_t* ip_str) {
             }
         }
     }
-    IcmpCloseHandle(icmp);
     return best;
 }
 

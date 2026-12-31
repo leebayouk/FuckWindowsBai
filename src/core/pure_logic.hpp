@@ -2007,4 +2007,11 @@ inline bool is_ecoqos_throttle_target(std::wstring_view exe_name, std::wstring_v
     return false;
 }
 
+// 44. Tooltip dwell-delay & fade-in helper (prevents noisy instant popups while moving cursor)
+inline float compute_tooltip_alpha(double dwell_ms, double delay_ms = 380.0, double fade_ms = 120.0) {
+    if (dwell_ms < delay_ms || fade_ms <= 0.0) return 0.0f;
+    double t = (dwell_ms - delay_ms) / fade_ms;
+    return static_cast<float>(std::clamp(t, 0.0, 1.0));
+}
+
 } // namespace maxopt::logic

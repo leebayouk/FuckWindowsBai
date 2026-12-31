@@ -17,15 +17,7 @@ struct DetectedAv {
     std::wstring uninstall_cmd;
 };
 
-std::filesystem::path fwb_program_data_dir() {
-    wchar_t* prog_data = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        std::filesystem::path p = std::filesystem::path(prog_data) / L"FuckWindowsBai";
-        CoTaskMemFree(prog_data);
-        return p;
-    }
-    return std::filesystem::current_path();
-}
+std::filesystem::path fwb_program_data_dir() { return fs::app_data_dir(); }
 
 std::vector<std::wstring> load_custom_av_tokens() {
     std::vector<std::wstring> out;

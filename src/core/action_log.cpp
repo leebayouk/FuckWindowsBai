@@ -21,16 +21,8 @@ std::wstring current_timestamp() {
 } // namespace
 
 ActionLog::ActionLog() {
-    wchar_t* prog_data = nullptr;
-    std::filesystem::path dir;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        dir = std::filesystem::path(prog_data) / L"FuckWindowsBai" / L"logs";
-        CoTaskMemFree(prog_data);
-    } else {
-        dir = std::filesystem::current_path() / L"logs";
-    }
+    std::filesystem::path dir = fs::app_data_dir(L"logs");
     std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
     auto log_file = dir / L"session.log";
     if (std::filesystem::exists(log_file, ec) && std::filesystem::file_size(log_file, ec) > kMaxLogBytes && !ec) {
         auto old_file = dir / L"session.log.old";

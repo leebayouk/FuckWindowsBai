@@ -19,15 +19,7 @@ constexpr wchar_t kAppCompatKey[]= L"Software\\Microsoft\\Windows NT\\CurrentVer
 
 std::string wide_to_utf8_gs(const std::wstring& w) { return str::wide_to_utf8(w); }
 
-std::filesystem::path custom_games_file_path() {
-    wchar_t* prog_data = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        std::filesystem::path p = std::filesystem::path(prog_data) / L"FuckWindowsBai" / L"custom_games.txt";
-        CoTaskMemFree(prog_data);
-        return p;
-    }
-    return std::filesystem::current_path() / L"custom_games.txt";
-}
+std::filesystem::path custom_games_file_path() { return fs::app_data_dir() / L"custom_games.txt"; }
 
 std::wstring utf8_to_wide(std::string_view s) { return str::utf8_to_wide(s); }
 
@@ -418,9 +410,11 @@ bool GameScanner::boost_game(size_t index, std::wstring& msg_out) {
     long long freed_mb = purge_standby_ram_quick_mb();
     proc::run_hidden(L"ipconfig.exe /flushdns", 8000);
     auto eco = throttle_background_hogs_ecoqos(g.exe_name);
+    size_t live_boosted = boost_running_game_process(g.exe_name);
 
     msg_out = L"Boosted " + g.name + L" (Standby +" + std::to_wstring(freed_mb) +
-              L" MB, DNS flushed, EcoQoS throttled " + std::to_wstring(eco.affected_count) + L" hog(s))";
+              L" MB, DNS flushed, EcoQoS throttled " + std::to_wstring(eco.affected_count) + L" hog(s)" +
+              (live_boosted > 0 ? L", live game set High+HighQoS)" : L")");
     return true;
 }
 

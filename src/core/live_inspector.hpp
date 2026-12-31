@@ -51,5 +51,6 @@ EcoQosThrottleSummary throttle_background_hogs_ecoqos(const std::wstring& exclud
 EcoQosThrottleSummary restore_throttled_processes_ecoqos();
 size_t currently_throttled_ecoqos_count();
 long long purge_standby_ram_quick_mb();
+size_t boost_running_game_process(const std::wstring& exe_name);
 
 } // namespace maxopt

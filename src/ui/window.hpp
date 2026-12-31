@@ -208,6 +208,8 @@ private:
     int focused_tweak_idx_ = -1;
     std::vector<int> visible_tweak_indices_;
     uint64_t hovered_hit_key_ = 0;
+    uint64_t tooltip_hit_key_ = 0;
+    double tooltip_hover_start_ms_ = 0.0;
     uint64_t pressed_hit_key_ = 0;
     int hovered_card_idx_ = -1;
     float view_transition_t_ = 1.0f;

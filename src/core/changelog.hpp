@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v3.9.7",
+            L"Deep Polish Pass: Tooltip Dwell, True EcoQoS Restore, Live Game Boost & Code Hygiene",
+            {
+                L"Added a 380ms dwell delay and smooth fade-in to hover tooltips so moving across cards never flashes popups over neighboring bars, and removed duplicate Edge BackgroundModeEnabled ownership between Daily Apps and Visual/Edge tweaks.",
+                L"Fixed EcoQoS Restore to pass 0/0 ControlMask/StateMask (returning apps to OS-managed QoS heuristics), pruned exited PIDs from the active throttled counter, and upgraded Boost Game to also elevate already-running game processes to High + HighQoS.",
+                L"Centralized ProgramData path resolution in win_raii.hpp, added RAII ICMP handle guards, validated GetTempPathW/GetModuleFileNameW in AutoUpdater, removed mutable-literal shutdown cast, and synced README to 70 modules / 32 repairs."
+            }
+        },
+        {
             L"v3.9.6",
             L"Boost-Only Per-Game Action (No Auto-Launch)",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Added dedicated vertically centered, ellipsis-trimmed single-line DirectWrite formats (font_body_mid_ and font_small_mid_) across every status bar, search input, sidebar label, process row, footer, and modal header.",
                 L"Fixed the Home Live Game Booster strip clipping by splitting it into a clean 58px title + subtitle layout aligned with the Throttle Hogs and Restore Prio buttons.",
                 L"Expanded Startup Manager and Troubleshooter banners to 72px and Troubleshooter repair cards to 112px so 2-line descriptions and repair details never clip at the bottom."
-            }
-        },
-        {
-            L"v3.9.4",
-            L"Active Game Booster (PUBG Boost, EcoQoS Throttler & Defender Exclusions)",
-            {
-                L"Upgraded Per-Game Optimizer to 2-row cards with 1-click per-game Boost (Standby RAM purge + DNS flush + EcoQoS background throttle) and per-game Windows Defender folder exclusion toggles.",
-                L"Added 1-click EcoQoS Background Throttler & Restore Priorities controls on Home, Monitor, and Ctrl+K (sparing Discord, IDM, audio, and anti-cheats), and protected EasyAntiCheat_EOS.exe in process guards.",
-                L"Expanded GamePriorityIfeoTweak with PUBG (TslGame.exe), cod.exe, and RainbowSix.exe plus IoPriority=3, extended shader/crash cleaner to PUBG & Unreal Engine crash folders with depth/symlink safety, and widened Monitor process info columns."
             }
         }
     }};

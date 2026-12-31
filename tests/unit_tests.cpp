@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.9.6");
-    CHECK(notes[2].version == L"v3.9.4");
+    CHECK(notes[0].version == L"v3.9.7");
+    CHECK(notes[2].version == L"v3.9.5");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -813,8 +813,15 @@ int main() {
     CHECK(tooltip_for_hit(97, 0, 2).find(L"no auto-launch") != std::wstring_view::npos);
     CHECK(is_newer_version(L"3.9.5", L"v3.9.6"));
 
+    // v3.9.7: Tooltip dwell/fade curve & version bump
+    CHECK(compute_tooltip_alpha(0.0) == 0.0f);
+    CHECK(compute_tooltip_alpha(379.0) == 0.0f);
+    CHECK(compute_tooltip_alpha(440.0) > 0.45f && compute_tooltip_alpha(440.0) < 0.55f);
+    CHECK(compute_tooltip_alpha(600.0) == 1.0f);
+    CHECK(is_newer_version(L"3.9.6", L"v3.9.7"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 489 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 494 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

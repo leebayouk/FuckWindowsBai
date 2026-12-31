@@ -26,16 +26,8 @@ using namespace ui_detail;
 
 namespace {
 void open_custom_av_list_in_notepad() {
-    std::filesystem::path dir;
-    wchar_t* prog_data = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        dir = std::filesystem::path(prog_data) / L"FuckWindowsBai";
-        CoTaskMemFree(prog_data);
-    } else {
-        dir = std::filesystem::current_path();
-    }
+    std::filesystem::path dir = fs::app_data_dir();
     std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
     auto file = dir / L"custom_av_names.txt";
     if (!std::filesystem::exists(file, ec)) {
         std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -416,7 +408,8 @@ bool MainWindow::ensure_render_target() {
 
 void MainWindow::restart_pc_now() {
     enable_privilege(SE_SHUTDOWN_NAME);
-    if (!InitiateSystemShutdownExW(nullptr, const_cast<LPWSTR>(L"FuckWindowsBai applying reboot-required optimizations"),
+    wchar_t shut_msg[] = L"FuckWindowsBai applying reboot-required optimizations";
+    if (!InitiateSystemShutdownExW(nullptr, shut_msg,
                                    3, FALSE, TRUE, SHTDN_REASON_MAJOR_APPLICATION | SHTDN_REASON_MINOR_RECONFIG)) {
         std::wstring cmd = L"shutdown.exe /r /t 3";
         STARTUPINFOW si{sizeof(si)};
@@ -431,19 +424,7 @@ void MainWindow::restart_pc_now() {
 }
 
 namespace {
-std::filesystem::path ui_settings_file_path() {
-    wchar_t* prog_data = nullptr;
-    std::filesystem::path base;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        base = std::filesystem::path(prog_data) / L"FuckWindowsBai";
-        CoTaskMemFree(prog_data);
-    } else {
-        base = std::filesystem::current_path();
-    }
-    std::error_code ec;
-    std::filesystem::create_directories(base, ec);
-    return base / L"ui_settings.json";
-}
+std::filesystem::path ui_settings_file_path() { return fs::app_data_dir() / L"ui_settings.json"; }
 } // namespace
 
 void MainWindow::load_ui_settings() {
@@ -1027,7 +1008,8 @@ bool MainWindow::step_animations(float dt_sec) {
         }
     }
 
-    if (busy_.load() || batch_progress_.load() >= 0.0f || update_progress_.load() >= 0.0f || toast_live || flash_live || repair_flash_live || batch_live || pulses_live) {
+    const bool tooltip_pending = (!any_modal_now && tooltip_hit_key_ != 0 && now_ms >= tooltip_hover_start_ms_ && (now_ms - tooltip_hover_start_ms_) < 520.0);
+    if (busy_.load() || batch_progress_.load() >= 0.0f || update_progress_.load() >= 0.0f || toast_live || flash_live || repair_flash_live || batch_live || pulses_live || tooltip_pending) {
         active = true;
     }
     return active;
@@ -1698,6 +1680,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             tracking_mouse_ = false;
             mouse_dip_ = {-1.0f, -1.0f};
             hovered_hit_key_ = 0;
+            tooltip_hit_key_ = 0;
             pressed_hit_key_ = 0;
             hovered_card_idx_ = -1;
             request_anim_frame();

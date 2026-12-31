@@ -28,15 +28,7 @@ using FnSRSetRestorePointW = BOOL(WINAPI*)(RestorePtInfoW*, StateMgrStatus*);
 } // namespace
 
 SnapshotManager::SnapshotManager() {
-    wchar_t* prog_data = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        dir_ = std::filesystem::path(prog_data) / L"FuckWindowsBai" / L"snapshots";
-        CoTaskMemFree(prog_data);
-    } else {
-        dir_ = std::filesystem::current_path() / L"snapshots";
-    }
-    std::error_code ec;
-    std::filesystem::create_directories(dir_, ec);
+    dir_ = fs::app_data_dir(L"snapshots");
     load_latest();
 }
 
