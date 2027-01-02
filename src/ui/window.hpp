@@ -56,7 +56,7 @@ private:
         // 85=open_command_palette, 86=cmd_palette_item, 87=cmd_palette_close,
         // 88=add_custom_game, 89=toggle_game_fso, 90=export_profile, 91=import_profile,
         // 92=edit_custom_av_list, 93=copy_session_log, 94=open_session_log_file,
-        // 95=ecoqos_throttle, 96=ecoqos_restore, 97=boost_game, 98=toggle_game_defender
+        // 95=ecoqos_throttle, 96=ecoqos_restore, 97=boost_game, 98=toggle_game_defender, 99=prot_confirm_proceed
         int param = 0;
     };
 
@@ -180,6 +180,10 @@ private:
 
     int info_modal_idx_ = -1;
     int confirm_modal_idx_ = -1;
+    int prot_confirm_kind_ = 0; // 0=none, 1=startup_disable, 2=appx_remove
+    int prot_confirm_idx_ = -1;
+    std::wstring prot_confirm_name_;
+    std::wstring prot_confirm_detail_;
     bool about_modal_open_ = false;
     bool log_modal_open_ = false;
     bool whats_new_modal_open_ = false;

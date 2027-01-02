@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="3.9.7.0" processorArchitecture="amd64" name="FuckWindowsBai" type="win32" />
-  <description>FuckWindowsBai - Windows Gaming Optimizer and Troubleshooter</description>
+  <assemblyIdentity version="4.0.0.0" processorArchitecture="amd64" name="FuckWindowsBai" type="win32" />
+  <description>FuckWindowsBai - Native C++20 Windows Gaming Optimizer, EcoQoS Game Booster and 32-Fix Troubleshooter</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

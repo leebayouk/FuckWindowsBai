@@ -173,6 +173,7 @@ std::wstring AntiCheatStatus::summary_line() const {
     if (has_vanguard) add(L"Riot Vanguard");
     if (has_faceit)   add(L"FACEIT AC");
     if (has_eac)      add(L"Easy Anti-Cheat");
+    if (has_battleye) add(L"BattlEye");
     return out;
 }
 
@@ -252,6 +253,7 @@ AntiCheatStatus detect_installed_anti_cheats() {
     ac.has_vanguard = service_key_exists(L"vgk") || service_key_exists(L"vgc");
     ac.has_faceit   = service_key_exists(L"FACEIT") || service_key_exists(L"FACEITService");
     ac.has_eac      = service_key_exists(L"EasyAntiCheat") || service_key_exists(L"EasyAntiCheat_EOS");
+    ac.has_battleye = service_key_exists(L"BEService") || service_key_exists(L"BEDaisy");
     return ac;
 }
 
@@ -286,7 +288,7 @@ std::vector<GameDriveHealth> scan_game_drives() {
         std::error_code ec;
         std::filesystem::path epic_dir = pd / L"Epic" / L"EpicGamesLauncher" / L"Data" / L"Manifests";
         if (std::filesystem::exists(epic_dir, ec)) {
-            for (auto& ent : std::filesystem::directory_iterator(epic_dir, ec)) {
+            for (auto& ent : std::filesystem::directory_iterator(epic_dir, std::filesystem::directory_options::skip_permission_denied, ec)) {
                 if (ent.path().extension() != L".item") continue;
                 std::ifstream in(ent.path(), std::ios::binary);
                 if (!in) continue;

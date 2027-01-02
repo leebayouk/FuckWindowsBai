@@ -52,5 +52,6 @@ EcoQosThrottleSummary restore_throttled_processes_ecoqos();
 size_t currently_throttled_ecoqos_count();
 long long purge_standby_ram_quick_mb();
 size_t boost_running_game_process(const std::wstring& exe_name);
+std::vector<std::wstring> query_active_physical_adapter_guids();
 
 } // namespace maxopt

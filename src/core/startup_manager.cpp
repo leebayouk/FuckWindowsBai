@@ -147,6 +147,7 @@ bool StartupManager::set_enabled(size_t index, bool enable, SnapshotManager& sna
     auto& e = entries_[index];
 
     if (!e.is_service) {
+        snap.record_reg_binary(e.root_hive, e.approved_subkey.c_str(), e.value_name.c_str());
         LONG rc = write_approved_state(e.root_hive, e.approved_subkey.c_str(), e.value_name.c_str(), enable);
         if (rc != ERROR_SUCCESS) {
             msg_out = L"Failed to update StartupApproved: " + reg::format_win32_error(static_cast<DWORD>(rc));
@@ -177,7 +178,7 @@ bool StartupManager::set_enabled(size_t index, bool enable, SnapshotManager& sna
             return false;
         }
         e.enabled = true;
-        e.detail = L"Service: " + e.service_name + L" (" + (target == SERVICE_AUTO_START ? L"Automatic" : L"Manual") + L")";
+        e.detail = L"Service: " + e.service_name + L" (" + std::wstring(logic::service_start_type_label(target)) + L")";
         msg_out = L"Re-enabled startup service: " + e.service_name + (res.used_registry_fallback ? L" (elevated registry; reboot recommended)" : L"");
         return true;
     }

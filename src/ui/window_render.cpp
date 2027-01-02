@@ -257,7 +257,7 @@ void MainWindow::render() {
     hovered_card_idx_ = -1;
 
     const D2D1_SIZE_F sz = rt_->GetSize();
-    const bool modal_open = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
+    const bool modal_open = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || prot_confirm_kind_ != 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
     const float bottom_bar_h = kFooterH + (reboot_banner_visible_.load() ? kRebootH : 0.0f);
 
     // Full-width Minimalist Top Header Bar + Left Sidebar Surface
@@ -1305,7 +1305,7 @@ void MainWindow::render() {
                     draw_text(se.enabled ? L"Enabled" : L"Disabled", font_badge_.ptr, st_rc, st_col);
 
                     if (se.enabled) {
-                        draw_btn({cr.right - 98, cr.top + 17, cr.right - 14, cr.top + 47}, L"Disable", theme::kBtnPrimary, theme::kText, 15, static_cast<int>(se.index), true);
+                        draw_btn({cr.right - 98, cr.top + 17, cr.right - 14, cr.top + 47}, L"Disable", se.is_protected ? theme::kBg : theme::kBtnPrimary, se.is_protected ? theme::kAmber : theme::kText, 15, static_cast<int>(se.index), true);
                     } else {
                         draw_btn({cr.right - 98, cr.top + 17, cr.right - 14, cr.top + 47}, L"Enable", theme::kBg, theme::kText, 16, static_cast<int>(se.index), true);
                     }
@@ -1672,12 +1672,12 @@ void MainWindow::render() {
                                        std::to_wstring(sys_now.ram_used_mb) + L"/" + std::to_wstring(sys_now.ram_total_mb) +
                                        L" MB (" + std::to_wstring(sys_now.ram_load_pct) + L"% load)";
                 draw_text(ram_hdr, font_body_mid_.ptr,
-                          {rh_rc.left + 14, rh_rc.top + 8, rh_rc.right - 392, rh_rc.top + 36}, theme::kText);
-                draw_btn({rh_rc.right - 384, rh_rc.top + 8, rh_rc.right - 252, rh_rc.top + 36},
+                          {rh_rc.left + 14, rh_rc.top + 8, rh_rc.right - 362, rh_rc.top + 36}, theme::kText);
+                draw_btn({rh_rc.right - 354, rh_rc.top + 8, rh_rc.right - 236, rh_rc.top + 36},
                          L"Throttle Hogs", theme::kGreenBg, theme::kGreen, 95, 0, true);
-                draw_btn({rh_rc.right - 244, rh_rc.top + 8, rh_rc.right - 134, rh_rc.top + 36},
+                draw_btn({rh_rc.right - 228, rh_rc.top + 8, rh_rc.right - 124, rh_rc.top + 36},
                          L"Restore Prio", theme::kBg, theme::kSubtleText, 96, 0, true);
-                draw_btn({rh_rc.right - 126, rh_rc.top + 8, rh_rc.right - 12, rh_rc.top + 36},
+                draw_btn({rh_rc.right - 116, rh_rc.top + 8, rh_rc.right - 12, rh_rc.top + 36},
                          L"Refresh List", theme::kBtnPrimary, theme::kText, 61, 0, true);
                 D2D1_COLOR_F rcol = (sys_now.ram_load_pct >= 85) ? theme::kRed
                                   : (sys_now.ram_load_pct >= 70 ? theme::kAmber : theme::kGreen);
@@ -1975,15 +1975,15 @@ void MainWindow::render() {
             [&](D2D1_RECT_F cr) {
                 bool logon_on  = engine_.auto_reapply_logon_enabled();
                 bool weekly_on = engine_.weekly_cleanup_enabled();
-                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 226, cr.bottom - 10},
-                         logon_on ? L"Auto-Reapply at Logon: ON" : L"Auto-Reapply at Logon: OFF",
+                draw_btn({cr.left + 18, cr.bottom - 40, cr.left + 210, cr.bottom - 10},
+                         logon_on ? L"Auto-Reapply Logon: ON" : L"Auto-Reapply Logon: OFF",
                          logon_on ? theme::kGreenBg : theme::kBg,
                          logon_on ? theme::kGreen : theme::kMuted, 64, 0, true);
-                draw_btn({cr.left + 234, cr.bottom - 40, cr.left + 450, cr.bottom - 10},
-                         auto_reapply_on_launch_ ? L"Auto-Reapply on Launch: ON" : L"Auto-Reapply on Launch: OFF",
+                draw_btn({cr.left + 218, cr.bottom - 40, cr.left + 422, cr.bottom - 10},
+                         auto_reapply_on_launch_ ? L"Auto-Reapply Launch: ON" : L"Auto-Reapply Launch: OFF",
                          auto_reapply_on_launch_ ? theme::kGreenBg : theme::kBg,
                          auto_reapply_on_launch_ ? theme::kGreen : theme::kMuted, 65, 0, true);
-                draw_btn({cr.left + 458, cr.bottom - 40, cr.left + 676, cr.bottom - 10},
+                draw_btn({cr.left + 430, cr.bottom - 40, cr.left + 634, cr.bottom - 10},
                          weekly_on ? L"Weekly Cache Clean: ON" : L"Weekly Cache Clean: OFF",
                          weekly_on ? theme::kGreenBg : theme::kBg,
                          weekly_on ? theme::kGreen : theme::kMuted, 78, 0, true);

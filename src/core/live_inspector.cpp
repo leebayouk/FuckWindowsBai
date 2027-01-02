@@ -415,4 +415,31 @@ size_t boost_running_game_process(const std::wstring& exe_name) {
     return boosted;
 }
 
+std::vector<std::wstring> query_active_physical_adapter_guids() {
+    std::vector<std::wstring> guids;
+    ULONG sz = 16384;
+    std::vector<BYTE> buf(sz);
+    ULONG rc = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST, nullptr,
+                                    reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data()), &sz);
+    if (rc == ERROR_BUFFER_OVERFLOW) {
+        buf.resize(sz);
+        rc = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST, nullptr,
+                                  reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data()), &sz);
+    }
+    if (rc != ERROR_SUCCESS) return guids;
+
+    for (auto* cur = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data()); cur; cur = cur->Next) {
+        if (cur->OperStatus != IfOperStatusUp) continue;
+        if (cur->IfType != IF_TYPE_ETHERNET_CSMACD && cur->IfType != IF_TYPE_IEEE80211) continue;
+        if (!cur->AdapterName) continue;
+        std::wstring_view desc = cur->Description ? cur->Description : L"";
+        std::wstring_view fname = cur->FriendlyName ? cur->FriendlyName : L"";
+        if (logic::is_virtual_or_vpn_adapter(desc, fname)) continue;
+
+        std::wstring g = str::utf8_to_wide(cur->AdapterName);
+        if (!g.empty()) guids.push_back(std::move(g));
+    }
+    return guids;
+}
+
 } // namespace maxopt

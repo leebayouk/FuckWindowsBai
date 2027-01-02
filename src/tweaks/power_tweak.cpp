@@ -93,13 +93,10 @@ TweakResult PowerPlanTweak::apply(SnapshotManager& snap) {
         static_cast<DWORD>(sizeof(friendly)));
 
     PowerWriteACValueIndex(nullptr, &target, &kSubProc, &kCoreParkMin, 100);
-    PowerWriteDCValueIndex(nullptr, &target, &kSubProc, &kCoreParkMin, 100);
     PowerWriteACValueIndex(nullptr, &target, &kSubProc, &kProcMinState, 10);
     PowerWriteACValueIndex(nullptr, &target, &kSubProc, &kProcMaxState, 100);
     PowerWriteACValueIndex(nullptr, &target, &kSubPcie, &kPcieAspm, 0);
-    PowerWriteDCValueIndex(nullptr, &target, &kSubPcie, &kPcieAspm, 0);
     PowerWriteACValueIndex(nullptr, &target, &kSubUsb, &kUsbSuspend, 0);
-    PowerWriteDCValueIndex(nullptr, &target, &kSubUsb, &kUsbSuspend, 0);
 
     DWORD rc = PowerSetActiveScheme(nullptr, &target);
     if (rc != ERROR_SUCCESS) {
@@ -120,6 +117,9 @@ TweakResult PowerPlanTweak::revert(SnapshotManager& snap) {
         str_to_guid(*orig, restore);
     }
     DWORD rc = PowerSetActiveScheme(nullptr, &restore);
+    if (rc != ERROR_SUCCESS && !IsEqualGUID(restore, kBalancedGuid)) {
+        rc = PowerSetActiveScheme(nullptr, &kBalancedGuid);
+    }
     PowerDeleteScheme(nullptr, &kCustomSchemeGuid);
 
     DWORD orig_prio = 0x02;

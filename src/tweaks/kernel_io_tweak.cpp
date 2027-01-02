@@ -13,7 +13,6 @@ struct KernelRule {
 
 const KernelRule kKernelRules[] = {
     {L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management", L"DisablePagingExecutive", 1},
-    {L"SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling", L"PowerThrottlingOff", 1},
     {L"SYSTEM\\CurrentControlSet\\Control\\FileSystem", L"NtfsDisableLastAccessUpdate", 1}
 };
 } // namespace
@@ -37,7 +36,7 @@ TweakResult KernelIoTweak::apply(SnapshotManager& snap) {
         snap.record_reg_dword(HKEY_LOCAL_MACHINE, r.subkey, r.value);
         if (reg::write_dword(HKEY_LOCAL_MACHINE, r.subkey, r.value, r.target) == ERROR_SUCCESS) ++ok;
     }
-    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/3 kernel memory, power throttling & NTFS I/O tweaks (reboot required)"};
+    return {ok > 0, true, L"Applied " + std::to_wstring(ok) + L"/2 kernel memory & NTFS I/O tweaks (EcoQoS preserved; reboot required)"};
 }
 
 TweakResult KernelIoTweak::revert(SnapshotManager& snap) {
@@ -50,6 +49,13 @@ TweakResult KernelIoTweak::revert(SnapshotManager& snap) {
             reg::delete_value(HKEY_LOCAL_MACHINE, r.subkey, r.value);
         }
         ++restored;
+    }
+    // Clean up legacy PowerThrottlingOff if set by an older build
+    constexpr wchar_t kPtKey[] = L"SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling";
+    if (auto rec = snap.find_reg(HKEY_LOCAL_MACHINE, kPtKey, L"PowerThrottlingOff"); rec && rec->existed) {
+        reg::write_dword(HKEY_LOCAL_MACHINE, kPtKey, L"PowerThrottlingOff", rec->dword_val);
+    } else {
+        reg::delete_value(HKEY_LOCAL_MACHINE, kPtKey, L"PowerThrottlingOff");
     }
     return {true, true, L"Reverted " + std::to_wstring(restored) + L" kernel/I/O settings"};
 }

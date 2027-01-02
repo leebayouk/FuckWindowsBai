@@ -1,42 +1,14 @@
-#include <winsock2.h>
-#include <iphlpapi.h>
-
 #include "tweaks/dns_rsc_tweak.hpp"
 #include "core/snapshot.hpp"
 #include "core/win_raii.hpp"
+#include "core/live_inspector.hpp"
 
 #include <vector>
 
 namespace maxopt {
 
 namespace {
-std::vector<std::wstring> active_adapter_guids() {
-    std::vector<std::wstring> guids;
-    ULONG sz = 16384;
-    std::vector<BYTE> buf(sz);
-    ULONG rc = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST, nullptr,
-                                    reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data()), &sz);
-    if (rc == ERROR_BUFFER_OVERFLOW) {
-        buf.resize(sz);
-        rc = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST, nullptr,
-                                  reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data()), &sz);
-    }
-    if (rc != ERROR_SUCCESS) return guids;
-
-    for (auto* cur = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data()); cur; cur = cur->Next) {
-        if (cur->OperStatus != IfOperStatusUp) continue;
-        if (cur->IfType != IF_TYPE_ETHERNET_CSMACD && cur->IfType != IF_TYPE_IEEE80211) continue;
-        if (!cur->AdapterName) continue;
-        int wlen = MultiByteToWideChar(CP_UTF8, 0, cur->AdapterName, -1, nullptr, 0);
-        if (wlen > 1) {
-            std::wstring g(static_cast<size_t>(wlen), L'\0');
-            MultiByteToWideChar(CP_UTF8, 0, cur->AdapterName, -1, g.data(), wlen);
-            if (!g.empty() && g.back() == L'\0') g.pop_back();
-            guids.push_back(std::move(g));
-        }
-    }
-    return guids;
-}
+std::vector<std::wstring> active_adapter_guids() { return query_active_physical_adapter_guids(); }
 
 bool run_ps(const std::wstring& cmd) { return proc::run_hidden_ps(cmd, 30000); }
 } // namespace

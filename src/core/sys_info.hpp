@@ -29,8 +29,9 @@ struct AntiCheatStatus {
     bool has_vanguard = false;
     bool has_faceit = false;
     bool has_eac = false;
+    bool has_battleye = false;
 
-    bool any() const { return has_vanguard || has_faceit || has_eac; }
+    bool any() const { return has_vanguard || has_faceit || has_eac || has_battleye; }
     std::wstring summary_line() const;
 };
 

@@ -2014,4 +2014,20 @@ inline float compute_tooltip_alpha(double dwell_ms, double delay_ms = 380.0, dou
     return static_cast<float>(std::clamp(t, 0.0, 1.0));
 }
 
+// 45. Virtual / VPN network adapter filter (prevents NIC/NetBT tweaks from touching virtual interfaces)
+inline bool is_virtual_or_vpn_adapter(std::wstring_view description, std::wstring_view friendly_name) {
+    static constexpr std::wstring_view kVirtualTokens[] = {
+        L"Hyper-V", L"vEthernet", L"WSL", L"VMware", L"VirtualBox",
+        L"TAP-Windows", L"Wintun", L"WireGuard", L"Tailscale", L"ZeroTier",
+        L"CloudflareWARP", L"WARP", L"Radmin", L"Hamachi", L"OpenVPN",
+        L"Loopback", L"Virtual Adapter", L"KM-TEST", L"Bluetooth Device (Personal Area Network)"
+    };
+    for (auto tok : kVirtualTokens) {
+        if (contains_ci_wide(description, tok) || contains_ci_wide(friendly_name, tok)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace maxopt::logic

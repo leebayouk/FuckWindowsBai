@@ -41,14 +41,7 @@ bool run_ps_out(const std::wstring& ps_cmd, std::string& stdout_out, DWORD& exit
     return true;
 }
 
-std::wstring utf8_to_wide(const std::string& s) {
-    if (s.empty()) return {};
-    int sz = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    if (sz <= 0) return {};
-    std::wstring out(static_cast<size_t>(sz), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), sz);
-    return out;
-}
+std::wstring utf8_to_wide(const std::string& s) { return str::utf8_to_wide(s); }
 } // namespace
 
 void AppxBrowser::scan() {
@@ -96,15 +89,17 @@ bool AppxBrowser::remove_item(size_t index, std::wstring& msg_out) {
     const auto item = items_[index];
     std::wstring safe_full = logic::ps_escape_single_quoted(item.full_name);
     std::wstring safe_name = logic::ps_escape_single_quoted(item.name);
-    std::wstring cmd =
-        L"Remove-AppxPackage -Package '" + safe_full + L"' -ErrorAction SilentlyContinue; "
-        L"Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq '" + safe_name +
-        L"' } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null";
+    // For protected packages (confirmed by power user), remove for current user only so OS image recovery stays intact
+    std::wstring cmd = L"Remove-AppxPackage -Package '" + safe_full + L"' -ErrorAction Stop";
+    if (!item.is_protected) {
+        cmd += L"; Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq '" + safe_name +
+               L"' } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null";
+    }
 
     std::string out;
     DWORD code = 1;
-    if (!run_ps_out(cmd, out, code)) {
-        msg_out = L"Failed to run PowerShell to remove " + item.name;
+    if (!run_ps_out(cmd, out, code) || code != 0) {
+        msg_out = L"Windows blocked or failed removing AppX package: " + item.name;
         return false;
     }
     items_.erase(items_.begin() + static_cast<ptrdiff_t>(index));

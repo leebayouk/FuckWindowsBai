@@ -22,11 +22,11 @@ TweakState CpuPowerDeepTweak::inspect(std::wstring& detail_out) {
         detail_out = L"Could not query active power plan";
         return TweakState::Default;
     }
-    DWORD boost = 0, inc = 0, interval = 0;
+    DWORD park = 0, inc = 0, interval = 0;
     int hits = 0;
-    if (PowerReadACValueIndex(nullptr, active, &kSubProc, &kBoostMode, &boost) == ERROR_SUCCESS && boost == 2) ++hits;
     if (PowerReadACValueIndex(nullptr, active, &kSubProc, &kIncThresh, &inc) == ERROR_SUCCESS && inc <= 10) ++hits;
     if (PowerReadACValueIndex(nullptr, active, &kSubProc, &kCheckInterval, &interval) == ERROR_SUCCESS && interval <= 15) ++hits;
+    if (PowerReadACValueIndex(nullptr, active, &kSubProc, &kParkOverutil, &park) == ERROR_SUCCESS && park >= 100) ++hits;
     LocalFree(active);
 
     detail_out = std::to_wstring(hits) + L"/3 CPU boost ramp & P-Core scheduler rules tuned";

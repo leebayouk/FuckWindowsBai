@@ -12,21 +12,19 @@ constexpr wchar_t kGamesTask[]  = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVers
 TweakState MmcssTweak::inspect(std::wstring& detail_out) {
     auto net = reg::read_dword(HKEY_LOCAL_MACHINE, kSysProfile, L"NetworkThrottlingIndex");
     auto resp = reg::read_dword(HKEY_LOCAL_MACHINE, kSysProfile, L"SystemResponsiveness");
-    auto gpu = reg::read_dword(HKEY_LOCAL_MACHINE, kGamesTask, L"GPU Priority");
     auto prio = reg::read_dword(HKEY_LOCAL_MACHINE, kGamesTask, L"Priority");
 
     int hits = 0;
     if (net && *net == 0xFFFFFFFF) ++hits;
     if (resp && *resp == 10) ++hits;
-    if (gpu && *gpu == 8) ++hits;
     if (prio && *prio == 6) ++hits;
 
-    if (hits == 4) {
-        detail_out = L"MMCSS tuned (NetThrottle disabled, GPU=8, Priority=6)";
+    if (hits == 3) {
+        detail_out = L"MMCSS tuned (NetThrottle disabled, Responsiveness=10, Priority=6)";
         return TweakState::Applied;
     }
     if (hits > 0) {
-        detail_out = std::to_wstring(hits) + L"/4 MMCSS parameters tuned";
+        detail_out = std::to_wstring(hits) + L"/3 MMCSS parameters tuned";
         return TweakState::Partial;
     }
     detail_out = L"Windows default MMCSS profile";

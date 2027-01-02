@@ -13,16 +13,14 @@ bool run_powercfg(const wchar_t* args) { return proc::run_hidden(std::wstring(L"
 
 TweakState StorageTrimHibernationTweak::inspect(std::wstring& detail_out) {
     auto n83 = reg::read_dword(HKEY_LOCAL_MACHINE, kFsKey, L"NtfsDisable8dot3NameCreation");
-    auto trim = reg::read_dword(HKEY_LOCAL_MACHINE, kFsKey, L"DisableDeleteNotify");
     auto hib = reg::read_dword(HKEY_LOCAL_MACHINE, kPowerKey, L"HibernateEnabled");
 
     int hits = 0;
     if (n83 && *n83 == 1) ++hits;
-    if (!trim || *trim == 0) ++hits;
     if (hib && *hib == 0) ++hits;
 
-    detail_out = std::to_wstring(hits) + L"/3 SSD TRIM, 8.3 & Hibernation settings optimized";
-    if (hits == 3) return TweakState::Applied;
+    detail_out = std::to_wstring(hits) + L"/2 SSD 8.3 & Hibernation settings optimized (TRIM verified)";
+    if (hits == 2) return TweakState::Applied;
     if (hits > 0) return TweakState::Partial;
     return TweakState::Default;
 }

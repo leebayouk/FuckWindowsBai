@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v3.9.7");
-    CHECK(notes[2].version == L"v3.9.5");
+    CHECK(notes[0].version == L"v4.0.0");
+    CHECK(notes[2].version == L"v3.9.6");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -820,8 +820,21 @@ int main() {
     CHECK(compute_tooltip_alpha(600.0) == 1.0f);
     CHECK(is_newer_version(L"3.9.6", L"v3.9.7"));
 
+    // v4.0.0: Virtual/VPN NIC adapter filter & version bump
+    CHECK(is_virtual_or_vpn_adapter(L"Hyper-V Virtual Ethernet Adapter", L"vEthernet (WSL)"));
+    CHECK(is_virtual_or_vpn_adapter(L"WireGuard Tunnel", L"wg0"));
+    CHECK(is_virtual_or_vpn_adapter(L"Wintun Userspace Tunnel", L"Tailscale"));
+    CHECK(is_virtual_or_vpn_adapter(L"CloudflareWARP", L"CloudflareWARP"));
+    CHECK(is_virtual_or_vpn_adapter(L"VMware Virtual Ethernet Adapter for VMnet8", L"VMware Network Adapter VMnet8"));
+    CHECK(is_virtual_or_vpn_adapter(L"TAP-Windows Adapter V9", L"OpenVPN TAP"));
+    CHECK(!is_virtual_or_vpn_adapter(L"Realtek PCIe GbE Family Controller", L"Ethernet"));
+    CHECK(!is_virtual_or_vpn_adapter(L"Intel(R) Wi-Fi 6 AX200 160MHz", L"Wi-Fi"));
+    CHECK(!is_virtual_or_vpn_adapter(L"Intel(R) Ethernet Controller (3) I225-V", L"Ethernet 2"));
+    CHECK(is_newer_version(L"3.9.7", L"v4.0.0"));
+    CHECK(!is_newer_version(L"4.0.0", L"v3.9.7"));
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 494 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 505 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

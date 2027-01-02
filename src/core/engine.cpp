@@ -384,32 +384,13 @@ TweakResult OptimizerEngine::create_snapshot() {
 }
 
 namespace {
-std::filesystem::path app_data_root() {
-    wchar_t* prog_data = nullptr;
-    std::filesystem::path base;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &prog_data)) && prog_data) {
-        base = std::filesystem::path(prog_data) / L"FuckWindowsBai";
-        CoTaskMemFree(prog_data);
-    } else {
-        base = std::filesystem::current_path();
-    }
-    std::error_code ec;
-    std::filesystem::create_directories(base, ec);
-    return base;
-}
+std::filesystem::path app_data_root() { return fs::app_data_dir(); }
 
 std::filesystem::path baseline_file_path() {
     return app_data_root() / L"applied_baseline.json";
 }
 
-std::string wide_id_to_utf8(const std::wstring& w) {
-    if (w.empty()) return {};
-    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (sz <= 0) return {};
-    std::string out(static_cast<size_t>(sz), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), sz, nullptr, nullptr);
-    return out;
-}
+std::string wide_id_to_utf8(const std::wstring& w) { return str::wide_to_utf8(w); }
 } // namespace
 
 TweakResult OptimizerEngine::apply_one(size_t index) {
@@ -1018,6 +999,8 @@ void OptimizerEngine::refresh_live_metrics_fast() {
     sys_info_.ram_load_pct = cur.ram_load_pct;
     ram_history_.push_back(static_cast<float>(cur.ram_load_pct));
     if (ram_history_.size() > 32) ram_history_.erase(ram_history_.begin());
+    sys_info_.has_battery = cur.has_battery;
+    sys_info_.on_battery = cur.on_battery;
     sys_info_.timer_cur_100ns = cur.timer_cur_100ns;
     sys_info_.timer_min_100ns = cur.timer_min_100ns;
     sys_info_.power_plan_name = std::move(cur.power_plan_name);

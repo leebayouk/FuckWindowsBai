@@ -103,12 +103,20 @@ TweakResult InputLatencyTweak::revert(SnapshotManager& snap) {
         std::wstring val = (rec && rec->existed) ? rec->str_val : stock_defaults[i];
         reg::write_string(r.root, r.subkey, r.value, val);
     }
+    bool hid_changed = false;
     for (const auto& r : kInputDwordRules) {
         auto rec = snap.find_reg(r.root, r.subkey, r.value);
-        if (rec && rec->existed) reg::write_dword(r.root, r.subkey, r.value, rec->dword_val);
-        else reg::write_dword(r.root, r.subkey, r.value, 100);
+        if (rec && rec->existed) {
+            reg::write_dword(r.root, r.subkey, r.value, rec->dword_val);
+            hid_changed = true;
+        } else if (auto cur = reg::read_dword(r.root, r.subkey, r.value); cur && *cur <= 20) {
+            reg::write_dword(r.root, r.subkey, r.value, 100);
+            hid_changed = true;
+        }
     }
-    return {true, true, L"Restored keyboard & HID queue settings from snapshot"};
+    return {true, hid_changed, hid_changed
+        ? L"Restored keyboard repeat and legacy HID queue settings (reboot recommended)"
+        : L"Restored keyboard repeat settings from snapshot"};
 }
 
 

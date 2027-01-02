@@ -38,9 +38,12 @@ TweakResult MemoryCompressionTweak::apply(SnapshotManager& snap) {
 
     snap.record_reg_dword(HKEY_LOCAL_MACHINE, kMmKey, L"LargeSystemCache");
     reg::write_dword(HKEY_LOCAL_MACHINE, kMmKey, L"LargeSystemCache", 0);
-    bool ok = run_ps(L"Disable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue");
+    bool ok = run_ps(L"Disable-MMAgent -MemoryCompression -ErrorAction Stop");
+    if (!ok) {
+        return {false, false, L"Disable-MMAgent failed or timed out; Memory Compression left unchanged"};
+    }
     reg::write_dword(HKEY_LOCAL_MACHINE, kStateKey, kStateVal, 1);
-    return {ok, true, L"Disabled Memory Compression and set LargeSystemCache=0 (reboot required)"};
+    return {true, true, L"Disabled Memory Compression and set LargeSystemCache=0 (reboot required)"};
 }
 
 TweakResult MemoryCompressionTweak::revert(SnapshotManager& snap) {

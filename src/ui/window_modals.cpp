@@ -285,6 +285,46 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         draw_mbtn({m.left + 22, m.bottom - 52, m.left + 258, m.bottom - 18}, L"Create Restore Point & Apply", theme::kBtnPrimary, theme::kText, 13);
         draw_mbtn({m.left + 268, m.bottom - 52, m.left + 448, m.bottom - 18}, L"Apply Without Restore Pt", theme::kBtnPrimary, theme::kText, 14);
         draw_mbtn({m.right - 120, m.bottom - 52, m.right - 22, m.bottom - 18}, L"Cancel", theme::kBg, theme::kMuted, 12);
+    } else if (prot_confirm_kind_ != 0) {
+        begin_modal_frame(0.70f);
+        D2D1_RECT_F m{sz.width * 0.5f - 300, sz.height * 0.5f - 140, sz.width * 0.5f + 300, sz.height * 0.5f + 140};
+        modal_rect_ = m;
+        fill_rrect(m, 12.0f, theme::kElevated);
+        draw_rrect(m, 12.0f, theme::kRed);
+
+        const bool is_appx = (prot_confirm_kind_ == 2);
+        draw_text(is_appx ? L"Protected System / Store Package" : L"Protected System / Anti-Cheat Item",
+                  font_title_.ptr, {m.left + 22, m.top + 14, m.right - 64, m.top + 44}, theme::kRed);
+        D2D1_RECT_F close_r{m.right - 46, m.top + 14, m.right - 16, m.top + 42};
+        fill_rrect(close_r, 6.0f, theme::kBg);
+        draw_rrect(close_r, 6.0f, theme::kBorder);
+        draw_text(L"X", font_badge_.ptr, close_r, theme::kText);
+        hits_.push_back({close_r, 12, 0});
+
+        draw_text(prot_confirm_name_, font_title_.ptr, {m.left + 22, m.top + 48, m.right - 22, m.top + 72}, theme::kText);
+        draw_text(prot_confirm_detail_, font_small_mid_.ptr, {m.left + 22, m.top + 72, m.right - 22, m.top + 92}, theme::kSubtleText);
+        std::wstring warn_body = is_appx
+            ? L"This package is tagged Protected (Store, WebView2, VCLibs, or Shell component). Removing it can break Microsoft Store, Snipping Tool, or UWP apps. Only the current-user package will be removed so OS recovery stays intact."
+            : L"This item is tagged System / AC (anti-cheat, security, driver, or core Windows service). Disabling it may break VALORANT Vanguard, Windows Security, or audio until re-enabled.";
+        draw_text(warn_body, font_body_.ptr, {m.left + 22, m.top + 98, m.right - 22, m.bottom - 62}, theme::kMuted);
+
+        auto draw_pbtn = [&](D2D1_RECT_F r, const wchar_t* lbl, D2D1_COLOR_F bg, D2D1_COLOR_F fg, int kind) {
+            bool hot = pt_in_rect(mouse_dip_, r);
+            uint64_t hkey = make_hit_key(kind, 0);
+            if (hot) hovered_hit_key_ = hkey;
+            bool pressed = (hot && pressed_hit_key_ == hkey);
+            float ht = 0.0f;
+            if (auto it = hover_alphas_.find(hkey); it != hover_alphas_.end()) ht = it->second;
+            else if (hot) ht = 0.25f;
+            D2D1_RECT_F dr = pressed ? D2D1::RectF(r.left, r.top + 1.0f, r.right, r.bottom + 1.0f) : r;
+            fill_rrect(dr, 7.0f, pressed ? theme::kBtnPressed : lerp_color(bg, theme::kCardHover, ht));
+            draw_rrect(dr, 7.0f, lerp_color(theme::kBorder, theme::kBorderStrong, ht));
+            draw_text(lbl, font_badge_.ptr, dr, fg);
+            hits_.push_back({r, kind, 0});
+        };
+        draw_pbtn({m.left + 22, m.bottom - 50, m.left + 226, m.bottom - 16},
+                  is_appx ? L"Uninstall Anyway" : L"Disable Anyway", theme::kRedBg, theme::kRed, 99);
+        draw_pbtn({m.right - 122, m.bottom - 50, m.right - 22, m.bottom - 16}, L"Cancel", theme::kBg, theme::kText, 12);
     } else if (log_modal_open_) {
         begin_modal_frame(0.68f);
 
@@ -500,7 +540,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
 
         draw_app_logo({m.left + 20, m.top + 16, m.left + 116, m.top + 112});
         draw_text(std::wstring(L"FuckWindowsBai v") + kAppVersion, font_title_.ptr, {m.left + 130, m.top + 34, m.right - 60, m.top + 66}, theme::kText);
-        draw_text(L"Windows Gaming Optimizer & Troubleshooter (One-Time Run)", font_small_mid_.ptr, {m.left + 130, m.top + 66, m.right - 60, m.top + 92}, theme::kGreen);
+        draw_text(L"Windows Gaming Optimizer, Game Booster & 32-Fix Troubleshooter", font_small_mid_.ptr, {m.left + 130, m.top + 66, m.right - 60, m.top + 92}, theme::kGreen);
 
         D2D1_RECT_F close_r{m.right - 46, m.top + 18, m.right - 16, m.top + 46};
         fill_rrect(close_r, 6.0f, theme::kBg);
@@ -511,7 +551,7 @@ void MainWindow::render_modals(D2D1_SIZE_F sz, const std::vector<TweakView>& ite
         auto sys = engine_.system_summary();
         std::wstring about_txt =
             L"Built in native C++20 (Win32 + D3D11 DXGI Flip-Model Direct2D) by leebayouk.\n"
-            L"Zero background residency: 70 optimization modules, 32 one-click repairs, and headless --reapply-drifted recovery.\n\n"
+            L"Zero background residency: 70 optimization modules, EcoQoS Game Booster, Per-Game Optimizer, 32 repairs & SHA-256 verified updates.\n\n"
             L"Vanguard & EAC Safe Defaults: Apply Safe Preset protects TPM, Secure Boot, HVCI/VBS, "
             L"vgc/vgk, EventLog, BFE, Defender, Windows Update, and Microsoft Store.\n\n"
             L"Hardware: " + sys.hardware_profile_tag() + L" - " + sys.one_line() + L"\n"

@@ -508,6 +508,8 @@ void MainWindow::apply_mica_backdrop() {
 void MainWindow::open_command_palette() {
     info_modal_idx_ = -1;
     confirm_modal_idx_ = -1;
+    prot_confirm_kind_ = 0;
+    prot_confirm_idx_ = -1;
     about_modal_open_ = false;
     log_modal_open_ = false;
     whats_new_modal_open_ = false;
@@ -749,7 +751,7 @@ bool MainWindow::create(HINSTANCE inst) {
     int y = work.top + ((work.bottom - work.top) - h) / 2;
 
     hwnd_ = CreateWindowExW(
-        0, wc.lpszClassName, L"FuckWindowsBai - Windows Gaming Optimizer & Troubleshooter",
+        0, wc.lpszClassName, L"FuckWindowsBai - Windows Gaming Optimizer, Game Booster & Troubleshooter",
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX,
         x, y, w, h, nullptr, nullptr, inst, this);
     if (!hwnd_) return false;
@@ -885,7 +887,7 @@ bool MainWindow::step_animations(float dt_sec) {
     }
 
     // Smooth modal fade & scale-in
-    bool any_modal_now = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
+    bool any_modal_now = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || prot_confirm_kind_ != 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
     if (any_modal_now) {
         modal_anim_ = reduced_motion_ ? 1.0f : logic::exp_smooth(modal_anim_, 1.0f, 17.0f, dt_sec, 0.004f);
         if (std::fabs(modal_anim_ - 1.0f) > 0.004f) active = true;
@@ -1266,7 +1268,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             POINT cli = pt;
             ScreenToClient(hwnd_, &cli);
             D2D1_POINT_2F dip{to_dip(cli.x), to_dip(cli.y)};
-            const bool any_modal = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 ||
+            const bool any_modal = (update_progress_.load() >= 0.0f || info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || prot_confirm_kind_ != 0 ||
                                     about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
             if (!any_modal && dip.y < kTitleH) {
                 for (const auto& h : hits_) {
@@ -1284,7 +1286,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 ScreenToClient(hwnd_, &pt);
                 D2D1_POINT_2F dip{to_dip(pt.x), to_dip(pt.y)};
                 HCURSOR target = cur_arrow_;
-                const bool any_modal = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 ||
+                const bool any_modal = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || prot_confirm_kind_ != 0 ||
                                         about_modal_open_ || log_modal_open_ || whats_new_modal_open_);
                 if (cmd_palette_open_) {
                     D2D1_RECT_F ibox{modal_rect_.left + 14.0f, modal_rect_.top + 14.0f, modal_rect_.right - 56.0f, modal_rect_.top + 52.0f};
@@ -1301,7 +1303,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 } else if (any_modal) {
                     for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
                         if ((it->kind == 12 || it->kind == 13 || it->kind == 14 ||
-                             it->kind == 37 || it->kind == 38 || it->kind == 93 || it->kind == 94) &&
+                             it->kind == 37 || it->kind == 38 || it->kind == 93 || it->kind == 94 || it->kind == 99) &&
                             pt_in_rect(dip, it->rect)) {
                             target = cur_hand_;
                             break;
@@ -1345,7 +1347,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN: {
             if (update_progress_.load() >= 0.0f) return 0;
             const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-            const bool any_modal = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
+            const bool any_modal = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || prot_confirm_kind_ != 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
             if (ctrl && wp == 'K') {
                 if (cmd_palette_open_) close_command_palette();
                 else open_command_palette();
@@ -1388,6 +1390,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 if (any_modal) {
                     info_modal_idx_ = -1;
                     confirm_modal_idx_ = -1;
+                    prot_confirm_kind_ = 0;
+                    prot_confirm_idx_ = -1;
                     about_modal_open_ = false;
                     log_modal_open_ = false;
                     whats_new_modal_open_ = false;
@@ -1555,7 +1559,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
-            if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_) {
+            if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && prot_confirm_kind_ == 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_) {
                 wchar_t ch = static_cast<wchar_t>(wp);
                 if (ping_host_focused_) {
                     if (ch == L'\r') {
@@ -1613,7 +1617,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     return 0;
                 }
-            } else if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_ && !cmd_palette_open_ &&
+            } else if (info_modal_idx_ < 0 && confirm_modal_idx_ < 0 && prot_confirm_kind_ == 0 && !about_modal_open_ && !log_modal_open_ && !whats_new_modal_open_ && !cmd_palette_open_ &&
                        max_scroll_ > 1.0f && main_sb_track_h_ > 0.0f) {
                 D2D1_RECT_F grab{main_sb_thumb_rc_.left - 10.0f, main_sb_track_top_, main_sb_thumb_rc_.right + 8.0f, main_sb_track_top_ + main_sb_track_h_};
                 if (pt_in_rect(p, grab)) {
@@ -1703,7 +1707,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
-            if (confirm_modal_idx_ >= 0 || about_modal_open_) return 0;
+            if (confirm_modal_idx_ >= 0 || prot_confirm_kind_ != 0 || about_modal_open_) return 0;
             target_scroll_y_ = logic::clamp_scroll(target_scroll_y_, static_cast<float>(delta) / 120.0f, 80.0f, max_scroll_);
             main_sb_active_ms_ = qpc_now_ms();
             request_anim_frame();
@@ -1734,13 +1738,15 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
-            if (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) {
+            if (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || prot_confirm_kind_ != 0 || about_modal_open_ || log_modal_open_ || whats_new_modal_open_) {
                 for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
                     const auto& h = *it;
                     if (!pt_in_rect(p, h.rect)) continue;
                     if (h.kind == 12) {
                         info_modal_idx_ = -1;
                         confirm_modal_idx_ = -1;
+                        prot_confirm_kind_ = 0;
+                        prot_confirm_idx_ = -1;
                         about_modal_open_ = false;
                         log_modal_open_ = false;
                         whats_new_modal_open_ = false;
@@ -1750,6 +1756,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     if (h.kind == 13 && !busy_.load()) {
                         int idx = confirm_modal_idx_;
                         confirm_modal_idx_ = -1;
+                        prot_confirm_kind_ = 0;
+                        prot_confirm_idx_ = -1;
                         InvalidateRect(hwnd_, nullptr, FALSE);
                         run_async(L"Creating restore point & applying advanced tweak...", [this, idx] {
                             engine_.create_snapshot();
@@ -1761,6 +1769,8 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     if (h.kind == 14 && !busy_.load()) {
                         int idx = confirm_modal_idx_;
                         confirm_modal_idx_ = -1;
+                        prot_confirm_kind_ = 0;
+                        prot_confirm_idx_ = -1;
                         InvalidateRect(hwnd_, nullptr, FALSE);
                         run_async(L"Applying advanced tweak...", [this, idx] {
                             auto r = engine_.apply_one(static_cast<size_t>(idx));
@@ -1816,10 +1826,29 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         }
                         return 0;
                     }
+                    if (h.kind == 99 && !busy_.load() && prot_confirm_kind_ != 0) {
+                        int pkind = prot_confirm_kind_;
+                        int pidx = prot_confirm_idx_;
+                        prot_confirm_kind_ = 0;
+                        prot_confirm_idx_ = -1;
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                        if (pkind == 1) {
+                            run_async(L"Disabling protected startup item...", [this, pidx] {
+                                engine_.toggle_startup(static_cast<size_t>(pidx), false);
+                            }, true);
+                        } else if (pkind == 2) {
+                            run_async(L"Removing protected AppX package...", [this, pidx] {
+                                engine_.remove_appx_item(static_cast<size_t>(pidx));
+                            }, true);
+                        }
+                        return 0;
+                    }
                 }
                 if (!pt_in_rect(p, modal_rect_)) {
                     info_modal_idx_ = -1;
                     confirm_modal_idx_ = -1;
+                    prot_confirm_kind_ = 0;
+                    prot_confirm_idx_ = -1;
                     about_modal_open_ = false;
                     log_modal_open_ = false;
                     whats_new_modal_open_ = false;
@@ -2051,7 +2080,18 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                     else trigger_update_check(false);
                 } else if (h.kind == 15) {
                     int idx = h.param;
-                    run_async(L"Disabling startup item...", [this, idx] { engine_.toggle_startup(static_cast<size_t>(idx), false); });
+                    auto st_items = engine_.snapshot_startup();
+                    if (idx >= 0 && static_cast<size_t>(idx) < st_items.size() && st_items[static_cast<size_t>(idx)].is_protected) {
+                        prot_confirm_kind_ = 1;
+                        prot_confirm_idx_ = idx;
+                        prot_confirm_name_ = st_items[static_cast<size_t>(idx)].name;
+                        prot_confirm_detail_ = st_items[static_cast<size_t>(idx)].detail;
+                        modal_anim_ = 0.0f;
+                        request_anim_frame();
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                    } else {
+                        run_async(L"Disabling startup item...", [this, idx] { engine_.toggle_startup(static_cast<size_t>(idx), false); });
+                    }
                 } else if (h.kind == 16) {
                     int idx = h.param;
                     run_async(L"Enabling startup item...", [this, idx] { engine_.toggle_startup(static_cast<size_t>(idx), true); });
@@ -2064,7 +2104,18 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
 
                 } else if (h.kind == 25) {
                     int idx = h.param;
-                    run_async(L"Removing AppX package...", [this, idx] { engine_.remove_appx_item(static_cast<size_t>(idx)); });
+                    auto ap_items = engine_.snapshot_appx();
+                    if (idx >= 0 && static_cast<size_t>(idx) < ap_items.size() && ap_items[static_cast<size_t>(idx)].is_protected) {
+                        prot_confirm_kind_ = 2;
+                        prot_confirm_idx_ = idx;
+                        prot_confirm_name_ = ap_items[static_cast<size_t>(idx)].name;
+                        prot_confirm_detail_ = ap_items[static_cast<size_t>(idx)].full_name;
+                        modal_anim_ = 0.0f;
+                        request_anim_frame();
+                        InvalidateRect(hwnd_, nullptr, FALSE);
+                    } else {
+                        run_async(L"Removing AppX package...", [this, idx] { engine_.remove_appx_item(static_cast<size_t>(idx)); });
+                    }
                 } else if (h.kind == 26) {
                     run_async(L"Scanning installed AppX packages...", [this] { engine_.scan_appx(); });
                 } else if (h.kind == 27) {
@@ -2260,7 +2311,12 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_TIMER:
             if (wp == kHealthTimerId) {
-                if (!closing_.load() && !busy_.load() && update_progress_.load() < 0.0f &&
+                const bool any_modal_now = (info_modal_idx_ >= 0 || confirm_modal_idx_ >= 0 || prot_confirm_kind_ != 0 ||
+                                            about_modal_open_ || log_modal_open_ || whats_new_modal_open_ || cmd_palette_open_);
+                const bool metrics_visible = (advanced_mode_ || selected_nav_ == kNavTools || selected_nav_ == kNavProfiles);
+                if (!closing_.load() && !busy_.load() && !anim_running_ &&
+                    !main_sb_dragging_ && !modal_sb_dragging_ && !any_modal_now &&
+                    metrics_visible && update_progress_.load() < 0.0f &&
                     hwnd_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_)) {
                     engine_.refresh_live_metrics_fast();
                     InvalidateRect(hwnd_, nullptr, FALSE);

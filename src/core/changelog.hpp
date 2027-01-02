@@ -16,6 +16,15 @@ struct ChangelogEntry {
 inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
     static constexpr std::array<ChangelogEntry, 3> kEntries{{
         {
+            L"v4.0.0",
+            L"Stability, Bug-Fix & Optimization Milestone (Zero False-Partial, Safe Overrides & Physical NIC Filter)",
+            {
+                L"Fixed 4 false-Partial inspect bugs (WinResponsiveness, CpuPowerDeep, MMCSS, StorageTrim), removed OS-wide PowerThrottlingOff=1 from Kernel I/O so EcoQoS Game Booster works cleanly, stopped MemoryCompression from false-marking on error, preserved DC battery defaults in PowerPlan, and added Balanced revert fallback.",
+                L"Added warning confirmation modals before disabling protected System/AC Startup items or uninstalling Protected AppX packages (with exit-code checks, OS image preservation, and REG_BINARY StartupApproved snapshots), plus BattlEye detection and live battery sync.",
+                L"Centralized active physical NIC enumeration (skipping Hyper-V, WSL, VMware, WireGuard, Tailscale & WARP virtual adapters), guarded WM_TIMER to eliminate UI-thread stalls during scrolling/animations, tightened Settings & Monitor widths, and updated README + v4.0.0 preview."
+            }
+        },
+        {
             L"v3.9.7",
             L"Deep Polish Pass: Tooltip Dwell, True EcoQoS Restore, Live Game Boost & Code Hygiene",
             {
@@ -31,15 +40,6 @@ inline std::vector<ChangelogEntry> recent_changelog(size_t max_count = 3) {
                 L"Changed Per-Game Optimizer's Boost & Launch button to Boost Game: purges Standby RAM, flushes DNS, and EcoQoS-throttles background hogs while sparing the selected game without spawning its executable directly.",
                 L"Removed unused direct-launch token code and shellapi include from game_scanner.cpp so games can be launched cleanly via Steam, Riot Client, or your preferred launcher.",
                 L"Updated Per-Game Optimizer header subtitle and button hover tooltip to reflect boost-only behavior."
-            }
-        },
-        {
-            L"v3.9.5",
-            L"Full-App Text Alignment, Vertical Centering & Clipping Audit Fix",
-            {
-                L"Added dedicated vertically centered, ellipsis-trimmed single-line DirectWrite formats (font_body_mid_ and font_small_mid_) across every status bar, search input, sidebar label, process row, footer, and modal header.",
-                L"Fixed the Home Live Game Booster strip clipping by splitting it into a clean 58px title + subtitle layout aligned with the Throttle Hogs and Restore Prio buttons.",
-                L"Expanded Startup Manager and Troubleshooter banners to 72px and Troubleshooter repair cards to 112px so 2-line descriptions and repair details never clip at the bottom."
             }
         }
     }};
