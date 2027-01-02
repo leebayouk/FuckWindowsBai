@@ -374,10 +374,7 @@ TweakResult OptimizerEngine::create_snapshot() {
     snap_.create_restore_point(L"FuckWindowsBai Pre-Optimization", rp_status);
     std::wstring path;
     snap_.save_to_disk(path);
-    {
-        std::lock_guard lock(mtx_);
-        backup_created_ = true;
-    }
+    backup_created_.store(true);
     std::wstring msg = rp_status + L" | JSON: " + path;
     set_log(msg);
     return {true, false, msg};
@@ -395,7 +392,7 @@ std::string wide_id_to_utf8(const std::wstring& w) { return str::wide_to_utf8(w)
 
 TweakResult OptimizerEngine::apply_one(size_t index) {
     if (index >= tweaks_.size()) return {false, false, L"Invalid tweak index"};
-    if (!backup_created_) {
+    if (!backup_created_.load()) {
         create_snapshot();
     }
     auto res = tweaks_[index]->apply(snap_);
@@ -445,7 +442,7 @@ TweakResult OptimizerEngine::revert_one(size_t index) {
 
 bool OptimizerEngine::has_backup_snapshot() const {
     std::lock_guard lock(mtx_);
-    return backup_created_ || snap_.has_snapshot();
+    return backup_created_.load() || snap_.has_snapshot();
 }
 
 TweakResult OptimizerEngine::apply_balanced_preset(BatchProgressFn on_progress) {
@@ -454,6 +451,7 @@ TweakResult OptimizerEngine::apply_balanced_preset(BatchProgressFn on_progress) 
     auto before_ping = run_live_ping_probe(L"Cloudflare", L"1.1.1.1", 2);
     std::wstring rp_status;
     snap_.create_restore_point(L"FuckWindowsBai Balanced Gaming Preset", rp_status);
+    backup_created_.store(true);
 
     bool on_bat = false;
     bool low_ram = false;
@@ -523,7 +521,7 @@ TweakResult OptimizerEngine::apply_balanced_preset(BatchProgressFn on_progress) 
 }
 
 TweakResult OptimizerEngine::apply_safe_game_boost() {
-    if (!backup_created_) {
+    if (!backup_created_.load()) {
         create_snapshot();
     }
     bool on_bat = false;
@@ -567,7 +565,7 @@ TweakResult OptimizerEngine::apply_safe_game_boost() {
 }
 
 TweakResult OptimizerEngine::apply_safe_lag_reduction() {
-    if (!backup_created_) {
+    if (!backup_created_.load()) {
         create_snapshot();
     }
     size_t ok = 0;
@@ -606,6 +604,7 @@ TweakResult OptimizerEngine::apply_all(BatchProgressFn on_progress) {
     auto before_ping = run_live_ping_probe(L"Cloudflare", L"1.1.1.1", 2);
     std::wstring rp_status;
     snap_.create_restore_point(L"FuckWindowsBai Max Safe Preset", rp_status);
+    backup_created_.store(true);
 
     bool on_bat = false;
     bool low_ram = false;
@@ -700,7 +699,7 @@ TweakResult OptimizerEngine::revert_all() {
 }
 
 TweakResult OptimizerEngine::apply_category(Category cat) {
-    if (!backup_created_) {
+    if (!backup_created_.load()) {
         create_snapshot();
     }
     bool on_bat = false;
@@ -1004,6 +1003,12 @@ void OptimizerEngine::refresh_live_metrics_fast() {
     sys_info_.timer_cur_100ns = cur.timer_cur_100ns;
     sys_info_.timer_min_100ns = cur.timer_min_100ns;
     sys_info_.power_plan_name = std::move(cur.power_plan_name);
+}
+
+void OptimizerEngine::refresh_monitor_only() {
+    auto mon = detect_primary_monitor_refresh();
+    std::lock_guard lock(mtx_);
+    sys_info_.monitor = std::move(mon);
 }
 
 size_t OptimizerEngine::drifted_count() const {
@@ -1364,7 +1369,7 @@ TweakResult OptimizerEngine::import_profile_from_file(const std::wstring& file_p
         return {false, false, msg};
     }
 
-    if (!backup_created_) {
+    if (!backup_created_.load()) {
         create_snapshot();
     }
 
@@ -1391,13 +1396,14 @@ TweakResult OptimizerEngine::import_profile_from_file(const std::wstring& file_p
         if (res.ok) {
             ++applied;
             if (res.reboot_needed) reboot = true;
-            std::wstring wid = tweaks_[i]->id();
-            std::string aid;
-            for (wchar_t ch : wid) aid.push_back(static_cast<char>(ch & 0x7F));
-            record_baseline_applied(aid, false);
+            std::lock_guard lock(mtx_);
+            record_baseline_applied(wide_id_to_utf8(tweaks_[i]->id()), false);
         }
     }
-    save_baseline_ids();
+    {
+        std::lock_guard lock(mtx_);
+        save_baseline_ids();
+    }
     std::wstring spath;
     snap_.save_to_disk(spath);
     inspect_all();

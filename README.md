@@ -13,7 +13,7 @@
 
 <br />
 
-<img src="assets/preview.png" alt="FuckWindowsBai v4.0.0 UI Preview" width="900" />
+<img src="assets/preview.png" alt="FuckWindowsBai v4.1.0 UI Preview" width="900" />
 
 </div>
 
@@ -39,7 +39,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 | **Home** | Simple & Advanced | **1-Click Safe Optimization** (Balanced Gaming Preset with Before vs. After comparison), **Game Boost**, **Lag Reduction**, **Cache Clean**, and **Live Game Booster (EcoQoS)** with **Throttle Hogs** & **Restore Prio** |
 | **Performance** | Advanced | **CPU & Kernel** (Power Plan, Boost Ramp, MMCSS, Timer Resolution, BCD, IFEO for PUBG/VALORANT/CS2/Dota 2, Mitigations) · **GPU & Input** (Live PCI NVIDIA/AMD tuning, Safe MSI Mode, IRQ Affinity, Input/Audio/USB latency) · **Network** (Physical NIC Offloads, CUBIC/TCP/QoS, RSC/LSO, RSS, AFD/NDU, DNS Benchmark, Stack Reset) · **Memory & Storage** (Svchost, Standby Purge, Compression, NVMe Sleep Off, TRIM, Temp & Unreal Crash Cleanup) |
 | **Debloat** | Advanced | **MS Apps & Shell** (Consumer AppX, Bloatware AV Remover + Custom AV List, Copilot/Recall, Ads, Visuals, Explorer Folder Auto-Discovery Fix & Classic Context Menu) · **Services & Tasks** (Telemetry Services, Deep Service Strip, Ultra Process Strip, Scheduled Tasks, WER/ETW) · **Defender & Updates** (Gaming Exclusions + optional manual controls) · **Daily Apps** (Discord Clean Exit, Steam WebHelper, Chromium Policies, Spotify, Riot/Epic, App Cache Cleaner) |
-| **System Tools** | Simple (Repairs) & Advanced (All 6) | **Startup** (Task Manager synced with confirmation prompts on `System / AC` items) · **AppX** (Store package browser with confirmation prompts on `Protected` packages) · **Tasks** (Scheduled Task toggles) · **Repairs** (32 one-click fixes + System Restore) · **Monitor** (Display Refresh Rate Fix, Vanguard/FACEIT/EAC/BattlEye detection, Game Drive Health, GPU/PUBG/Unreal Shader & Crash Cleaner with MB preview, 4-sample ICMP Ping & Jitter sparkline, Top Background RAM Inspector + EcoQoS Throttler) · **Games** (Per-Game Optimizer with **Boost Game**, GPU, CPU, FSO & Defender Exclusions) |
+| **System Tools** | Simple (Repairs) & Advanced (All 6) | **Startup** (Task Manager synced with confirmation prompts on `System / AC` items) · **AppX** (Store package browser with confirmation prompts on `Protected` packages) · **Tasks** (Scheduled Task toggles) · **Repairs** (32 one-click fixes + System Restore) · **Monitor** (Display Refresh Rate Fix, SMBIOS RAM Speed/Dual-Channel & VBS/HVCI Bottleneck Check, Vanguard/FACEIT/EAC/BattlEye detection, Game Drive Health, GPU/PUBG/Unreal Shader & Crash Cleaner with MB preview, 4-sample ICMP Ping & Jitter sparkline, Top Background RAM Inspector + EcoQoS Throttler) · **Games** (Per-Game Optimizer with **Boost Game**, GPU, CPU, FSO & Defender Exclusions) |
 | **Restore & Presets** | Simple & Advanced | **Restore Stock Windows** & **Selective Undo** · **Create / Open System Restore Point** · **Balanced & Competitive Presets** · **Export / Import Custom Profiles (`.json`)** · **Tweak Drift Detector & Re-Apply Drifted** |
 | **Settings** | Simple & Advanced | **Simple / Advanced Mode** · **4 Accent Color Presets** (Emerald, Steel Blue, Amber, Monochrome) · **Win11 Mica Backdrop** & **Reduced Motion** · **Scheduled Maintenance** (Auto-Reapply Logon, Auto-Reapply Launch, Weekly Cache Clean) · **CNG SHA-256 Auto-Updater**, **Scrollable Session Log**, **Edit Custom AV List**, and **What's New** |
 
@@ -60,7 +60,7 @@ Most Windows optimizers are either opaque batch scripts with no rollback or bloa
 
 ## Quick Start
 
-1. Download **`FuckWindowsBai-v4.0.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
+1. Download **`FuckWindowsBai-v4.1.0-win64.zip`** from the [Releases](https://github.com/leebayouk/FuckWindowsBai/releases/latest) page.
 2. Extract `FuckWindowsBai.exe` to any folder and run it (Administrator elevation is requested automatically).
 3. Click **Start 1-Click Safe Optimization** on **Home** (a Restore Point and local rollback snapshot are created automatically), or switch to **Advanced Mode** to tune individual categories and configure per-game optimizations.
 4. Before launching PUBG, VALORANT, or other FPS games, click **Throttle Hogs** on **Home** (or **Boost Game** under **System Tools -> Games**) to free Standby RAM and put background browsers/updaters into EcoQoS without closing Discord or IDM. Click **Restore Prio** when done.
@@ -86,7 +86,7 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Output binary: `build\Release\FuckWindowsBai.exe` (built with `/O2 /Oi /Ot /GL` and `/LTCG /OPT:REF /OPT:ICF`, validated by 505 C++20 unit tests).
+Output binary: `build\Release\FuckWindowsBai.exe` (built with `/O2 /Oi /Ot /GL` and `/LTCG /OPT:REF /OPT:ICF`, validated by 518 C++20 unit tests).
 
 ---
 

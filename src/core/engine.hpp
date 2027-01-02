@@ -10,6 +10,7 @@
 #include "core/troubleshooter.hpp"
 #include "core/action_log.hpp"
 #include "core/game_scanner.hpp"
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -98,6 +99,7 @@ public:
 
     void refresh_health();
     void refresh_live_metrics_fast();
+    void refresh_monitor_only();
 
     TweakResult run_shader_cache_clean();
     std::wstring last_shader_clean_summary() const;
@@ -171,7 +173,7 @@ private:
     OptimizationComparison opt_comp_;
     bool auto_reapply_logon_ = false;
     bool weekly_cleanup_ = false;
-    bool backup_created_ = false;
+    std::atomic<bool> backup_created_{false};
 };
 
 } // namespace maxopt

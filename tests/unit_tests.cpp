@@ -203,8 +203,8 @@ int main() {
         }
     }
     CHECK(all_nonempty);
-    CHECK(notes[0].version == L"v4.0.0");
-    CHECK(notes[2].version == L"v3.9.6");
+    CHECK(notes[0].version == L"v4.1.0");
+    CHECK(notes[2].version == L"v3.9.7");
 
     // Service Access Denied fallback & scrollable '?' modal clamp tests
     CHECK(is_access_denied_code(5UL));
@@ -833,8 +833,78 @@ int main() {
     CHECK(is_newer_version(L"3.9.7", L"v4.0.0"));
     CHECK(!is_newer_version(L"4.0.0", L"v3.9.7"));
 
+    // v4.1.0: SMBIOS Type 17 RAM speed/channel parser & version bump
+    {
+        struct TestDimm { unsigned int sz; unsigned char mtype; unsigned int rated; unsigned int cfg; };
+        auto make_smbios_type17 = [](const std::vector<TestDimm>& dimms) {
+            std::vector<unsigned char> tbl;
+            for (const auto& d : dimms) {
+                const auto sz = d.sz;
+                const auto mtype = d.mtype;
+                const auto rated = d.rated;
+                const auto cfg = d.cfg;
+                std::vector<unsigned char> rec(0x22, 0);
+                rec[0] = 17;   // Type 17 Memory Device
+                rec[1] = 0x22; // Formatted length
+                rec[0x0C] = static_cast<unsigned char>(sz & 0xFF);
+                rec[0x0D] = static_cast<unsigned char>((sz >> 8) & 0xFF);
+                rec[0x12] = mtype;
+                rec[0x15] = static_cast<unsigned char>(rated & 0xFF);
+                rec[0x16] = static_cast<unsigned char>((rated >> 8) & 0xFF);
+                rec[0x20] = static_cast<unsigned char>(cfg & 0xFF);
+                rec[0x21] = static_cast<unsigned char>((cfg >> 8) & 0xFF);
+                tbl.insert(tbl.end(), rec.begin(), rec.end());
+                tbl.push_back(0); tbl.push_back(0); // empty string table terminator
+            }
+            // Type 127 End-of-table
+            tbl.push_back(127); tbl.push_back(4); tbl.push_back(0); tbl.push_back(0);
+            tbl.push_back(0); tbl.push_back(0);
+
+            std::vector<unsigned char> raw(8, 0);
+            size_t tlen = tbl.size();
+            raw[4] = static_cast<unsigned char>(tlen & 0xFF);
+            raw[5] = static_cast<unsigned char>((tlen >> 8) & 0xFF);
+            raw[6] = static_cast<unsigned char>((tlen >> 16) & 0xFF);
+            raw[7] = static_cast<unsigned char>((tlen >> 24) & 0xFF);
+            raw.insert(raw.end(), tbl.begin(), tbl.end());
+            return raw;
+        };
+
+        // 1. Dual-channel DDR4 @ 3200 MT/s (XMP ON)
+        auto ddr4_ok = make_smbios_type17({{8192, 0x1A, 3200, 3200}, {8192, 0x1A, 3200, 3200}});
+        auto r1 = parse_smbios_ram_info(ddr4_ok.data(), ddr4_ok.size());
+        CHECK(r1.populated_dimms == 2);
+        CHECK(r1.speed_mts == 3200);
+        CHECK(!r1.single_channel && !r1.xmp_likely_off);
+        CHECK(format_smbios_ram_summary(r1) == L"DDR4 2x DIMM @ 3200 MT/s");
+
+        // 2. Single-channel DDR4 @ 2133 MT/s (XMP OFF + Single-Ch warning) + empty slot ignored
+        auto ddr4_warn = make_smbios_type17({{16384, 0x1A, 3200, 2133}, {0, 0x1A, 0, 0}});
+        auto r2 = parse_smbios_ram_info(ddr4_warn.data(), ddr4_warn.size());
+        CHECK(r2.populated_dimms == 1);
+        CHECK(r2.single_channel && r2.xmp_likely_off);
+        CHECK(format_smbios_ram_summary(r2).find(L"Single-Ch!") != std::wstring::npos);
+        CHECK(format_smbios_ram_summary(r2).find(L"XMP/EXPO") != std::wstring::npos);
+
+        // 3. DDR5 @ 4800 MT/s JEDEC fallback vs 6000 MT/s EXPO
+        auto ddr5_stock = make_smbios_type17({{16384, 0x22, 4800, 4800}, {16384, 0x22, 4800, 4800}});
+        auto r3 = parse_smbios_ram_info(ddr5_stock.data(), ddr5_stock.size());
+        CHECK(r3.xmp_likely_off && !r3.single_channel);
+
+        auto ddr5_expo = make_smbios_type17({{16384, 0x22, 6000, 6000}, {16384, 0x22, 6000, 6000}});
+        auto r4 = parse_smbios_ram_info(ddr5_expo.data(), ddr5_expo.size());
+        CHECK(!r4.xmp_likely_off && r4.speed_mts == 6000);
+
+        // 4. Malformed / empty buffer safety
+        CHECK(parse_smbios_ram_info(nullptr, 0).populated_dimms == 0);
+        unsigned char tiny[6]{};
+        CHECK(parse_smbios_ram_info(tiny, sizeof(tiny)).populated_dimms == 0);
+
+        CHECK(is_newer_version(L"4.0.0", L"v4.1.0"));
+    }
+
     if (g_failed == 0) {
-        std::cout << "[PASS] All 505 FuckWindowsBai unit tests passed.\n";
+        std::cout << "[PASS] All 518 FuckWindowsBai unit tests passed.\n";
         return 0;
     }
     std::cerr << "[FAIL] " << g_failed << " test(s) failed.\n";

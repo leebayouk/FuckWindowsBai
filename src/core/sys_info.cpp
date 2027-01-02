@@ -161,6 +161,24 @@ std::wstring query_active_power_plan_name() {
     LocalFree(active);
     return name.empty() ? L"Custom Plan" : name;
 }
+
+logic::SmbiosRamInfo query_smbios_ram_info() {
+    constexpr DWORD kRsmb = ('R' << 24) | ('S' << 16) | ('M' << 8) | 'B';
+    UINT needed = GetSystemFirmwareTable(kRsmb, 0, nullptr, 0);
+    if (needed < 12 || needed > 4U * 1024U * 1024U) return {};
+    std::vector<unsigned char> buf(needed);
+    UINT got = GetSystemFirmwareTable(kRsmb, 0, buf.data(), needed);
+    if (got < 12) return {};
+    return logic::parse_smbios_ram_info(buf.data(), got);
+}
+
+bool detect_vbs_hvci_active() {
+    auto vbs = reg::read_dword(HKEY_LOCAL_MACHINE,
+        L"SYSTEM\\CurrentControlSet\\Control\\DeviceGuard", L"EnableVirtualizationBasedSecurity");
+    auto hvci = reg::read_dword(HKEY_LOCAL_MACHINE,
+        L"SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", L"Enabled");
+    return (vbs && *vbs == 1) || (hvci && *hvci == 1);
+}
 } // namespace
 
 std::wstring AntiCheatStatus::summary_line() const {
@@ -382,6 +400,8 @@ SystemSummary query_system_summary() {
     out.monitor = detect_primary_monitor_refresh();
     out.anti_cheat = detect_installed_anti_cheats();
     out.game_drives = scan_game_drives();
+    out.ram_hw = query_smbios_ram_info();
+    out.vbs_hvci_enabled = detect_vbs_hvci_active();
 
     constexpr wchar_t kCv[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
     auto disp = reg::read_string(HKEY_LOCAL_MACHINE, kCv, L"DisplayVersion").value_or(L"");

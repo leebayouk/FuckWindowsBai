@@ -1,4 +1,5 @@
 #pragma once
+#include "core/pure_logic.hpp"
 
 #include <string>
 #include <vector>
@@ -59,6 +60,8 @@ struct SystemSummary {
     MonitorRefreshInfo monitor;
     AntiCheatStatus anti_cheat;
     std::vector<GameDriveHealth> game_drives;
+    logic::SmbiosRamInfo ram_hw;
+    bool vbs_hvci_enabled = false;
 
     std::wstring one_line() const;
     std::wstring health_line(int proc_count) const;

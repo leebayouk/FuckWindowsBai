@@ -1654,6 +1654,26 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             pressed_hit_key_ = 0;
             return 0;
 
+        case WM_KILLFOCUS:
+            pressed_hit_key_ = 0;
+            tooltip_hit_key_ = 0;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+
+        case WM_DISPLAYCHANGE:
+            if (!closing_.load() && !busy_.load()) {
+                engine_.refresh_monitor_only();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
+            return 0;
+
+        case WM_POWERBROADCAST:
+            if (wp == PBT_APMPOWERSTATUSCHANGE && !closing_.load() && !busy_.load()) {
+                engine_.refresh_live_metrics_fast();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
+            return TRUE;
+
         case WM_MOUSEMOVE:
             if (!tracking_mouse_) {
                 TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd_, 0};
@@ -1715,6 +1735,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case WM_LBUTTONUP: {
+            const uint64_t down_key = pressed_hit_key_;
             pressed_hit_key_ = 0;
             if (main_sb_dragging_ || modal_sb_dragging_) {
                 main_sb_dragging_ = false;
@@ -1730,10 +1751,11 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
                     const auto& h = *it;
                     if (!pt_in_rect(p, h.rect)) continue;
+                    if (down_key != 0 && down_key != make_hit_key(h.kind, h.param)) break;
                     if (h.kind == 86) { execute_palette_entry(h.param); return 0; }
                     if (h.kind == 87) { close_command_palette(); return 0; }
                 }
-                if (!pt_in_rect(p, modal_rect_)) {
+                if (down_key == 0 && !pt_in_rect(p, modal_rect_)) {
                     close_command_palette();
                 }
                 return 0;
@@ -1742,6 +1764,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                 for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
                     const auto& h = *it;
                     if (!pt_in_rect(p, h.rect)) continue;
+                    if (down_key != make_hit_key(h.kind, h.param)) break;
                     if (h.kind == 12) {
                         info_modal_idx_ = -1;
                         confirm_modal_idx_ = -1;
@@ -1844,7 +1867,7 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
                         return 0;
                     }
                 }
-                if (!pt_in_rect(p, modal_rect_)) {
+                if (down_key == 0 && !pt_in_rect(p, modal_rect_)) {
                     info_modal_idx_ = -1;
                     confirm_modal_idx_ = -1;
                     prot_confirm_kind_ = 0;
@@ -1863,6 +1886,10 @@ LRESULT MainWindow::handle_msg(UINT msg, WPARAM wp, LPARAM lp) {
             for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
                 const auto& h = *it;
                 if (!pt_in_rect(p, h.rect)) continue;
+                if (down_key != make_hit_key(h.kind, h.param)) {
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
                 if (h.kind == 23) { search_focused_ = true; InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 24) { search_query_.clear(); filter_mode_ = 0; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }
                 if (h.kind == 22) { filter_mode_ = h.param; reset_scroll_immediate(); InvalidateRect(hwnd_, nullptr, FALSE); return 0; }

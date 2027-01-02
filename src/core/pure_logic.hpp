@@ -2030,4 +2030,96 @@ inline bool is_virtual_or_vpn_adapter(std::wstring_view description, std::wstrin
     return false;
 }
 
+// 46. Pure-C++ SMBIOS Type 17 (Memory Device) parser for XMP/EXPO & Dual-Channel bottleneck checks (v4.1.0)
+struct SmbiosRamInfo {
+    unsigned int populated_dimms = 0;
+    unsigned int speed_mts = 0;        // Configured speed (falls back to rated speed if 0)
+    unsigned int memory_type = 0;      // SMBIOS Type 17 Memory Type (0x1A=DDR4, 0x22=DDR5, 0x18=DDR3)
+    bool xmp_likely_off = false;
+    bool single_channel = false;
+};
+
+inline SmbiosRamInfo parse_smbios_ram_info(const unsigned char* raw_table, size_t len) {
+    SmbiosRamInfo out;
+    if (!raw_table || len < 12) return out;
+
+    // RawSMBIOSData header: 8 bytes (Used20CallingMethod, Major, Minor, DmiRev, DWORD Length)
+    auto rd16 = [&](size_t off) -> unsigned int {
+        return static_cast<unsigned int>(raw_table[off]) |
+               (static_cast<unsigned int>(raw_table[off + 1]) << 8);
+    };
+    auto rd32 = [&](size_t off) -> unsigned int {
+        return static_cast<unsigned int>(raw_table[off]) |
+               (static_cast<unsigned int>(raw_table[off + 1]) << 8) |
+               (static_cast<unsigned int>(raw_table[off + 2]) << 16) |
+               (static_cast<unsigned int>(raw_table[off + 3]) << 24);
+    };
+
+    size_t table_len = rd32(4);
+    size_t pos = 8;
+    size_t end = std::min(len, pos + table_len);
+
+    while (pos + 4 <= end) {
+        unsigned char type = raw_table[pos];
+        unsigned char slen = raw_table[pos + 1];
+        if (slen < 4 || pos + slen > end) break;
+
+        if (type == 17 && slen >= 27) { // Memory Device
+            unsigned int size_field = rd16(pos + 0x0C);
+            bool populated = (size_field != 0 && size_field != 0xFFFF);
+            if (populated) {
+                ++out.populated_dimms;
+                unsigned int mtype = raw_table[pos + 0x12];
+                if (out.memory_type == 0 && mtype != 0 && mtype != 2) out.memory_type = mtype;
+
+                unsigned int rated_spd = rd16(pos + 0x15);
+                unsigned int cfg_spd = (slen >= 0x22) ? rd16(pos + 0x20) : 0;
+                // SMBIOS 3.3+ extended configured speed when cfg_spd == 0xFFFF
+                if (cfg_spd == 0xFFFF && slen >= 0x5C) {
+                    cfg_spd = rd32(pos + 0x58);
+                }
+                unsigned int eff = (cfg_spd > 0 && cfg_spd < 20000) ? cfg_spd
+                                 : ((rated_spd > 0 && rated_spd < 20000) ? rated_spd : 0);
+                if (eff > 0 && (out.speed_mts == 0 || eff < out.speed_mts)) {
+                    out.speed_mts = eff;
+                }
+            }
+        } else if (type == 127) {
+            break; // End-of-table marker
+        }
+
+        // Advance past formatted area + double-NUL string terminator
+        pos += slen;
+        while (pos + 1 < end && !(raw_table[pos] == 0 && raw_table[pos + 1] == 0)) {
+            ++pos;
+        }
+        pos += 2;
+    }
+
+    out.single_channel = (out.populated_dimms == 1);
+    if (out.speed_mts > 0) {
+        // DDR4 stock JEDEC fallback is 2133 MT/s; DDR5 stock JEDEC fallback is 4800 MT/s
+        if (out.memory_type == 0x1A && out.speed_mts <= 2133) out.xmp_likely_off = true;
+        else if (out.memory_type == 0x22 && out.speed_mts <= 4800) out.xmp_likely_off = true;
+    }
+    return out;
+}
+
+inline std::wstring format_smbios_ram_summary(const SmbiosRamInfo& info) {
+    if (info.populated_dimms == 0) return L"Unknown RAM topology";
+    std::wstring gen;
+    if (info.memory_type == 0x22) gen = L"DDR5 ";
+    else if (info.memory_type == 0x1A) gen = L"DDR4 ";
+    else if (info.memory_type == 0x18) gen = L"DDR3 ";
+
+    std::wstring ch = (info.populated_dimms == 1)
+        ? L"1x DIMM (Single-Ch!)"
+        : (std::to_wstring(info.populated_dimms) + L"x DIMM");
+    std::wstring spd = (info.speed_mts > 0)
+        ? (L" @ " + std::to_wstring(info.speed_mts) + L" MT/s")
+        : L"";
+    std::wstring warn = info.xmp_likely_off ? L" [Check XMP/EXPO]" : L"";
+    return gen + ch + spd + warn;
+}
+
 } // namespace maxopt::logic

@@ -1543,9 +1543,9 @@ void MainWindow::render() {
                 content_y += 38.0f;
             }
         } else if (tools_sub_ == 4) {
-            // 0. Display Refresh Rate, Anti-Cheat & Game Drive Health Card
+            // 0. Display Refresh Rate, Hardware Bottlenecks (SMBIOS RAM + VBS/HVCI), Anti-Cheat & Game Drive Health Card
             float dy = kTitleH + content_y - snapped_scroll_y;
-            float diag_h = sys_now.game_drives.empty() ? 78.0f : 104.0f;
+            float diag_h = sys_now.game_drives.empty() ? 102.0f : 128.0f;
             D2D1_RECT_F dg_rc{card_l, dy, card_r, dy + diag_h};
             if (dg_rc.bottom >= kTitleH && dg_rc.top <= sz.height - bottom_bar_h) {
                 fill_rrect(dg_rc, 10.0f, theme::kCard);
@@ -1556,8 +1556,14 @@ void MainWindow::render() {
                     : L"Display: Standard Monitor";
                 draw_text(disp_lbl, font_title_.ptr, {dg_rc.left + 16, dg_rc.top + 8, dg_rc.right - 210, dg_rc.top + 32}, theme::kText);
                 std::wstring ac_line = L"Anti-Cheat Detected: " + sys_now.anti_cheat.summary_line();
-                draw_text(ac_line, font_small_mid_.ptr, {dg_rc.left + 16, dg_rc.top + 36, dg_rc.right - 210, dg_rc.top + 56},
+                draw_text(ac_line, font_small_mid_.ptr, {dg_rc.left + 16, dg_rc.top + 34, dg_rc.right - 210, dg_rc.top + 54},
                           sys_now.anti_cheat.any() ? theme::kSubtleText : theme::kMuted);
+
+                std::wstring hw_chk = L"Memory & Kernel: " + logic::format_smbios_ram_summary(sys_now.ram_hw) +
+                                      L"   |   VBS/HVCI: " + (sys_now.vbs_hvci_enabled ? L"ON (Security Overhead)" : L"OFF");
+                bool hw_warn = sys_now.ram_hw.single_channel || sys_now.ram_hw.xmp_likely_off;
+                draw_text(hw_chk, font_small_mid_.ptr, {dg_rc.left + 16, dg_rc.top + 58, dg_rc.right - 16, dg_rc.top + 80},
+                          hw_warn ? theme::kAmber : theme::kSubtleText);
 
                 if (!sys_now.game_drives.empty()) {
                     std::wstring drv_line = L"Game Drives: ";
@@ -1570,7 +1576,7 @@ void MainWindow::render() {
                                     L" GB free (" + std::to_wstring(d.free_pct) + L"%)";
                         if (d.has_warning()) { drv_line += L" [Low/HDD]"; any_warn = true; }
                     }
-                    draw_text(drv_line, font_small_mid_.ptr, {dg_rc.left + 16, dg_rc.top + 62, dg_rc.right - 16, dg_rc.bottom - 8},
+                    draw_text(drv_line, font_small_mid_.ptr, {dg_rc.left + 16, dg_rc.top + 84, dg_rc.right - 16, dg_rc.bottom - 8},
                               any_warn ? theme::kAmber : theme::kGreen);
                 }
 

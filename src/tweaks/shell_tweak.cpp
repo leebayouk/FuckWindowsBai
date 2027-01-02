@@ -15,6 +15,8 @@ struct DwordPolicy {
 const DwordPolicy kPolicies[] = {
     {HKEY_CURRENT_USER,  L"Software\\Microsoft\\GameBar", L"AutoGameModeEnabled", 1},
     {HKEY_CURRENT_USER,  L"System\\GameConfigStore", L"GameDVR_Enabled", 0},
+    {HKEY_CURRENT_USER,  L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\GameDVR", L"AppCaptureEnabled", 0},
+    {HKEY_CURRENT_USER,  L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\GameDVR", L"HistoricalCaptureEnabled", 0},
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR", L"AllowGameDVR", 0},
     {HKEY_CURRENT_USER,  L"Software\\Policies\\Microsoft\\Windows\\WindowsCopilot", L"TurnOffWindowsCopilot", 1},
     {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Dsh", L"AllowNewsAndInterests", 0},
